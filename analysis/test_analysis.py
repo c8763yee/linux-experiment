@@ -1,0 +1,312 @@
+"""Run the analyzers on synthetic CSVs and artifact files."""
+
+import csv
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+if __package__:
+    from . import analyze_exp1 as exp1, analyze_exp2 as exp2, analyze_exp3 as exp3
+else:
+    import analyze_exp1 as exp1
+    import analyze_exp2 as exp2
+    import analyze_exp3 as exp3
+
+
+ANALYSIS_DIR = Path(__file__).resolve().parent
+
+
+def exp1_row(**updates):
+    return dict({"run_id": "single", "kernel_label": "6.17-base", "swappiness": 60, "observer": "stock",
+                 "prewarm_s": 3, "measure_s": 30, "seed": 1, "order": "seq", "access": "mmap", "status": "ok",
+                 "oom_events": 0, "anon_accesses_s": 20_000_000, "file_mib_s": 100, "pswpin": "NA",
+                 "pswpout": 0, "psi_full_us": 100, "sys_us": 200, "workingset_nodereclaim": 3,
+                 "aging_steps_node0": 4}, **updates)
+
+
+def exp2_row(**updates):
+    return dict(exp1_row(), **dict({"recheck_shadow": 0, "pid_ignore_file_type_ctrl": 0, "type_pick_anon": 50,
+                                   "type_pick_file": 100, "fallback_file_to_anon": 20, "anon_min_gens_skip": 14,
+                                   "isolated_anon_pages": 1000, "isolated_file_pages": 2000, "r_file_pid": 0.14,
+                                   "r_anon_pid": 0.06}, **updates))
+
+
+def exp3_row(**updates):
+    return dict(exp1_row(), **dict({"mode": "oracle_64m", "ratio_r": 1.25, "file_quota_mib": "", "memmax_mib": 256,
+                                   "anon_min_mib": 64, "cg_read_bytes_per_pass": 10_000}, **updates))
+
+
+class CsvTestCase(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(dir=ANALYSIS_DIR)
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name)
+
+    def write_csv(self, file, rows):
+        path = self.directory / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fields = list(dict.fromkeys(field for row in rows for field in row))
+        with path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(rows)
+        return path
+
+
+class Exp1Tests(CsvTestCase):
+    def test_smoke_single_group_and_missing_series(self):
+        path = self.write_csv("runs.csv", [exp1_row(measure_s=2)])
+        report = exp1.analyze([path, path])
+        self.assertEqual(report["checkpoint_1"]["status"], "INSUFFICIENT_DATA")
+        group, = report["groups"]
+        self.assertEqual(group["n"], 1)
+        self.assertEqual(group["metrics"]["anon_accesses_s"]["iqr"], 0)
+        self.assertEqual(group["metrics"]["pswpin"]["n"], 0)
+        self.assertIsNone(group["correlations"]["sys_us"]["pearson"])
+        self.assertIsNone(group["low_mode"]["adaptive"])
+        series, = report["timeseries"]
+        self.assertEqual(series["status"], "MISSING")
+
+    def test_bimodal_descriptives_and_tied_spearman(self):
+        rates = [8_000_000, 9_000_000, 9_000_000, 10_000_000, 22_000_000, 23_000_000, 23_000_000, 24_000_000]
+        rows = [exp1_row(run_id=str(i), anon_accesses_s=rate, pswpin=rate // 1_000_000,
+                         psi_full_us=30_000_000 - rate, sys_us=10) for i, rate in enumerate(rates)]
+        # Invalid status and OOM runs contribute neither to n nor to the low-mode share.
+        rows.extend([exp1_row(status="failed", anon_accesses_s=0), exp1_row(oom_events=1, anon_accesses_s=0)])
+        path = self.write_csv("runs.csv", rows)
+        report = exp1.analyze([path])
+        group, = report["groups"]
+        self.assertEqual(group["n"], 8)
+        self.assertEqual(group["metrics"]["anon_accesses_s"], {
+            "n": 8, "median": 16_000_000, "min": 8_000_000, "max": 24_000_000,
+            "q1": 9_000_000, "q3": 23_000_000, "iqr": 14_000_000,
+        })
+        self.assertEqual(group["low_mode"]["share"], 0.5)
+        self.assertEqual(group["low_mode"]["adaptive"]["threshold"], 16_000_000)
+        self.assertEqual(group["low_mode"]["adaptive"]["share"], 0.5)
+        self.assertAlmostEqual(group["correlations"]["pswpin"]["pearson"], 1)
+        self.assertAlmostEqual(group["correlations"]["psi_full_us"]["spearman"], -1)
+        self.assertIsNone(group["correlations"]["sys_us"]["pearson"])
+        self.assertIsNone(exp1.valley(list(range(10))))
+        self.assertIsNone(exp1.valley([1] * 9 + [10_000]))
+        self.assertEqual(exp1.low_share([14_999_999, 15_000_000], exp1.LOW_MODE_THRESHOLD), 0.5)
+
+    def pair_inputs(self, treatment, *, repeats=10):
+        batches = {"v617": [], "v74": []}
+        for pair_index, (family, base_kernel, base_observer, test_kernel, test_observer, sw) in enumerate(exp1.PAIRS):
+            batch = batches["v617" if family == "A" else "v74"]
+            for prewarm in (0, 3):
+                for arm, kernel, observer in (("baseline", base_kernel, base_observer), ("treatment", test_kernel, test_observer)):
+                    for seed in range(repeats if prewarm == 3 else 2):
+                        anon = treatment(pair_index, seed) if arm == "treatment" else 20_000_000
+                        if prewarm == 0 and arm == "treatment":
+                            anon = 9_000_000
+                        batch.append(exp1_row(run_id=f"{pair_index}-{prewarm}-{arm}-{seed}", kernel_label=kernel,
+                                              observer=observer, prewarm_s=prewarm, swappiness=sw, seed=seed,
+                                              anon_accesses_s=anon, file_mib_s=120 if arm == "treatment" else 100))
+        return [self.write_csv(f"{batch}/runs.csv", rows) for batch, rows in batches.items()]
+
+    def test_checkpoint_pass_and_deterministic_paired_bootstrap(self):
+        paths = self.pair_inputs(lambda _, seed: 10_000_000 + seed * 100_000)
+        report = exp1.analyze(paths)
+        self.assertEqual(report["checkpoint_1"]["status"], "PASS")
+        self.assertEqual(report["checkpoint_1"]["cells"], {"DROP_PERSISTS": 4})
+        warm = next(pair for pair in report["pairs"] if pair["prewarm_s"] == 3)
+        anon = warm["metrics"]["anon_accesses_s"]
+        self.assertEqual(anon["matched_seeds"], 10)
+        self.assertEqual(anon["method"], "paired_by_seed")
+        self.assertEqual(anon["median_difference"]["estimate"], -9_550_000)
+        self.assertEqual(anon["median_difference"]["valid_resamples"], 10_000)
+        self.assertLess(anon["median_difference"]["ci95"][1], 0)
+        self.assertAlmostEqual(anon["median_ratio"]["estimate"], 0.5225)
+        self.assertEqual(anon["low_mode_share_difference"]["ci95"], [1, 1])
+        self.assertEqual(anon["adaptive_low_mode_share_difference"]["ci95"], [1, 1])
+        self.assertEqual(warm["metrics"]["file_mib_s"]["median_ratio"]["ci95"], [1.2, 1.2])
+        cold = next(pair for pair in report["pairs"] if pair["prewarm_s"] == 0)
+        self.assertEqual(cold["metrics"]["anon_accesses_s"]["baseline_n"], 2)
+        self.assertEqual(cold["metrics"]["anon_accesses_s"]["median_ratio"]["ci95"], [0.45, 0.45])
+        other = exp1.analyze(list(reversed(paths)))
+        self.assertEqual(report["pairs"], other["pairs"])
+
+    def test_checkpoint_artifact_from_small_drop_or_interval_including_zero(self):
+        paths = self.pair_inputs(lambda pair, seed: 19_000_000 if pair % 2 == 0 else
+                                 (10_000_000 if seed < 6 else 20_000_000))
+        report = exp1.analyze(paths)
+        self.assertEqual(report["checkpoint_1"]["status"], "COLD-START ARTIFACT")
+        self.assertEqual(report["checkpoint_1"]["cells"], {"ARTIFACT_CRITERION_MET": 4})
+        warmed = [pair for pair in report["pairs"] if pair["prewarm_s"] == 3]
+        self.assertLess(warmed[0]["metrics"]["anon_accesses_s"]["median_difference"]["ci95"][1], 0)
+        self.assertEqual(warmed[1]["metrics"]["anon_accesses_s"]["median_difference"]["ci95"][1], 0)
+
+    def test_exact_drop_boundary_and_pilot_sample_requirement(self):
+        paths = self.pair_inputs(lambda pair, _: 18_000_000 if pair == 0 else 20_000_000)
+        report = exp1.analyze(paths)
+        self.assertEqual(report["checkpoint_1"]["status"], "PASS")
+        self.assertEqual(report["checkpoint_1"]["cells"], {"DROP_PERSISTS": 1, "ARTIFACT_CRITERION_MET": 3})
+        paths = self.pair_inputs(lambda *_: 10_000_000, repeats=2)
+        self.assertEqual(exp1.analyze(paths)["checkpoint_1"]["status"], "INSUFFICIENT_DATA")
+
+    def test_timeseries_and_meta_use_measure_only_and_exclude_known_skew(self):
+        runs = self.write_csv("runs.csv", [exp1_row(run_id="stall", measure_s=5),
+                                          exp1_row(run_id="stable", measure_s=5, mark_skew_ms=-100)])
+        self.write_csv("raw/stall/timeseries.csv", [
+            dict(elapsed_s=elapsed, phase="measure" if elapsed >= 3 else "prewarm", anon_accesses_cum=anon,
+                 file_bytes_cum=elapsed * 1000, mark_skew_ms=101 if elapsed == 3 else "")
+            for elapsed, anon in enumerate([100, 100, 100, 200, 200, 200, 250, 300, 350])
+        ])
+        self.write_csv("raw/stable/timeseries.csv", [
+            dict(elapsed_s=elapsed, phase="measure" if elapsed >= 3 else "prewarm",
+                 anon_accesses_cum=1000 * elapsed, file_bytes_cum=5000 * elapsed)
+            for elapsed in range(9)
+        ])
+        (self.directory / "raw/stall/meta.json").write_text('{"measure_start_ts": 3.12, "prewarm_done_ts": 3}')
+        report = exp1.analyze([runs])
+        stall, stable = report["timeseries"]
+        self.assertEqual(stall["mark_skew_ms"], {"timeseries.csv": 101, "meta.json": 120})
+        self.assertTrue(stall["mark_skew_anomaly"])
+        self.assertEqual(stall["progress"]["anon_accesses_cum"]["stall_intervals_s"], [[3, 5]])
+        self.assertEqual(stall["progress"]["anon_accesses_cum"]["status"], "UNSTABLE")
+        self.assertEqual(stall["progress"]["file_bytes_cum"]["status"], "STABLE")
+        self.assertFalse(stable["mark_skew_anomaly"])
+        self.assertEqual(stable["progress"]["anon_accesses_cum"]["status"], "STABLE")
+        pair = next(pair for pair in report["pairs"] if pair["prewarm_s"] == 3 and pair["measure_s"] == 5)
+        self.assertEqual(pair["excluded_mark_skew"], [1, 0])
+        self.assertEqual(pair["metrics"]["anon_accesses_s"]["baseline_n"], 1)
+
+
+class Exp2Tests(CsvTestCase):
+    def test_equilibrium_boundaries_and_weighted_event_rates(self):
+        path = self.write_csv("runs.csv", [exp2_row(r_anon_pid=0.078), exp2_row(r_anon_pid=0.042),
+                                          exp2_row(r_anon_pid=0.080, type_pick_file=200, fallback_file_to_anon=80,
+                                                   anon_min_gens_skip=26),
+                                          exp2_row(swappiness=0, r_anon_pid=0), exp2_row(swappiness=200)])
+        report = exp2.analyze([path])
+        zero, target, singular = report["groups"]
+        self.assertEqual(zero["equilibrium"]["status"], "WITHIN_TOLERANCE")
+        self.assertEqual(singular["equilibrium"]["status"], "INSUFFICIENT_DATA")
+        self.assertEqual(target["equilibrium"]["status"], "MIXED")
+        self.assertAlmostEqual(target["equilibrium"]["expected_anon"]["median"], 0.06)
+        self.assertEqual(target["equilibrium"]["n_within"], 2)
+        self.assertAlmostEqual(target["event_rates"]["fallback_file_to_anon"]["share"], 120 / 400)
+        self.assertAlmostEqual(target["event_rates"]["anon_min_gens_skip"]["share"], 54 / 270)
+
+    def test_factorial_interaction_and_shielding_gate(self):
+        rows = [exp2_row(recheck_shadow=recheck, pid_ignore_file_type_ctrl=shield, anon_accesses_s=rate)
+                for recheck, shield, rate in ((0, 0, 20), (1, 0, 10), (0, 1, 22), (1, 1, 19))]
+        report = exp2.analyze([self.write_csv("runs.csv", rows)])
+        effect, = report["factorial_effects"]
+        anon = effect["metrics"]["anon_accesses_s"]
+        self.assertEqual(anon["recheck_effect_unshielded"], -10)
+        self.assertEqual(anon["recheck_effect_shielded"], -3)
+        self.assertEqual(anon["interaction"], 7)
+        self.assertEqual(effect["shielding"], "FAILS_TO_PREVENT_DROP")
+        self.assertEqual(report["gate"]["status"], "REJECT_PID_CLIFF_BLINDNESS")
+
+    def test_fallback_event_rate_is_distinct_from_page_gate(self):
+        for union, expected in (("", "INSUFFICIENT_DATA"), (500, "AT_OR_BELOW_50_PERCENT"),
+                                (501, "ABOVE_50_PERCENT")):
+            with self.subTest(union=union):
+                fallback, cold, both = exp2.PAGE_SOURCES
+                path = self.write_csv("runs.csv", [exp2_row(fallback_file_to_anon=80, **{fallback: 400, cold: 300, both: union})])
+                report = exp2.analyze([path])
+                group, = report["groups"]
+                self.assertEqual(group["event_rates"]["fallback_file_to_anon"]["share"], 0.8)
+                self.assertEqual(group["page_attribution"]["status"], expected)
+                self.assertEqual(group["page_attribution"]["union_share_lower"], (union or 400) / 1000)
+                self.assertEqual(group["page_attribution"]["union_share_upper"], (union or 700) / 1000)
+                should_reject = expected == "ABOVE_50_PERCENT"
+                self.assertEqual(report["gate"]["status"] == "REJECT_PID_CLIFF_BLINDNESS", should_reject)
+
+
+class Exp3Tests(CsvTestCase):
+    def test_oracle_target_inclusive_with_matched_ratio_and_quota(self):
+        rows = [exp3_row(file_quota_mib=64),
+                exp3_row(file_quota_mib=128, file_mib_s=200, anon_accesses_s=40_000_000),
+                exp3_row(mode="default", file_quota_mib=64, anon_accesses_s=18_000_000, file_mib_s=90),
+                exp3_row(mode="0006", file_quota_mib=64, anon_accesses_s=17_999_999, file_mib_s=100),
+                exp3_row(mode="split_0006", file_quota_mib=128, anon_accesses_s=40_000_000, file_mib_s=179),
+                exp3_row(mode="quota_sweep", file_quota_mib=96), exp3_row(mode="default", ratio_r=2)]
+        report = exp3.analyze([self.write_csv("runs.csv", rows)])
+        comparisons = {(row["mode"], row["ratio_r"]): row for row in report["oracle_comparisons"]}
+        default = comparisons["default", 1.25]
+        self.assertEqual(default["oracle_ratio_anon"], 0.9)
+        self.assertEqual(default["oracle_ratio_file"], 0.9)
+        self.assertEqual(default["status"], "MEETS_90_PERCENT")
+        self.assertEqual(comparisons["0006", 1.25]["status"], "BELOW_90_PERCENT")
+        self.assertEqual(comparisons["split_0006", 1.25]["status"], "BELOW_90_PERCENT")
+        self.assertEqual(comparisons["quota_sweep", 1.25]["reference_match"], "AMBIGUOUS_ORACLE_QUOTA")
+        self.assertEqual(comparisons["default", 2]["status"], "INSUFFICIENT_DATA")
+        self.assertEqual(report["estimator_not_needed_cells"], [default])
+
+    def test_capacity_steps_and_cumulative_gate_within_headroom(self):
+        rows = [exp3_row(file_quota_mib=64, file_mib_s=100, cg_read_bytes_per_pass=10_000),
+                exp3_row(file_quota_mib=128, file_mib_s=106, cg_read_bytes_per_pass=9_500),
+                exp3_row(file_quota_mib=192, file_mib_s=111, cg_read_bytes_per_pass=9_000),
+                exp3_row(file_quota_mib=224, file_mib_s=200, cg_read_bytes_per_pass=0)]
+        report = exp3.analyze([self.write_csv("runs.csv", rows)])
+        curve, = report["capacity_curves"]
+        first, second, third = curve["steps"]
+        self.assertEqual(first["marginal_io_drop_bytes_per_pass_per_mib"], 500 / 64)
+        self.assertTrue(second["within_headroom"])
+        self.assertFalse(third["within_headroom"])
+        gate = report["capacity_cliff_gate"]
+        self.assertEqual(gate["status"], "REJECT_ZERO_MARGINAL_BENEFIT")
+        trigger, = gate["triggers"]
+        self.assertEqual(trigger["from_quota_mib"], 64)
+        self.assertEqual(trigger["to_quota_mib"], 192)
+        self.assertEqual(trigger["reasons"], ["FILE_GAIN_ABOVE_10_PERCENT", "SUBSTANTIAL_IO_DROP"])
+
+    def test_unqualified_reference_and_zero_denominator(self):
+        rows = [exp3_row(anon_accesses_s=0), exp3_row(mode="default", file_quota_mib=96, oracle_ratio_anon=0.98)]
+        report = exp3.analyze([self.write_csv("runs.csv", rows)])
+        comparison, = report["oracle_comparisons"]
+        self.assertEqual(comparison["reference_match"], "UNSPECIFIED_ORACLE_QUOTA")
+        self.assertIsNone(comparison["oracle_ratio_anon"])
+        self.assertEqual(comparison["status"], "INSUFFICIENT_DATA")
+
+    def test_oracle_compares_matching_measurement_conditions(self):
+        rows = [exp3_row(prewarm_s=0, file_mib_s=50), exp3_row(file_mib_s=100),
+                exp3_row(anon_min_mib=32, file_mib_s=1),
+                exp3_row(mode="default", file_mib_s=90), exp3_row(mode="default", prewarm_s=2, file_mib_s=90)]
+        report = exp3.analyze([self.write_csv("runs.csv", rows)])
+        result = {row["condition"]["prewarm_s"]: row for row in report["oracle_comparisons"]}
+        self.assertEqual(result[3]["oracle_ratio_file"], 0.9)
+        self.assertEqual(result[3]["oracle_n"], 1)
+        self.assertEqual(result[2]["reference_match"], "NO_MATCHING_ORACLE_CONDITION")
+
+    def test_quota_sweep_with_oracle_protection_supplies_capacity_evidence(self):
+        rows = [exp3_row(mode="quota_sweep", anon_min_mib=anon_min, file_quota_mib=quota,
+                         file_mib_s=100 if quota == 64 else throughput)
+                for anon_min, throughput in ((0, 200), (64, 112)) for quota in (64, 128)]
+        report = exp3.analyze([self.write_csv("runs.csv", rows)])
+        self.assertEqual(len(report["capacity_curves"]), 2)
+        trigger, = report["capacity_cliff_gate"]["triggers"]
+        self.assertEqual(trigger["mode"], "quota_sweep")
+        self.assertEqual(trigger["file_gain_fraction"], 0.12)
+
+
+class CliTests(CsvTestCase):
+    def test_markdown_and_json_entrypoints(self):
+        for experiment, sample in enumerate((exp1_row(), exp2_row(), exp3_row()), 1):
+            with self.subTest(experiment=experiment):
+                path = self.write_csv(f"exp{experiment}/runs.csv", [sample])
+                markdown, json_out = path.with_suffix(".md"), path.with_suffix(".json")
+                script = ANALYSIS_DIR / f"analyze_exp{experiment}.py"
+                input_args = [str(path)] if experiment == 2 else ["--input", str(path)]
+                if experiment == 1:
+                    extra = self.write_csv("extra/runs.csv", [exp1_row(kernel_label="7.4-fg")])
+                    input_args.append(str(extra))
+                result = subprocess.run([sys.executable, str(script), *input_args, "--out-md", str(markdown),
+                                         "--out-json", str(json_out)], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"# Experiment {experiment}", markdown.read_text(encoding="utf-8"))
+                report = json.loads(json_out.read_text(encoding="utf-8"))
+                self.assertEqual(report["experiment"], experiment)
+                self.assertEqual(len(report["inputs"]), 2 if experiment == 1 else 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

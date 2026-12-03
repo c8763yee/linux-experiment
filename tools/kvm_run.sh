@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+# Boot one disposable KVM guest that runs a bench script, then merge its runs into a batch.
+# Usage: tools/kvm_run.sh EXP_DIR KERNEL_LABEL BATCH [bench args...]
+#   EXP_DIR: exp1_steady | exp3_oracle;  KERNEL_LABEL: see docs/KERNELS.md
+# Results: results/EXP_DIR/BATCH/{runs.csv,raw/<run_id>/,vm/<vm_id>/}. Several VMs may append to
+# one batch; rows of a VM with a kernel fault are kept with status=vm_fault (never silently dropped).
+set -euo pipefail
+
+if (( $# < 3 )); then
+    sed -n '2,6p' "$0" >&2
+    exit 2
+fi
+exp=$1 label=$2 batch=$3
+shift 3
+proj=$(cd "$(dirname "$0")/.." && pwd)
+case $exp in
+    exp1_steady) bench=exp1_steady/bench_steady.py ;;
+    exp3_oracle) bench=exp3_oracle/bench_oracle.py ;;
+    *) echo "unknown EXP_DIR $exp" >&2; exit 2 ;;
+esac
+[[ $batch =~ ^[A-Za-z0-9._-]+$ ]] || { echo "bad batch name" >&2; exit 2; }
+# docs/KERNELS.md (read-only images)
+case $label in
+    6.17-base) kernel=/boot/vmlinuz-6.17.0-mglru5
+               sha=b760f88914a20154686a6ddf7529bf40060045d38b5426908cc72155f6eeef1c ;;
+    6.17-0006) kernel=/var/tmp/mglru5-thresholded-build-qfHtXT/arch/x86/boot/bzImage
+               sha=b30c84e7f08a053e3011bdc20d80d213de7391c7333e79d94284a825b499a661 ;;
+    7.4-base)  kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-base
+               sha=8161eb2ba153a48e052ed5a1ce2bf4fa371da328a580959f5ebe2f479a7b09f6 ;;
+    7.4-fg)    kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-fg
+               sha=8f6d9629a0044fee703dfcc8566954491ff2e020691bbeb0ff4632c951e74a5a ;;
+    *) echo "unknown kernel label $label" >&2; exit 2 ;;
+esac
+actual=$(sha256sum "$kernel" | cut -d' ' -f1)
+[[ $actual == "$sha" ]] || { echo "SHA-256 mismatch for $kernel: $actual" >&2; exit 1; }
+# The guest checks uname -r against the version string embedded in the image itself.
+release=$(file -bL "$kernel" | sed -n 's/.*version \([^ ]*\).*/\1/p')
+[[ -n $release ]] || { echo "cannot read version of $kernel" >&2; exit 1; }
+
+# Serial KVM rule. comm is truncated to 15 chars, so `pgrep -x qemu-system-x86_64` never matches.
+mkdir -p "$proj/.tmp"
+exec 9>"$proj/.tmp/kvm.lock"
+flock -n 9 || { echo "another kvm_run.sh holds the lock" >&2; exit 1; }
+if pgrep -x qemu-system-x86 >/dev/null; then
+    echo "a qemu-system-x86_64 instance is already running" >&2
+    exit 1
+fi
+
+res=$proj/results/$exp/$batch
+vm_id=$(date +%Y%m%dT%H%M%S)-$label
+vmdir=$res/vm/$vm_id
+mkdir -p "$vmdir"
+work=$(mktemp -d "$proj/.tmp/kvm.XXXXXXXX")  # disk-backed: data disk uses cache=none
+trap 'rm -rf -- "$work"' EXIT
+root=$work/root
+mkdir -p "$root"/{usr/bin,usr/lib,dev,proc,sys,tmp,data,out,etc,proj/tools,proj/$exp}
+ln -s usr/bin "$root/bin"
+ln -s usr/lib "$root/lib"
+ln -s usr/lib "$root/lib64"
+ln -s lib "$root/usr/lib64"
+stdlib=$(python3 -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')
+mkdir -p "$root$stdlib"
+tar -C "$stdlib" --exclude=site-packages --exclude=dist-packages --exclude=__pycache__ -cf - . |
+    tar -C "$root$stdlib" -xf -
+for cmd in bash cat dd dmesg grep mkdir mount python3 swapon sync umount uname; do
+    cp -L "$(command -v "$cmd")" "$root/usr/bin/$cmd"
+done
+cp "$proj/tools/steady_common.py" "$root/proj/tools/"
+cp "$proj/$bench" "$root/proj/$exp/"
+cc -O2 -Wall -Wextra -Werror -pthread "$proj/tools/zipf_anon_steady.c" -lm -o "$root/proj/tools/zipf_anon_steady"
+cc -O2 -Wall -Wextra -Werror -pthread "$proj/tools/loopread_steady.c" -o "$root/proj/tools/loopread_steady"
+ldd "$root"/usr/bin/* "$root"/proj/tools/*_steady "$root$stdlib"/lib-dynload/*.so |
+    awk '$2 == "=>" && $3 ~ /^\// {print $3} $1 ~ /^\// && NF == 2 {print $1}' |
+    sort -u > "$work/libs"
+while read -r lib; do
+    mkdir -p "$root$(dirname "$lib")"
+    cp -L "$lib" "$root$lib"
+done < "$work/libs"
+
+# Bench command, shell-quoted into the image (the kernel cmdline cannot carry arbitrary args).
+printf '%q ' python3 "/proj/$bench" /out/batch --parent /sys/fs/cgroup/bench --data-dir /data --dev vdb \
+    --kernel-label "$label" --kernel-sha256 "$sha" --kernel-release "$release" "$@" > "$root/job.sh"
+cp "$root/job.sh" "$vmdir/job.sh"
+
+cat > "$root/init.sh" <<'INIT'
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/bin LC_ALL=C
+finish_guest() {  # -no-reboot: the reboot syscall makes QEMU exit
+    trap - EXIT
+    sync
+    exec python3 -c 'import ctypes; ctypes.CDLL(None).reboot(0x01234567)'
+}
+trap 'echo GUEST_FAILED; finish_guest' EXIT
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+mount -t tmpfs tmp /tmp
+mount -t debugfs debug /sys/kernel/debug
+mount -t cgroup2 cg /sys/fs/cgroup
+mount -t ext4 /dev/vdb /data
+mount -t ext4 /dev/vdc /out
+swapon /dev/vdd
+echo 128 > /sys/block/vdb/queue/read_ahead_kb
+echo "+memory +io +cpu" > /sys/fs/cgroup/cgroup.subtree_control
+mkdir /sys/fs/cgroup/bench
+{
+    uname -a
+    cat /proc/cmdline /proc/swaps /sys/kernel/mm/lru_gen/enabled
+    grep cgroup2 /proc/mounts
+    echo "readahead_kib=$(</sys/block/vdb/queue/read_ahead_kb) nproc=$(grep -c ^processor /proc/cpuinfo)"
+} > /out/guest.txt
+rc=0
+bash /job.sh || rc=$?
+echo "$rc" > /out/bench.rc
+dmesg > /out/kernel.log
+sync
+umount /out
+echo FEEDBACK_VM_COMPLETE
+finish_guest
+INIT
+chmod +x "$root/init.sh"
+truncate -s 1G "$work/root.img"
+mke2fs -q -F -t ext4 -d "$root" "$work/root.img"
+truncate -s 2G "$work/data.img"
+mke2fs -q -F -t ext4 "$work/data.img"
+truncate -s 512M "$work/out.img"
+mke2fs -q -F -t ext4 "$work/out.img"
+truncate -s 1G "$work/swap.img"
+mkswap -q "$work/swap.img"
+{
+    echo "$sha  kernel $kernel"
+    cd "$root/proj"
+    sha256sum tools/* "$bench"
+    echo "git $(git -C "$proj" rev-parse HEAD)$(git -C "$proj" diff --quiet HEAD -- tools "$exp" || echo -dirty)"
+} > "$vmdir/sha256.txt"
+echo "KVM; cpu=host; smp=16; mem=6G; data=ext4,virtio,cache=none,aio=native; swap=1GiB virtio,cache=none" > "$vmdir/vm.txt"
+
+pgrep -x qemu-system-x86 >/dev/null && { echo "qemu appeared during setup" >&2; exit 1; }
+timeout "${VM_TIMEOUT:-3600}" qemu-system-x86_64 -enable-kvm -cpu host -smp 16 -m 6G -nographic -no-reboot -nic none \
+    -kernel "$kernel" -append "console=ttyS0 root=/dev/vda ro init=/init.sh panic=-1 quiet" \
+    -drive "file=$work/root.img,if=virtio,format=raw,readonly=on" \
+    -drive "file=$work/data.img,if=virtio,format=raw,cache=none,aio=native" \
+    -drive "file=$work/out.img,if=virtio,format=raw" \
+    -drive "file=$work/swap.img,if=virtio,format=raw,cache=none" \
+    </dev/null >"$vmdir/console.log" 2>&1 || echo "qemu exit $?" >> "$vmdir/console.log"
+mkdir "$work/x"
+debugfs -R "rdump / \"$work/x\"" "$work/out.img" > "$work/extract.log" 2>&1
+for f in guest.txt kernel.log bench.rc; do
+    [[ -e $work/x/$f ]] && cp "$work/x/$f" "$vmdir/"
+done
+
+fault=
+grep -q FEEDBACK_VM_COMPLETE "$vmdir/console.log" || fault="incomplete"
+if grep -E 'GUEST_FAILED|Kernel panic|WARNING: CPU:|BUG:|Oops:|KASAN:|general protection fault|blocked for more than|[Oo]ut of memory|invoked oom-killer' \
+        "$vmdir/console.log" "$vmdir/kernel.log" 2>/dev/null > "$vmdir/faults.txt"; then
+    fault="${fault:+$fault,}kernel_fault"
+fi
+[[ -s $vmdir/faults.txt ]] || rm -f "$vmdir/faults.txt"
+
+# Merge: raw run dirs + rows (status overridden to vm_fault if the VM itself was unhealthy).
+csvin=$work/x/batch/runs.csv
+if [[ -s $csvin ]]; then
+    mkdir -p "$res/raw"
+    for d in "$work"/x/batch/raw/*/; do mv "$d" "$res/raw/"; done
+    python3 - "$csvin" "$res/runs.csv" "$fault" "$vm_id" <<'PY'
+import csv, sys
+src, dst, fault, vm = sys.argv[1:]
+rows = list(csv.DictReader(open(src)))
+header = list(rows[0].keys()) if rows else []
+try:
+    old = next(csv.reader(open(dst)))
+    if old != header:
+        sys.exit(f"{dst}: header differs from this VM's runs.csv")
+except FileNotFoundError:
+    old = None
+with open(dst, "a", newline="") as f:
+    w = csv.DictWriter(f, header)
+    if old is None:
+        w.writeheader()
+    for r in rows:
+        if fault:
+            r["status"] = "vm_fault"
+        w.writerow(r)
+print(f"merged {len(rows)} rows from {vm} into {dst}" + (f" as vm_fault ({fault})" if fault else ""))
+PY
+fi
+rc=$(cat "$vmdir/bench.rc" 2>/dev/null || echo missing)
+echo "vm=$vm_id bench_rc=$rc fault=${fault:-none}"
+[[ -z $fault && $rc == 0 ]]
