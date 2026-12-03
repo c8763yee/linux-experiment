@@ -1,0 +1,3007 @@
+{
+  "experiment": 2,
+  "inputs": [
+    {
+      "path": "/home/c8763yee/dynamic-reclaim/results/exp2_pid_diag/stage2/runs.csv",
+      "rows": 80,
+      "excluded_status": 0,
+      "excluded_oom": 0
+    }
+  ],
+  "excluded_grouping": 0,
+  "groups": [
+    {
+      "recheck_shadow": 0,
+      "pid_ignore_file_type_ctrl": 0,
+      "swappiness": 30,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 41381543.0,
+          "min": 34188.7,
+          "max": 43356478.3
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2257.395,
+          "min": 2246.761,
+          "max": 2504.496
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 351,
+          "min": 3,
+          "max": 37245
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 228957,
+          "min": 227234,
+          "max": 230621
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 28831,
+          "min": 14390,
+          "max": 29665
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 200872,
+          "min": 199873,
+          "max": 251084
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 7,
+          "min": 0,
+          "max": 25976
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 28791,
+          "min": 3127,
+          "max": 29749
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 15
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 12,
+          "min": 7,
+          "max": 22
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 1135,
+          "min": 580,
+          "max": 1158
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 1590780,
+          "min": 544255,
+          "max": 1639794
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 11219723,
+          "min": 11149287,
+          "max": 14448769
+        }
+      },
+      "pid_threshold_scope": "UNSHIELDED",
+      "equilibrium": {
+        "status": "OUTSIDE_TOLERANCE",
+        "n": 5,
+        "n_within": 0,
+        "share_within": 0.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.28069,
+          "min": 0.128633,
+          "max": 0.339855
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.0017403529411764702,
+          "min": 0.0017009999999999998,
+          "max": 0.0603174705882353
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 165.01469723691946,
+          "min": 2.1993959412793287,
+          "max": 195.27935510038537
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 93946,
+          "opportunities": 1144412,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.08209106510592339
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 28,
+          "opportunities": 168621,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.000166052864115383
+        }
+      },
+      "page_attribution": {
+        "status": "ABOVE_50_PERCENT",
+        "isolated_anon_pages": 5961338,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 5123533,
+        "union_pages_upper": 5123533,
+        "union_share_lower": 0.8594602419792335,
+        "union_share_upper": 0.8594602419792335,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5123533,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 0,
+      "pid_ignore_file_type_ctrl": 0,
+      "swappiness": 60,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 42540484.6,
+          "min": 32408.9,
+          "max": 43408858.6
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2235.775,
+          "min": 2197.754,
+          "max": 2456.062
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 2414,
+          "min": 1583,
+          "max": 68555
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 224764,
+          "min": 194469,
+          "max": 225535
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 29348,
+          "min": 14650,
+          "max": 30487
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 198385,
+          "min": 196388,
+          "max": 248342
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 172,
+          "min": 54,
+          "max": 56155
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 27204,
+          "min": 2272,
+          "max": 28308
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 51
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 6,
+          "min": 0,
+          "max": 13
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 1128,
+          "min": 593,
+          "max": 1135
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 1659890,
+          "min": 555289,
+          "max": 1713924
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 11090128,
+          "min": 11041365,
+          "max": 14097186
+        }
+      },
+      "pid_threshold_scope": "UNSHIELDED",
+      "equilibrium": {
+        "status": "OUTSIDE_TOLERANCE",
+        "n": 5,
+        "n_within": 0,
+        "share_within": 0.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.356888,
+          "min": 0.160964,
+          "max": 0.404541
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.004041428571428571,
+          "min": 0.0035018571428571425,
+          "max": 0.11504228571428572
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 89.43990809473313,
+          "min": 1.3991724781943533,
+          "max": 101.91392322441155
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 112399,
+          "opportunities": 1094109,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.1027310807241326
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 51,
+          "opportunities": 189819,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.0002686770028290108
+        }
+      },
+      "page_attribution": {
+        "status": "ABOVE_50_PERCENT",
+        "isolated_anon_pages": 7254662,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 6324295,
+        "union_pages_upper": 6324295,
+        "union_share_lower": 0.8717559825667963,
+        "union_share_upper": 0.8717559825667963,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 6324295,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 0,
+      "pid_ignore_file_type_ctrl": 0,
+      "swappiness": 100,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 717133.7,
+          "min": 23691.6,
+          "max": 6328113.6
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2284.534,
+          "min": 1940.586,
+          "max": 2323.531
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 141768,
+          "min": 125339,
+          "max": 161338
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 90851,
+          "min": 84404,
+          "max": 109411
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 15045,
+          "min": 11861,
+          "max": 16584
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 231057,
+          "min": 197767,
+          "max": 237642
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 128070,
+          "min": 113727,
+          "max": 147370
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 565,
+          "min": 285,
+          "max": 3338
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 301,
+          "min": 148,
+          "max": 418
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 3
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 615,
+          "min": 512,
+          "max": 654
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 614286,
+          "min": 471922,
+          "max": 735168
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 12816165,
+          "min": 10940708,
+          "max": 13188741
+        }
+      },
+      "pid_threshold_scope": "UNSHIELDED",
+      "equilibrium": {
+        "status": "WITHIN_TOLERANCE",
+        "n": 5,
+        "n_within": 5,
+        "share_within": 1.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.140287,
+          "min": 0.137337,
+          "max": 0.155371
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.183543,
+          "min": 0.141671,
+          "max": 0.191555
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 0.8296852054575069,
+          "min": 0.7510447143176258,
+          "max": 0.9694079945789893
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 7338,
+          "opportunities": 478264,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.015342990482244117
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 1498,
+          "opportunities": 729268,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.002054114536768376
+        }
+      },
+      "page_attribution": {
+        "status": "AT_OR_BELOW_50_PERCENT",
+        "isolated_anon_pages": 3108153,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 396066,
+        "union_pages_upper": 396066,
+        "union_share_lower": 0.12742808992993587,
+        "union_share_upper": 0.12742808992993587,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 396066,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 0,
+      "pid_ignore_file_type_ctrl": 0,
+      "swappiness": 150,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 27378.3,
+          "min": 26265.4,
+          "max": 28197.5
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2271.552,
+          "min": 2107.17,
+          "max": 2298.228
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 222225,
+          "min": 174996,
+          "max": 230672
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 24825,
+          "min": 18509,
+          "max": 47383
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 13909,
+          "min": 12997,
+          "max": 14066
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 232058,
+          "min": 209152,
+          "max": 234940
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 208392,
+          "min": 162379,
+          "max": 216779
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 122,
+          "min": 44,
+          "max": 440
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 361,
+          "min": 199,
+          "max": 450
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 2
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 617,
+          "min": 607,
+          "max": 641
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 597081,
+          "min": 548501,
+          "max": 604545
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 12789888,
+          "min": 11043637,
+          "max": 12918662
+        }
+      },
+      "pid_threshold_scope": "UNSHIELDED",
+      "equilibrium": {
+        "status": "OUTSIDE_TOLERANCE",
+        "n": 5,
+        "n_within": 0,
+        "share_within": 0.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.14814,
+          "min": 0.139678,
+          "max": 0.151497
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.45876,
+          "min": 0.33939,
+          "max": 0.489099
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 0.33023149359142034,
+          "min": 0.30664139570925314,
+          "max": 0.4115560269895989
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 1136,
+          "opportunities": 156601,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.007254104379920945
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 1664,
+          "opportunities": 1049367,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.0015857178661040417
+        }
+      },
+      "page_attribution": {
+        "status": "AT_OR_BELOW_50_PERCENT",
+        "isolated_anon_pages": 2945112,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 57053,
+        "union_pages_upper": 57053,
+        "union_share_lower": 0.019372098582328957,
+        "union_share_upper": 0.019372098582328957,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 57053,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 0,
+      "pid_ignore_file_type_ctrl": 1,
+      "swappiness": 30,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 42612338.0,
+          "min": 42318407.5,
+          "max": 43935074.5
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2223.806,
+          "min": 2211.301,
+          "max": 2285.531
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 228726,
+          "min": 226627,
+          "max": 232005
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 29557,
+          "min": 28621,
+          "max": 30321
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 199683,
+          "min": 197923,
+          "max": 202067
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 29623,
+          "min": 28704,
+          "max": 30399
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 11,
+          "min": 5,
+          "max": 15
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 1128,
+          "min": 1109,
+          "max": 1175
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 1656577,
+          "min": 1598679,
+          "max": 1715837
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 11040546,
+          "min": 10965893,
+          "max": 11316575
+        }
+      },
+      "pid_threshold_scope": "SHIELDED_BY_DESIGN",
+      "equilibrium": {
+        "status": "OUTSIDE_TOLERANCE",
+        "n": 5,
+        "n_within": 0,
+        "share_within": 0.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.348043,
+          "min": 0.33196,
+          "max": 0.364946
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.001686176470588235,
+          "min": 0.0015363529411764707,
+          "max": 0.0017804117647058824
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 213.7208093493808,
+          "min": 201.37853225022565,
+          "max": 218.07205513784461
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 147707,
+          "opportunities": 1146034,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.12888535593184844
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 0,
+          "opportunities": 147707,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.0
+        }
+      },
+      "page_attribution": {
+        "status": "ABOVE_50_PERCENT",
+        "isolated_anon_pages": 8244322,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 8244322,
+        "union_pages_upper": 8244322,
+        "union_share_lower": 1.0,
+        "union_share_upper": 1.0,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 8244322,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 0,
+      "pid_ignore_file_type_ctrl": 1,
+      "swappiness": 60,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 42676876.5,
+          "min": 42066970.7,
+          "max": 43811686.5
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2229.996,
+          "min": 2212.435,
+          "max": 2265.668
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 229229,
+          "min": 227975,
+          "max": 230438
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 29593,
+          "min": 28392,
+          "max": 29838
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 199877,
+          "min": 198088,
+          "max": 201132
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 29699,
+          "min": 28481,
+          "max": 29920
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 11,
+          "min": 5,
+          "max": 19
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 1150,
+          "min": 1122,
+          "max": 1170
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 1668657,
+          "min": 1566802,
+          "max": 1685155
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 11122937,
+          "min": 10996662,
+          "max": 11184544
+        }
+      },
+      "pid_threshold_scope": "SHIELDED_BY_DESIGN",
+      "equilibrium": {
+        "status": "OUTSIDE_TOLERANCE",
+        "n": 5,
+        "n_within": 0,
+        "share_within": 0.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.258737,
+          "min": 0.209846,
+          "max": 0.32168
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.004192285714285714,
+          "min": 0.003908571428571429,
+          "max": 0.004391142857142857
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 61.717406120084505,
+          "min": 47.78847029735181,
+          "max": 77.40880970056917
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 147072,
+          "opportunities": 1146217,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.1283107823387718
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 0,
+          "opportunities": 147072,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.0
+        }
+      },
+      "page_attribution": {
+        "status": "ABOVE_50_PERCENT",
+        "isolated_anon_pages": 8202927,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 8202927,
+        "union_pages_upper": 8202927,
+        "union_share_lower": 1.0,
+        "union_share_upper": 1.0,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 8202927,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 0,
+      "pid_ignore_file_type_ctrl": 1,
+      "swappiness": 100,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 42221643.2,
+          "min": 40263218.0,
+          "max": 44297844.7
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2266.083,
+          "min": 2217.097,
+          "max": 2270.959
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 230243,
+          "min": 229801,
+          "max": 231216
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 29849,
+          "min": 28795,
+          "max": 31131
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 200647,
+          "min": 198835,
+          "max": 201662
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 29927,
+          "min": 28870,
+          "max": 31198
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 9,
+          "min": 8,
+          "max": 12
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 1162,
+          "min": 1141,
+          "max": 1179
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 1674899,
+          "min": 1605478,
+          "max": 1764587
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 11168343,
+          "min": 10958220,
+          "max": 11220330
+        }
+      },
+      "pid_threshold_scope": "SHIELDED_BY_DESIGN",
+      "equilibrium": {
+        "status": "OUTSIDE_TOLERANCE",
+        "n": 5,
+        "n_within": 0,
+        "share_within": 0.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.310176,
+          "min": 0.304487,
+          "max": 0.358294
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.009513,
+          "min": 0.009108,
+          "max": 0.009665
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 32.5644094488189,
+          "min": 31.70781169167098,
+          "max": 38.279273504273505
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 150091,
+          "opportunities": 1151825,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.13030712130749028
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 0,
+          "opportunities": 150091,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.0
+        }
+      },
+      "page_attribution": {
+        "status": "ABOVE_50_PERCENT",
+        "isolated_anon_pages": 8409467,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 8409467,
+        "union_pages_upper": 8409467,
+        "union_share_lower": 1.0,
+        "union_share_upper": 1.0,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 8409467,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 0,
+      "pid_ignore_file_type_ctrl": 1,
+      "swappiness": 150,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 42476639.9,
+          "min": 40993607.9,
+          "max": 43389671.8
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2224.066,
+          "min": 2188.208,
+          "max": 2256.286
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 228191,
+          "min": 224446,
+          "max": 229209
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 29558,
+          "min": 28245,
+          "max": 30564
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 198585,
+          "min": 196105,
+          "max": 198643
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 29635,
+          "min": 28341,
+          "max": 30624
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 15,
+          "min": 10,
+          "max": 17
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 1142,
+          "min": 1110,
+          "max": 1163
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 1648534,
+          "min": 1582520,
+          "max": 1707631
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 10991610,
+          "min": 10837989,
+          "max": 11071675
+        }
+      },
+      "pid_threshold_scope": "SHIELDED_BY_DESIGN",
+      "equilibrium": {
+        "status": "OUTSIDE_TOLERANCE",
+        "n": 5,
+        "n_within": 0,
+        "share_within": 0.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.323063,
+          "min": 0.280356,
+          "max": 0.330201
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.028983,
+          "min": 0.027024,
+          "max": 0.030063
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 11.224480578139113,
+          "min": 9.551512673753066,
+          "max": 12.086182652457076
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 147722,
+          "opportunities": 1138252,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.12977969729023098
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 0,
+          "opportunities": 147722,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.0
+        }
+      },
+      "page_attribution": {
+        "status": "ABOVE_50_PERCENT",
+        "isolated_anon_pages": 8233749,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 8233749,
+        "union_pages_upper": 8233749,
+        "union_share_lower": 1.0,
+        "union_share_upper": 1.0,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 8233749,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 1,
+      "pid_ignore_file_type_ctrl": 0,
+      "swappiness": 30,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 34383017.9,
+          "min": 34341.6,
+          "max": 44276686.5
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2258.615,
+          "min": 2233.601,
+          "max": 2494.661
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 5488,
+          "min": 11,
+          "max": 35289
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 230289,
+          "min": 225570,
+          "max": 231651
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 27902,
+          "min": 14426,
+          "max": 28944
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 203081,
+          "min": 199792,
+          "max": 252110
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 3537,
+          "min": 0,
+          "max": 24036
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 26026,
+          "min": 3125,
+          "max": 29017
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 1,
+          "min": 0,
+          "max": 7
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 9,
+          "min": 7,
+          "max": 15
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 1038,
+          "min": 582,
+          "max": 1158
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 1528748,
+          "min": 542238,
+          "max": 1608121
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 11306901,
+          "min": 11094030,
+          "max": 14503678
+        }
+      },
+      "pid_threshold_scope": "UNSHIELDED",
+      "equilibrium": {
+        "status": "OUTSIDE_TOLERANCE",
+        "n": 5,
+        "n_within": 0,
+        "share_within": 0.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.132405,
+          "min": 0.10536,
+          "max": 0.345023
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.00641435294117647,
+          "min": 0.0016981764705882353,
+          "max": 0.05863305882352941
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 16.425663035105096,
+          "min": 2.219004135390394,
+          "max": 203.17264193425476
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 90091,
+          "opportunities": 1147046,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.07854174985135731
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 15,
+          "opportunities": 166014,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 9.03538255809751e-05
+        }
+      },
+      "page_attribution": {
+        "status": "ABOVE_50_PERCENT",
+        "isolated_anon_pages": 5826343,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 4933154,
+        "union_pages_upper": 4933154,
+        "union_share_lower": 0.8466981775703902,
+        "union_share_upper": 0.8466981775703902,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 4933154,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 1,
+      "pid_ignore_file_type_ctrl": 0,
+      "swappiness": 60,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 32102.1,
+          "min": 31088.9,
+          "max": 41042630.5
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2385.931,
+          "min": 2239.997,
+          "max": 2394.438
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 66850,
+          "min": 2185,
+          "max": 74258
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 188531,
+          "min": 187222,
+          "max": 225471
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 14473,
+          "min": 14041,
+          "max": 29583
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 243657,
+          "min": 197997,
+          "max": 246974
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 54830,
+          "min": 80,
+          "max": 61761
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 2201,
+          "min": 1999,
+          "max": 27553
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 87,
+          "min": 0,
+          "max": 145
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 3,
+          "min": 1,
+          "max": 11
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 592,
+          "min": 574,
+          "max": 1147
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 547764,
+          "min": 530416,
+          "max": 1655772
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 13800358,
+          "min": 11138397,
+          "max": 14051123
+        }
+      },
+      "pid_threshold_scope": "UNSHIELDED",
+      "equilibrium": {
+        "status": "OUTSIDE_TOLERANCE",
+        "n": 5,
+        "n_within": 0,
+        "share_within": 0.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.160985,
+          "min": 0.15524,
+          "max": 0.411473
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.11695028571428571,
+          "min": 0.003834428571428571,
+          "max": 0.11939185714285716
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 1.3773511927284348,
+          "min": 1.348375038737985,
+          "max": 107.3101225736746
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 36154,
+          "opportunities": 983609,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.03675647538808612
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 389,
+          "opportunities": 315092,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.0012345600649968898
+        }
+      },
+      "page_attribution": {
+        "status": "ABOVE_50_PERCENT",
+        "isolated_anon_pages": 3827545,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 1928239,
+        "union_pages_upper": 1928239,
+        "union_share_lower": 0.5037795767260738,
+        "union_share_upper": 0.5037795767260738,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 1928239,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 1,
+      "pid_ignore_file_type_ctrl": 0,
+      "swappiness": 100,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 29247.5,
+          "min": 28146.9,
+          "max": 29450.0
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2317.421,
+          "min": 2243.749,
+          "max": 2375.195
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 160599,
+          "min": 150058,
+          "max": 167323
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 93623,
+          "min": 89775,
+          "max": 97015
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 14536,
+          "min": 14044,
+          "max": 14709
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 237687,
+          "min": 229904,
+          "max": 242242
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 146389,
+          "min": 136311,
+          "max": 152894
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 433,
+          "min": 318,
+          "max": 541
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 262,
+          "min": 152,
+          "max": 349
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 1,
+          "min": 1,
+          "max": 2
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 621,
+          "min": 597,
+          "max": 627
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 582269,
+          "min": 560374,
+          "max": 591217
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 13177408,
+          "min": 12751364,
+          "max": 13529674
+        }
+      },
+      "pid_threshold_scope": "UNSHIELDED",
+      "equilibrium": {
+        "status": "WITHIN_TOLERANCE",
+        "n": 5,
+        "n_within": 5,
+        "share_within": 1.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.149157,
+          "min": 0.147417,
+          "max": 0.149771
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.186786,
+          "min": 0.18030200000000002,
+          "max": 0.193264
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 0.801291317336417,
+          "min": 0.7627752711317162,
+          "max": 0.8253984980754512
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 2135,
+          "opportunities": 465790,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.004583610639987978
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 1262,
+          "opportunities": 792073,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.0015932874873906824
+        }
+      },
+      "page_attribution": {
+        "status": "AT_OR_BELOW_50_PERCENT",
+        "isolated_anon_pages": 2887662,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 105621,
+        "union_pages_upper": 105621,
+        "union_share_lower": 0.03657664920617441,
+        "union_share_upper": 0.03657664920617441,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 105621,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 1,
+      "pid_ignore_file_type_ctrl": 0,
+      "swappiness": 150,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 27570.6,
+          "min": 25523.3,
+          "max": 27903.6
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2240.62,
+          "min": 2110.423,
+          "max": 2258.173
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 186393,
+          "min": 140996,
+          "max": 218775
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 44414,
+          "min": 26350,
+          "max": 67921
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 13817,
+          "min": 12617,
+          "max": 13989
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 220324,
+          "min": 196069,
+          "max": 230963
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 173401,
+          "min": 129198,
+          "max": 204967
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 394,
+          "min": 145,
+          "max": 876
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 144,
+          "min": 77,
+          "max": 469
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 1
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 640,
+          "min": 615,
+          "max": 662
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 581185,
+          "min": 528930,
+          "max": 601274
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 11522849,
+          "min": 10002242,
+          "max": 12593000
+        }
+      },
+      "pid_threshold_scope": "UNSHIELDED",
+      "equilibrium": {
+        "status": "OUTSIDE_TOLERANCE",
+        "n": 5,
+        "n_within": 0,
+        "share_within": 0.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.140915,
+          "min": 0.131684,
+          "max": 0.147572
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.34927199999999997,
+          "min": 0.22740599999999997,
+          "max": 0.459369
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 0.4034534689296595,
+          "min": 0.32124936597811343,
+          "max": 0.5790700333324539
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 2237,
+          "opportunities": 238738,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.00937010446598363
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 1003,
+          "opportunities": 925884,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.001083289051328244
+        }
+      },
+      "page_attribution": {
+        "status": "AT_OR_BELOW_50_PERCENT",
+        "isolated_anon_pages": 2882357,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 115070,
+        "union_pages_upper": 115070,
+        "union_share_lower": 0.039922188680999615,
+        "union_share_upper": 0.039922188680999615,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 115070,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 1,
+      "pid_ignore_file_type_ctrl": 1,
+      "swappiness": 30,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 43288233.9,
+          "min": 42228973.5,
+          "max": 43859872.3
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2242.413,
+          "min": 2223.576,
+          "max": 2261.167
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 230051,
+          "min": 227817,
+          "max": 231246
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 29339,
+          "min": 28797,
+          "max": 30040
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 200434,
+          "min": 198925,
+          "max": 201133
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 29413,
+          "min": 28892,
+          "max": 30113
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 13,
+          "min": 11,
+          "max": 14
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 1149,
+          "min": 1112,
+          "max": 1155
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 1662807,
+          "min": 1600549,
+          "max": 1688153
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 11121087,
+          "min": 11074807,
+          "max": 11157600
+        }
+      },
+      "pid_threshold_scope": "SHIELDED_BY_DESIGN",
+      "equilibrium": {
+        "status": "OUTSIDE_TOLERANCE",
+        "n": 5,
+        "n_within": 0,
+        "share_within": 0.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.331968,
+          "min": 0.252548,
+          "max": 0.365735
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.0017373529411764707,
+          "min": 0.0015037058823529413,
+          "max": 0.0017684117647058825
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 188.0963903609639,
+          "min": 167.95039705824823,
+          "max": 206.81552073977977
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 147392,
+          "opportunities": 1148957,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.12828330390084225
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 0,
+          "opportunities": 147392,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.0
+        }
+      },
+      "page_attribution": {
+        "status": "ABOVE_50_PERCENT",
+        "isolated_anon_pages": 8239956,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 8239956,
+        "union_pages_upper": 8239956,
+        "union_share_lower": 1.0,
+        "union_share_upper": 1.0,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 8239956,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 1,
+      "pid_ignore_file_type_ctrl": 1,
+      "swappiness": 60,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 42988827.8,
+          "min": 41315179.3,
+          "max": 43685946.9
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2236.694,
+          "min": 2214.01,
+          "max": 2241.862
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 229226,
+          "min": 228589,
+          "max": 230347
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 29397,
+          "min": 29184,
+          "max": 29889
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 199659,
+          "min": 199310,
+          "max": 200870
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 29477,
+          "min": 29279,
+          "max": 29974
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 11,
+          "min": 6,
+          "max": 14
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 1135,
+          "min": 1117,
+          "max": 1169
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 1648250,
+          "min": 1629772,
+          "max": 1684471
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 11077421,
+          "min": 11010513,
+          "max": 11152421
+        }
+      },
+      "pid_threshold_scope": "SHIELDED_BY_DESIGN",
+      "equilibrium": {
+        "status": "OUTSIDE_TOLERANCE",
+        "n": 5,
+        "n_within": 0,
+        "share_within": 0.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.336778,
+          "min": 0.30065,
+          "max": 0.349862
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.004187142857142857,
+          "min": 0.0039874285714285715,
+          "max": 0.004307142857142857
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 80.43145684066872,
+          "min": 70.32748538011697,
+          "max": 84.8664732014904
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 147590,
+          "opportunities": 1146920,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.12868377916506818
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 0,
+          "opportunities": 147590,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.0
+        }
+      },
+      "page_attribution": {
+        "status": "ABOVE_50_PERCENT",
+        "isolated_anon_pages": 8280514,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 8280514,
+        "union_pages_upper": 8280514,
+        "union_share_lower": 1.0,
+        "union_share_upper": 1.0,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 8280514,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 1,
+      "pid_ignore_file_type_ctrl": 1,
+      "swappiness": 100,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 43458612.7,
+          "min": 36969989.0,
+          "max": 44052145.1
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2235.635,
+          "min": 2214.042,
+          "max": 2303.747
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 229388,
+          "min": 227904,
+          "max": 231164
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 29340,
+          "min": 28650,
+          "max": 30170
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 200239,
+          "min": 198500,
+          "max": 202435
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 29404,
+          "min": 28729,
+          "max": 30256
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 8,
+          "min": 7,
+          "max": 14
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 1129,
+          "min": 1090,
+          "max": 1160
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 1634148,
+          "min": 1576043,
+          "max": 1713644
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 11098112,
+          "min": 11035466,
+          "max": 11132055
+        }
+      },
+      "pid_threshold_scope": "SHIELDED_BY_DESIGN",
+      "equilibrium": {
+        "status": "OUTSIDE_TOLERANCE",
+        "n": 5,
+        "n_within": 0,
+        "share_within": 0.0,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.340455,
+          "min": 0.037724,
+          "max": 0.36465
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.009968,
+          "min": 0.009276,
+          "max": 0.017013
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 34.15479534510434,
+          "min": 2.2173631928525244,
+          "max": 39.1885510996119
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 147737,
+          "opportunities": 1148075,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.12868235960194238
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 0,
+          "opportunities": 147737,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.0
+        }
+      },
+      "page_attribution": {
+        "status": "ABOVE_50_PERCENT",
+        "isolated_anon_pages": 8257115,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 8257115,
+        "union_pages_upper": 8257115,
+        "union_share_lower": 1.0,
+        "union_share_upper": 1.0,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 8257115,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    },
+    {
+      "recheck_shadow": 1,
+      "pid_ignore_file_type_ctrl": 1,
+      "swappiness": 150,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "n": 5,
+      "metrics": {
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 42298236.5,
+          "min": 38764935.7,
+          "max": 44146781.2
+        },
+        "file_mib_s": {
+          "n": 5,
+          "median": 2216.512,
+          "min": 1907.09,
+          "max": 2285.741
+        },
+        "type_pick_anon": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "type_pick_file": {
+          "n": 5,
+          "median": 229896,
+          "min": 198093,
+          "max": 230322
+        },
+        "scan_actual_anon": {
+          "n": 5,
+          "median": 29577,
+          "min": 27032,
+          "max": 30232
+        },
+        "scan_actual_file": {
+          "n": 5,
+          "median": 199863,
+          "min": 170986,
+          "max": 200286
+        },
+        "fallback_anon_to_file": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "fallback_file_to_anon": {
+          "n": 5,
+          "median": 29655,
+          "min": 27107,
+          "max": 30308
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "file_min_gens_skip": {
+          "n": 5,
+          "median": 14,
+          "min": 8,
+          "max": 20
+        },
+        "aging_runs": {
+          "n": 5,
+          "median": 1122,
+          "min": 987,
+          "max": 1141
+        },
+        "isolated_anon_pages": {
+          "n": 5,
+          "median": 1634128,
+          "min": 1545427,
+          "max": 1719650
+        },
+        "isolated_file_pages": {
+          "n": 5,
+          "median": 11010652,
+          "min": 9485218,
+          "max": 11106857
+        }
+      },
+      "pid_threshold_scope": "SHIELDED_BY_DESIGN",
+      "equilibrium": {
+        "status": "MIXED",
+        "n": 5,
+        "n_within": 1,
+        "share_within": 0.2,
+        "observed_anon": {
+          "n": 5,
+          "median": 0.326767,
+          "min": 0.043193,
+          "max": 0.3447
+        },
+        "expected_anon": {
+          "n": 5,
+          "median": 0.030282,
+          "min": 0.028308,
+          "max": 0.051419999999999993
+        },
+        "observed_over_expected": {
+          "n": 5,
+          "median": 10.786777294876861,
+          "min": 0.8400038895371452,
+          "max": 12.176769817719373
+        }
+      },
+      "event_rates": {
+        "fallback_file_to_anon": {
+          "n": 5,
+          "events": 146169,
+          "opportunities": 1117010,
+          "denominator_fields": [
+            "type_pick_file"
+          ],
+          "share": 0.1308573781792464
+        },
+        "anon_min_gens_skip": {
+          "n": 5,
+          "events": 0,
+          "opportunities": 146169,
+          "denominator_fields": [
+            "type_pick_anon",
+            "fallback_file_to_anon"
+          ],
+          "share": 0.0
+        }
+      },
+      "page_attribution": {
+        "status": "ABOVE_50_PERCENT",
+        "isolated_anon_pages": 8228733,
+        "missing_total_runs": 0,
+        "invalid_source_counts": 0,
+        "exact_runs": 5,
+        "assumed_cold_zero_runs": 5,
+        "union_pages_lower": 8228733,
+        "union_pages_upper": 8228733,
+        "union_share_lower": 1.0,
+        "union_share_upper": 1.0,
+        "reported_source_pages": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 8228733,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        },
+        "reported_source_n": {
+          "isolated_anon_pages_from_fallback_file_to_anon": 5,
+          "isolated_anon_pages_from_cold_start": 0,
+          "isolated_anon_pages_from_fallback_or_cold_start": 0
+        }
+      }
+    }
+  ],
+  "factorial_effects": [
+    {
+      "swappiness": 30,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "metrics": {
+        "anon_accesses_s": {
+          "cells": {
+            "00": 41381543.0,
+            "10": 34383017.9,
+            "01": 42612338.0,
+            "11": 43288233.9
+          },
+          "recheck_effect_unshielded": -6998525.1000000015,
+          "recheck_effect_shielded": 675895.8999999985,
+          "shield_effect_recheck_off": 1230795.0,
+          "shield_effect_recheck_on": 8905216.0,
+          "shield_ratio_recheck_off": 1.0297426077128153,
+          "shield_ratio_recheck_on": 1.259000417761467,
+          "interaction": 7674421.0
+        },
+        "file_mib_s": {
+          "cells": {
+            "00": 2257.395,
+            "10": 2258.615,
+            "01": 2223.806,
+            "11": 2242.413
+          },
+          "recheck_effect_unshielded": 1.2199999999998,
+          "recheck_effect_shielded": 18.60699999999997,
+          "shield_effect_recheck_off": -33.58899999999994,
+          "shield_effect_recheck_on": -16.20199999999977,
+          "shield_ratio_recheck_off": 0.9851204596448562,
+          "shield_ratio_recheck_on": 0.9928265773493934,
+          "interaction": 17.38700000000017
+        },
+        "isolated_anon_pages": {
+          "cells": {
+            "00": 1590780,
+            "10": 1528748,
+            "01": 1656577,
+            "11": 1662807
+          },
+          "recheck_effect_unshielded": -62032,
+          "recheck_effect_shielded": 6230,
+          "shield_effect_recheck_off": 65797,
+          "shield_effect_recheck_on": 134059,
+          "shield_ratio_recheck_off": 1.041361470473604,
+          "shield_ratio_recheck_on": 1.0876920198750872,
+          "interaction": 68262
+        },
+        "isolated_file_pages": {
+          "cells": {
+            "00": 11219723,
+            "10": 11306901,
+            "01": 11040546,
+            "11": 11121087
+          },
+          "recheck_effect_unshielded": 87178,
+          "recheck_effect_shielded": 80541,
+          "shield_effect_recheck_off": -179177,
+          "shield_effect_recheck_on": -185814,
+          "shield_ratio_recheck_off": 0.9840301761460599,
+          "shield_ratio_recheck_on": 0.9835663193654919,
+          "interaction": -6637
+        },
+        "fallback_file_to_anon": {
+          "cells": {
+            "00": 0.08209106510592339,
+            "10": 0.07854174985135731,
+            "01": 0.12888535593184844,
+            "11": 0.12828330390084225
+          },
+          "recheck_effect_unshielded": -0.003549315254566074,
+          "recheck_effect_shielded": -0.0006020520310061894,
+          "shield_effect_recheck_off": 0.04679429082592505,
+          "shield_effect_recheck_on": 0.04974155404948494,
+          "shield_ratio_recheck_off": 1.5700290374542667,
+          "shield_ratio_recheck_on": 1.6333135452625178,
+          "interaction": 0.0029472632235598845
+        },
+        "anon_min_gens_skip": {
+          "cells": {
+            "00": 0.000166052864115383,
+            "10": 9.03538255809751e-05,
+            "01": 0.0,
+            "11": 0.0
+          },
+          "recheck_effect_unshielded": -7.56990385344079e-05,
+          "recheck_effect_shielded": 0.0,
+          "shield_effect_recheck_off": -0.000166052864115383,
+          "shield_effect_recheck_on": -9.03538255809751e-05,
+          "shield_ratio_recheck_off": 0.0,
+          "shield_ratio_recheck_on": 0.0,
+          "interaction": 7.56990385344079e-05
+        }
+      },
+      "shielding": "PREVENTS_DROP",
+      "steady_recovery_verdict": {
+        "recheck_off": "RECOVERS_STEADY_ANON",
+        "recheck_on": "RECOVERS_STEADY_ANON"
+      }
+    },
+    {
+      "swappiness": 60,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "metrics": {
+        "anon_accesses_s": {
+          "cells": {
+            "00": 42540484.6,
+            "10": 32102.1,
+            "01": 42676876.5,
+            "11": 42988827.8
+          },
+          "recheck_effect_unshielded": -42508382.5,
+          "recheck_effect_shielded": 311951.299999997,
+          "shield_effect_recheck_off": 136391.8999999985,
+          "shield_effect_recheck_on": 42956725.699999996,
+          "shield_ratio_recheck_off": 1.0032061670496344,
+          "shield_ratio_recheck_on": 1339.1282127960476,
+          "interaction": 42820333.8
+        },
+        "file_mib_s": {
+          "cells": {
+            "00": 2235.775,
+            "10": 2385.931,
+            "01": 2229.996,
+            "11": 2236.694
+          },
+          "recheck_effect_unshielded": 150.15599999999995,
+          "recheck_effect_shielded": 6.697999999999865,
+          "shield_effect_recheck_off": -5.778999999999996,
+          "shield_effect_recheck_on": -149.23700000000008,
+          "shield_ratio_recheck_off": 0.997415213963838,
+          "shield_ratio_recheck_on": 0.9374512506857909,
+          "interaction": -143.45800000000008
+        },
+        "isolated_anon_pages": {
+          "cells": {
+            "00": 1659890,
+            "10": 547764,
+            "01": 1668657,
+            "11": 1648250
+          },
+          "recheck_effect_unshielded": -1112126,
+          "recheck_effect_shielded": -20407,
+          "shield_effect_recheck_off": 8767,
+          "shield_effect_recheck_on": 1100486,
+          "shield_ratio_recheck_off": 1.0052816752917362,
+          "shield_ratio_recheck_on": 3.0090513432792223,
+          "interaction": 1091719
+        },
+        "isolated_file_pages": {
+          "cells": {
+            "00": 11090128,
+            "10": 13800358,
+            "01": 11122937,
+            "11": 11077421
+          },
+          "recheck_effect_unshielded": 2710230,
+          "recheck_effect_shielded": -45516,
+          "shield_effect_recheck_off": 32809,
+          "shield_effect_recheck_on": -2722937,
+          "shield_ratio_recheck_off": 1.0029583968733273,
+          "shield_ratio_recheck_on": 0.802690843237545,
+          "interaction": -2755746
+        },
+        "fallback_file_to_anon": {
+          "cells": {
+            "00": 0.1027310807241326,
+            "10": 0.03675647538808612,
+            "01": 0.1283107823387718,
+            "11": 0.12868377916506818
+          },
+          "recheck_effect_unshielded": -0.06597460533604649,
+          "recheck_effect_shielded": 0.000372996826296379,
+          "shield_effect_recheck_off": 0.025579701614639197,
+          "shield_effect_recheck_on": 0.09192730377698205,
+          "shield_ratio_recheck_off": 1.2489967148630439,
+          "shield_ratio_recheck_on": 3.50098255630839,
+          "interaction": 0.06634760216234287
+        },
+        "anon_min_gens_skip": {
+          "cells": {
+            "00": 0.0002686770028290108,
+            "10": 0.0012345600649968898,
+            "01": 0.0,
+            "11": 0.0
+          },
+          "recheck_effect_unshielded": 0.000965883062167879,
+          "recheck_effect_shielded": 0.0,
+          "shield_effect_recheck_off": -0.0002686770028290108,
+          "shield_effect_recheck_on": -0.0012345600649968898,
+          "shield_ratio_recheck_off": 0.0,
+          "shield_ratio_recheck_on": 0.0,
+          "interaction": -0.000965883062167879
+        }
+      },
+      "shielding": "PREVENTS_DROP",
+      "steady_recovery_verdict": {
+        "recheck_off": "RECOVERS_STEADY_ANON",
+        "recheck_on": "RECOVERS_STEADY_ANON"
+      }
+    },
+    {
+      "swappiness": 100,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "metrics": {
+        "anon_accesses_s": {
+          "cells": {
+            "00": 717133.7,
+            "10": 29247.5,
+            "01": 42221643.2,
+            "11": 43458612.7
+          },
+          "recheck_effect_unshielded": -687886.2,
+          "recheck_effect_shielded": 1236969.5,
+          "shield_effect_recheck_off": 41504509.5,
+          "shield_effect_recheck_on": 43429365.2,
+          "shield_ratio_recheck_off": 58.87555305238062,
+          "shield_ratio_recheck_on": 1485.8915360287206,
+          "interaction": 1924855.7
+        },
+        "file_mib_s": {
+          "cells": {
+            "00": 2284.534,
+            "10": 2317.421,
+            "01": 2266.083,
+            "11": 2235.635
+          },
+          "recheck_effect_unshielded": 32.886999999999716,
+          "recheck_effect_shielded": -30.447999999999865,
+          "shield_effect_recheck_off": -18.451000000000022,
+          "shield_effect_recheck_on": -81.7859999999996,
+          "shield_ratio_recheck_off": 0.991923517006094,
+          "shield_ratio_recheck_on": 0.964708182069637,
+          "interaction": -63.33499999999958
+        },
+        "isolated_anon_pages": {
+          "cells": {
+            "00": 614286,
+            "10": 582269,
+            "01": 1674899,
+            "11": 1634148
+          },
+          "recheck_effect_unshielded": -32017,
+          "recheck_effect_shielded": -40751,
+          "shield_effect_recheck_off": 1060613,
+          "shield_effect_recheck_on": 1051879,
+          "shield_ratio_recheck_off": 2.7265784992658144,
+          "shield_ratio_recheck_on": 2.8065172626397765,
+          "interaction": -8734
+        },
+        "isolated_file_pages": {
+          "cells": {
+            "00": 12816165,
+            "10": 13177408,
+            "01": 11168343,
+            "11": 11098112
+          },
+          "recheck_effect_unshielded": 361243,
+          "recheck_effect_shielded": -70231,
+          "shield_effect_recheck_off": -1647822,
+          "shield_effect_recheck_on": -2079296,
+          "shield_ratio_recheck_off": 0.8714262807946058,
+          "shield_ratio_recheck_on": 0.8422075115227516,
+          "interaction": -431474
+        },
+        "fallback_file_to_anon": {
+          "cells": {
+            "00": 0.015342990482244117,
+            "10": 0.004583610639987978,
+            "01": 0.13030712130749028,
+            "11": 0.12868235960194238
+          },
+          "recheck_effect_unshielded": -0.01075937984225614,
+          "recheck_effect_shielded": -0.0016247617055479002,
+          "shield_effect_recheck_off": 0.11496413082524616,
+          "shield_effect_recheck_on": 0.1240987489619544,
+          "shield_ratio_recheck_off": 8.492941546062351,
+          "shield_ratio_recheck_on": 28.074452589690274,
+          "interaction": 0.009134618136708239
+        },
+        "anon_min_gens_skip": {
+          "cells": {
+            "00": 0.002054114536768376,
+            "10": 0.0015932874873906824,
+            "01": 0.0,
+            "11": 0.0
+          },
+          "recheck_effect_unshielded": -0.0004608270493776936,
+          "recheck_effect_shielded": 0.0,
+          "shield_effect_recheck_off": -0.002054114536768376,
+          "shield_effect_recheck_on": -0.0015932874873906824,
+          "shield_ratio_recheck_off": 0.0,
+          "shield_ratio_recheck_on": 0.0,
+          "interaction": 0.0004608270493776936
+        }
+      },
+      "shielding": "PREVENTS_DROP",
+      "steady_recovery_verdict": {
+        "recheck_off": "RECOVERS_STEADY_ANON",
+        "recheck_on": "RECOVERS_STEADY_ANON"
+      }
+    },
+    {
+      "swappiness": 150,
+      "observer": "stock",
+      "prewarm_s": 3.0,
+      "metrics": {
+        "anon_accesses_s": {
+          "cells": {
+            "00": 27378.3,
+            "10": 27570.6,
+            "01": 42476639.9,
+            "11": 42298236.5
+          },
+          "recheck_effect_unshielded": 192.29999999999927,
+          "recheck_effect_shielded": -178403.3999999985,
+          "shield_effect_recheck_off": 42449261.6,
+          "shield_effect_recheck_on": 42270665.9,
+          "shield_ratio_recheck_off": 1551.4710518914615,
+          "shield_ratio_recheck_on": 1534.1790349140026,
+          "interaction": -178595.6999999985
+        },
+        "file_mib_s": {
+          "cells": {
+            "00": 2271.552,
+            "10": 2240.62,
+            "01": 2224.066,
+            "11": 2216.512
+          },
+          "recheck_effect_unshielded": -30.932000000000244,
+          "recheck_effect_shielded": -7.553999999999633,
+          "shield_effect_recheck_off": -47.48600000000033,
+          "shield_effect_recheck_on": -24.10799999999972,
+          "shield_ratio_recheck_off": 0.9790953497872819,
+          "shield_ratio_recheck_on": 0.9892404780819596,
+          "interaction": 23.37800000000061
+        },
+        "isolated_anon_pages": {
+          "cells": {
+            "00": 597081,
+            "10": 581185,
+            "01": 1648534,
+            "11": 1634128
+          },
+          "recheck_effect_unshielded": -15896,
+          "recheck_effect_shielded": -14406,
+          "shield_effect_recheck_off": 1051453,
+          "shield_effect_recheck_on": 1052943,
+          "shield_ratio_recheck_off": 2.7609888775559766,
+          "shield_ratio_recheck_on": 2.811717439369564,
+          "interaction": 1490
+        },
+        "isolated_file_pages": {
+          "cells": {
+            "00": 12789888,
+            "10": 11522849,
+            "01": 10991610,
+            "11": 11010652
+          },
+          "recheck_effect_unshielded": -1267039,
+          "recheck_effect_shielded": 19042,
+          "shield_effect_recheck_off": -1798278,
+          "shield_effect_recheck_on": -512197,
+          "shield_ratio_recheck_off": 0.8593984560302639,
+          "shield_ratio_recheck_on": 0.9555494478839391,
+          "interaction": 1286081
+        },
+        "fallback_file_to_anon": {
+          "cells": {
+            "00": 0.007254104379920945,
+            "10": 0.00937010446598363,
+            "01": 0.12977969729023098,
+            "11": 0.1308573781792464
+          },
+          "recheck_effect_unshielded": 0.0021160000860626854,
+          "recheck_effect_shielded": 0.0010776808890154144,
+          "shield_effect_recheck_off": 0.12252559291031004,
+          "shield_effect_recheck_on": 0.12148727371326276,
+          "shield_ratio_recheck_off": 17.89051969660868,
+          "shield_ratio_recheck_on": 13.965412942224821,
+          "interaction": -0.001038319197047271
+        },
+        "anon_min_gens_skip": {
+          "cells": {
+            "00": 0.0015857178661040417,
+            "10": 0.001083289051328244,
+            "01": 0.0,
+            "11": 0.0
+          },
+          "recheck_effect_unshielded": -0.0005024288147757977,
+          "recheck_effect_shielded": 0.0,
+          "shield_effect_recheck_off": -0.0015857178661040417,
+          "shield_effect_recheck_on": -0.001083289051328244,
+          "shield_ratio_recheck_off": 0.0,
+          "shield_ratio_recheck_on": 0.0,
+          "interaction": 0.0005024288147757977
+        }
+      },
+      "shielding": "FAILS_TO_PREVENT_DROP",
+      "steady_recovery_verdict": {
+        "recheck_off": "RECOVERS_STEADY_ANON",
+        "recheck_on": "RECOVERS_STEADY_ANON"
+      }
+    }
+  ],
+  "cold_warm_isolation_contrasts": [],
+  "gate": {
+    "status": "REJECT_PID_CLIFF_BLINDNESS",
+    "equilibrium_tolerance": 0.3,
+    "alternative_share_limit": 0.5,
+    "shielding_rejections": [
+      {
+        "swappiness": 150,
+        "observer": "stock",
+        "prewarm_s": 3.0
+      }
+    ],
+    "equilibrium_rejections": [
+      {
+        "recheck_shadow": 0,
+        "pid_ignore_file_type_ctrl": 0,
+        "swappiness": 30,
+        "observer": "stock",
+        "prewarm_s": 3.0
+      },
+      {
+        "recheck_shadow": 0,
+        "pid_ignore_file_type_ctrl": 0,
+        "swappiness": 60,
+        "observer": "stock",
+        "prewarm_s": 3.0
+      },
+      {
+        "recheck_shadow": 0,
+        "pid_ignore_file_type_ctrl": 0,
+        "swappiness": 150,
+        "observer": "stock",
+        "prewarm_s": 3.0
+      },
+      {
+        "recheck_shadow": 1,
+        "pid_ignore_file_type_ctrl": 0,
+        "swappiness": 30,
+        "observer": "stock",
+        "prewarm_s": 3.0
+      },
+      {
+        "recheck_shadow": 1,
+        "pid_ignore_file_type_ctrl": 0,
+        "swappiness": 60,
+        "observer": "stock",
+        "prewarm_s": 3.0
+      },
+      {
+        "recheck_shadow": 1,
+        "pid_ignore_file_type_ctrl": 0,
+        "swappiness": 150,
+        "observer": "stock",
+        "prewarm_s": 3.0
+      }
+    ],
+    "page_attribution_rejections": [
+      {
+        "recheck_shadow": 0,
+        "pid_ignore_file_type_ctrl": 0,
+        "swappiness": 30,
+        "observer": "stock",
+        "prewarm_s": 3.0
+      },
+      {
+        "recheck_shadow": 0,
+        "pid_ignore_file_type_ctrl": 0,
+        "swappiness": 60,
+        "observer": "stock",
+        "prewarm_s": 3.0
+      },
+      {
+        "recheck_shadow": 1,
+        "pid_ignore_file_type_ctrl": 0,
+        "swappiness": 30,
+        "observer": "stock",
+        "prewarm_s": 3.0
+      },
+      {
+        "recheck_shadow": 1,
+        "pid_ignore_file_type_ctrl": 0,
+        "swappiness": 60,
+        "observer": "stock",
+        "prewarm_s": 3.0
+      }
+    ]
+  }
+}

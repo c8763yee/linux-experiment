@@ -1,0 +1,2958 @@
+{
+  "experiment": 3,
+  "inputs": [
+    {
+      "path": "/home/c8763yee/dynamic-reclaim/results/exp3_oracle/stage2/runs.csv",
+      "rows": 100,
+      "excluded_status": 0,
+      "excluded_oom": 0
+    },
+    {
+      "path": "/home/c8763yee/dynamic-reclaim/results/exp3_oracle/quota/runs.csv",
+      "rows": 24,
+      "excluded_status": 0,
+      "excluded_oom": 0
+    }
+  ],
+  "excluded_grouping": 0,
+  "groups": [
+    {
+      "mode": "0006",
+      "ratio_r": 0.9,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 627650.625,
+          "min": 615556.768,
+          "max": 630348.307,
+          "q1": 627272.697,
+          "q3": 629798.503,
+          "iqr": 2525.8059999999823
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 77668.4,
+          "min": 77131.6,
+          "max": 79255.8,
+          "q1": 77514.6,
+          "q3": 78053.1,
+          "iqr": 538.5
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 9,
+          "min": 0,
+          "max": 690,
+          "q1": 2.0,
+          "q3": 256.0,
+          "iqr": 254.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 969885,
+          "min": 904288,
+          "max": 1009981,
+          "q1": 912424.0,
+          "q3": 1000766.0,
+          "iqr": 88342.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 218774,
+          "min": 217801,
+          "max": 220817,
+          "q1": 218433.0,
+          "q3": 220651.0,
+          "iqr": 2218.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 0.0017,
+          "min": 0.0017,
+          "max": 0.0018
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 259.7962,
+          "min": 254.7903,
+          "max": 260.9128
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "0006",
+      "ratio_r": 1.05,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 4172.682,
+          "min": 3432.291,
+          "max": 4264.029,
+          "q1": 3528.195,
+          "q3": 4256.419,
+          "iqr": 728.2239999999997
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 27032.8,
+          "min": 21938.8,
+          "max": 27544.9,
+          "q1": 21989.6,
+          "q3": 27340.5,
+          "iqr": 5350.9000000000015
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 83258404,
+          "min": 82148744,
+          "max": 85293159,
+          "q1": 83039843.0,
+          "q3": 83906034.0,
+          "iqr": 866191.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 2297243,
+          "min": 2061385,
+          "max": 2577497,
+          "q1": 2163304.0,
+          "q3": 2541666.0,
+          "iqr": 378362.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 240858,
+          "min": 194260,
+          "max": 243434,
+          "q1": 194472.0,
+          "q3": 241846.0,
+          "iqr": 47374.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 0.0006,
+          "min": 0.0005,
+          "max": 0.0006
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 1.9417,
+          "min": 1.5971,
+          "max": 1.9842
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "0006",
+      "ratio_r": 1.25,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2594.385,
+          "min": 2544.198,
+          "max": 2608.753,
+          "q1": 2559.174,
+          "q3": 2600.759,
+          "iqr": 41.585000000000036
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 32011.8,
+          "min": 31295.6,
+          "max": 32408.6,
+          "q1": 31872.0,
+          "q3": 32268.1,
+          "iqr": 396.09999999999854
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 223818836,
+          "min": 220272553,
+          "max": 225078205,
+          "q1": 223138758.0,
+          "q3": 224587937.0,
+          "iqr": 1449179.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 2386006,
+          "min": 2267585,
+          "max": 2410394,
+          "q1": 2272757.0,
+          "q3": 2399686.0,
+          "iqr": 126929.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 246379,
+          "min": 241483,
+          "max": 247497,
+          "q1": 245390.0,
+          "q3": 246434.0,
+          "iqr": 1044.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 0.0007,
+          "min": 0.0007,
+          "max": 0.0007
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 1.1746,
+          "min": 1.1519,
+          "max": 1.1812
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "0006",
+      "ratio_r": 1.5,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2245.309,
+          "min": 1857.74,
+          "max": 2396.364,
+          "q1": 1870.689,
+          "q3": 2260.006,
+          "iqr": 389.3169999999998
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 42925042.0,
+          "min": 30541979.5,
+          "max": 43273533.3,
+          "q1": 42848079.2,
+          "q3": 43234391.7,
+          "iqr": 386312.5
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 288576932,
+          "min": 265019595,
+          "max": 291376077,
+          "q1": 286509831.0,
+          "q3": 290585219.0,
+          "iqr": 4075388.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 2148107,
+          "min": 1859340,
+          "max": 2161799,
+          "q1": 1948932.0,
+          "q3": 2154709.0,
+          "iqr": 205777.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 25188,
+          "min": 21990,
+          "max": 101830,
+          "q1": 22577.0,
+          "q3": 26447.0,
+          "iqr": 3870.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 0.9425,
+          "min": 0.6706,
+          "max": 0.9501
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 0.9759,
+          "min": 0.8075,
+          "max": 1.0416
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "0006",
+      "ratio_r": 2.0,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2203.014,
+          "min": 2138.336,
+          "max": 2351.344,
+          "q1": 2191.488,
+          "q3": 2208.133,
+          "iqr": 16.644999999999982
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 42963373.6,
+          "min": 22024614.7,
+          "max": 44104545.1,
+          "q1": 42831768.0,
+          "q3": 43656636.1,
+          "iqr": 824868.1000000015
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 456880700,
+          "min": 422031440,
+          "max": 458605434,
+          "q1": 456469561.0,
+          "q3": 457028205.0,
+          "iqr": 558644.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 2081416,
+          "min": 2068923,
+          "max": 2182859,
+          "q1": 2081132.0,
+          "q3": 2101121.0,
+          "iqr": 19989.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 21972,
+          "min": 19961,
+          "max": 142564,
+          "q1": 20839.0,
+          "q3": 22171.0,
+          "iqr": 1332.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 0.9175,
+          "min": 0.4703,
+          "max": 0.9419
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 0.8514,
+          "min": 0.8264,
+          "max": 0.9087
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "default",
+      "ratio_r": 0.9,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 628299.368,
+          "min": 618746.269,
+          "max": 634275.783,
+          "q1": 618965.625,
+          "q3": 633403.888,
+          "iqr": 14438.263000000035
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 77131.6,
+          "min": 75710.4,
+          "max": 78887.8,
+          "q1": 76401.3,
+          "q3": 77630.9,
+          "iqr": 1229.5999999999913
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 101,
+          "min": 10,
+          "max": 469,
+          "q1": 51.0,
+          "q3": 114.0,
+          "iqr": 63.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 983697,
+          "min": 804217,
+          "max": 1025870,
+          "q1": 911224.0,
+          "q3": 1011766.0,
+          "iqr": 100542.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 219057,
+          "min": 217841,
+          "max": 222960,
+          "q1": 218315.0,
+          "q3": 221120.0,
+          "iqr": 2805.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 0.0017,
+          "min": 0.0017,
+          "max": 0.0018
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 260.0647,
+          "min": 256.1105,
+          "max": 262.5384
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "default",
+      "ratio_r": 1.05,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 4221.536,
+          "min": 3535.595,
+          "max": 4265.212,
+          "q1": 4191.026,
+          "q3": 4264.396,
+          "iqr": 73.36999999999989
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 26955.3,
+          "min": 21937.8,
+          "max": 27507.0,
+          "q1": 26867.0,
+          "q3": 27301.8,
+          "iqr": 434.7999999999993
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 83037790,
+          "min": 80970435,
+          "max": 83520211,
+          "q1": 81736359.0,
+          "q3": 83394015.0,
+          "iqr": 1657656.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 2386983,
+          "min": 2214582,
+          "max": 2695336,
+          "q1": 2266799.0,
+          "q3": 2393805.0,
+          "iqr": 127006.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 240827,
+          "min": 195072,
+          "max": 244454,
+          "q1": 238287.0,
+          "q3": 242764.0,
+          "iqr": 4477.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 0.0006,
+          "min": 0.0005,
+          "max": 0.0006
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 1.9644,
+          "min": 1.6452,
+          "max": 1.9847
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "default",
+      "ratio_r": 1.25,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2386.454,
+          "min": 2366.726,
+          "max": 2574.413,
+          "q1": 2375.207,
+          "q3": 2505.366,
+          "iqr": 130.1590000000001
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 42063796.5,
+          "min": 30719.7,
+          "max": 43050363.8,
+          "q1": 31974.4,
+          "q3": 42760414.3,
+          "iqr": 42728439.9
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 200426581,
+          "min": 198617513,
+          "max": 230490296,
+          "q1": 200026599.0,
+          "q3": 225025029.0,
+          "iqr": 24998430.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 2326478,
+          "min": 2279461,
+          "max": 2403169,
+          "q1": 2303499.0,
+          "q3": 2344578.0,
+          "iqr": 41079.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 28884,
+          "min": 27104,
+          "max": 247702,
+          "q1": 28656.0,
+          "q3": 237953.0,
+          "iqr": 209297.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 0.9258,
+          "min": 0.0007,
+          "max": 0.9475
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 1.0805,
+          "min": 1.0716,
+          "max": 1.1656
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "default",
+      "ratio_r": 1.5,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2244.78,
+          "min": 2235.714,
+          "max": 2268.61,
+          "q1": 2241.324,
+          "q3": 2245.872,
+          "iqr": 4.5479999999997744
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 43449763.6,
+          "min": 42534147.7,
+          "max": 43997025.2,
+          "q1": 42697590.1,
+          "q3": 43549713.7,
+          "iqr": 852123.6000000015
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 287703741,
+          "min": 284751777,
+          "max": 289114256,
+          "q1": 285590759.0,
+          "q3": 288262653.0,
+          "iqr": 2671894.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 2127416,
+          "min": 2077547,
+          "max": 2184437,
+          "q1": 2108785.0,
+          "q3": 2139741.0,
+          "iqr": 30956.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 25126,
+          "min": 24615,
+          "max": 26252,
+          "q1": 24958.0,
+          "q3": 25364.0,
+          "iqr": 406.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 0.954,
+          "min": 0.9339,
+          "max": 0.966
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 0.9757,
+          "min": 0.9718,
+          "max": 0.9861
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "default",
+      "ratio_r": 2.0,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2200.197,
+          "min": 2170.367,
+          "max": 2214.339,
+          "q1": 2182.831,
+          "q3": 2200.635,
+          "iqr": 17.804000000000087
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 43687756.7,
+          "min": 43093196.1,
+          "max": 44494533.5,
+          "q1": 43509118.6,
+          "q3": 44395699.7,
+          "iqr": 886581.1000000015
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 458007472,
+          "min": 457839403,
+          "max": 459008223,
+          "q1": 457854973.0,
+          "q3": 458148114.0,
+          "iqr": 293141.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 2123234,
+          "min": 2101601,
+          "max": 2234710,
+          "q1": 2113792.0,
+          "q3": 2125820.0,
+          "iqr": 12028.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 21478,
+          "min": 21163,
+          "max": 21803,
+          "q1": 21329.0,
+          "q3": 21497.0,
+          "iqr": 168.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 0.933,
+          "min": 0.9203,
+          "max": 0.9502
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 0.8503,
+          "min": 0.8388,
+          "max": 0.8558
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "oracle_64m",
+      "ratio_r": 0.9,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2415.935,
+          "min": 2290.387,
+          "max": 2480.584,
+          "q1": 2387.558,
+          "q3": 2436.092,
+          "iqr": 48.534000000000106
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 44773108.4,
+          "min": 42412350.3,
+          "max": 45816821.0,
+          "q1": 43601357.3,
+          "q3": 45753921.0,
+          "iqr": 2152563.700000003
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 129091094,
+          "min": 127815355,
+          "max": 135060358,
+          "q1": 127960616.0,
+          "q3": 130697520.0,
+          "iqr": 2736904.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 1854114,
+          "min": 1777688,
+          "max": 1928123,
+          "q1": 1835370.0,
+          "q3": 1870247.0,
+          "iqr": 34877.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 1152,
+          "min": 1119,
+          "max": 1333,
+          "q1": 1123.0,
+          "q3": 1285.0,
+          "iqr": 162.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 1.0,
+          "min": 0.9473,
+          "max": 1.0233
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 1.0,
+          "min": 0.948,
+          "max": 1.0268
+        }
+      },
+      "headroom_mib": {
+        "n": 5,
+        "median": 192,
+        "min": 192,
+        "max": 192
+      }
+    },
+    {
+      "mode": "oracle_64m",
+      "ratio_r": 1.05,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2149.012,
+          "min": 2143.379,
+          "max": 2173.062,
+          "q1": 2147.919,
+          "q3": 2155.163,
+          "iqr": 7.244000000000142
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 45418861.1,
+          "min": 42471741.2,
+          "max": 46200677.8,
+          "q1": 45067715.2,
+          "q3": 46169557.4,
+          "iqr": 1101842.1999999955
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 186101441,
+          "min": 183885367,
+          "max": 188100275,
+          "q1": 184029345.0,
+          "q3": 187848979.0,
+          "iqr": 3819634.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 1549923,
+          "min": 1519407,
+          "max": 1642734,
+          "q1": 1538607.0,
+          "q3": 1567369.0,
+          "iqr": 28762.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 789,
+          "min": 742,
+          "max": 853,
+          "q1": 754.0,
+          "q3": 825.0,
+          "iqr": 71.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 1.0,
+          "min": 0.9351,
+          "max": 1.0172
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 1.0,
+          "min": 0.9974,
+          "max": 1.0112
+        }
+      },
+      "headroom_mib": {
+        "n": 5,
+        "median": 192,
+        "min": 192,
+        "max": 192
+      }
+    },
+    {
+      "mode": "oracle_64m",
+      "ratio_r": 1.25,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2208.652,
+          "min": 2160.588,
+          "max": 2226.674,
+          "q1": 2181.488,
+          "q3": 2219.914,
+          "iqr": 38.426000000000386
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 45437155.1,
+          "min": 44291623.6,
+          "max": 45829811.3,
+          "q1": 45380266.5,
+          "q3": 45448014.8,
+          "iqr": 67748.29999999702
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 256647020,
+          "min": 255205643,
+          "max": 259504958,
+          "q1": 256086568.0,
+          "q3": 257618170.0,
+          "iqr": 1531602.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 1580085,
+          "min": 1563620,
+          "max": 1700523,
+          "q1": 1573943.0,
+          "q3": 1621579.0,
+          "iqr": 47636.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 691,
+          "min": 677,
+          "max": 795,
+          "q1": 686.0,
+          "q3": 725.0,
+          "iqr": 39.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 1.0,
+          "min": 0.9748,
+          "max": 1.0086
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 1.0,
+          "min": 0.9782,
+          "max": 1.0082
+        }
+      },
+      "headroom_mib": {
+        "n": 5,
+        "median": 192,
+        "min": 192,
+        "max": 192
+      }
+    },
+    {
+      "mode": "oracle_64m",
+      "ratio_r": 1.5,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2300.704,
+          "min": 2270.208,
+          "max": 2346.411,
+          "q1": 2288.046,
+          "q3": 2327.199,
+          "iqr": 39.15300000000025
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 45544547.8,
+          "min": 42817011.0,
+          "max": 45890228.0,
+          "q1": 44341642.1,
+          "q3": 45560883.8,
+          "iqr": 1219241.6999999955
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 343525856,
+          "min": 342571255,
+          "max": 345687160,
+          "q1": 343090953.0,
+          "q3": 344828072.0,
+          "iqr": 1737119.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 1669981,
+          "min": 1636602,
+          "max": 1707321,
+          "q1": 1665058.0,
+          "q3": 1699912.0,
+          "iqr": 34854.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 608,
+          "min": 493,
+          "max": 720,
+          "q1": 590.0,
+          "q3": 621.0,
+          "iqr": 31.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 1.0,
+          "min": 0.9401,
+          "max": 1.0076
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 1.0,
+          "min": 0.9867,
+          "max": 1.0199
+        }
+      },
+      "headroom_mib": {
+        "n": 5,
+        "median": 192,
+        "min": 192,
+        "max": 192
+      }
+    },
+    {
+      "mode": "oracle_64m",
+      "ratio_r": 2.0,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2587.55,
+          "min": 2501.686,
+          "max": 2633.383,
+          "q1": 2560.875,
+          "q3": 2613.611,
+          "iqr": 52.735999999999876
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 46826950.1,
+          "min": 44908902.5,
+          "max": 47972630.2,
+          "q1": 45297720.8,
+          "q3": 47924318.9,
+          "iqr": 2626598.1000000015
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 516374136,
+          "min": 512641114,
+          "max": 520152732,
+          "q1": 514669602.0,
+          "q3": 517614701.0,
+          "iqr": 2945099.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 1852444,
+          "min": 1783731,
+          "max": 1905030,
+          "q1": 1840885.0,
+          "q3": 1866394.0,
+          "iqr": 25509.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 534,
+          "min": 506,
+          "max": 628,
+          "q1": 516.0,
+          "q3": 547.0,
+          "iqr": 31.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 1.0,
+          "min": 0.959,
+          "max": 1.0245
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 1.0,
+          "min": 0.9668,
+          "max": 1.0177
+        }
+      },
+      "headroom_mib": {
+        "n": 5,
+        "median": 192,
+        "min": 192,
+        "max": 192
+      }
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.05,
+      "file_quota_mib": 128,
+      "n": 3,
+      "metrics": {
+        "file_mib_s": {
+          "n": 3,
+          "median": 2419.97,
+          "min": 2414.153,
+          "max": 2454.813,
+          "q1": 2417.0615,
+          "q3": 2437.3914999999997,
+          "iqr": 20.329999999999927
+        },
+        "anon_accesses_s": {
+          "n": 3,
+          "median": 46373474.4,
+          "min": 44490148.7,
+          "max": 48343822.1,
+          "q1": 45431811.55,
+          "q3": 47358648.25,
+          "iqr": 1926836.700000003
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 3,
+          "median": 248186103,
+          "min": 247051718,
+          "max": 248833992,
+          "q1": 247618910.5,
+          "q3": 248510047.5,
+          "iqr": 891137.0
+        },
+        "psi_full_us": {
+          "n": 3,
+          "median": 1735486,
+          "min": 1704688,
+          "max": 1740075,
+          "q1": 1720087.0,
+          "q3": 1737780.5,
+          "iqr": 17693.5
+        },
+        "pswpout": {
+          "n": 3,
+          "median": 849,
+          "min": 845,
+          "max": 865,
+          "q1": 847.0,
+          "q3": 857.0,
+          "iqr": 10.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 3,
+          "median": 1.021,
+          "min": 0.9796,
+          "max": 1.0644
+        },
+        "oracle_ratio_file": {
+          "n": 3,
+          "median": 1.1261,
+          "min": 1.1234,
+          "max": 1.1423
+        }
+      },
+      "headroom_mib": {
+        "n": 3,
+        "median": 256,
+        "min": 256,
+        "max": 256
+      }
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.05,
+      "file_quota_mib": 160,
+      "n": 3,
+      "metrics": {
+        "file_mib_s": {
+          "n": 3,
+          "median": 2178.042,
+          "min": 2136.49,
+          "max": 2210.781,
+          "q1": 2157.2659999999996,
+          "q3": 2194.4115,
+          "iqr": 37.14550000000054
+        },
+        "anon_accesses_s": {
+          "n": 3,
+          "median": 45842516.7,
+          "min": 45200514.5,
+          "max": 48885300.0,
+          "q1": 45521515.6,
+          "q3": 47363908.35,
+          "iqr": 1842392.75
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 3,
+          "median": 217119028,
+          "min": 215241408,
+          "max": 220242869,
+          "q1": 216180218.0,
+          "q3": 218680948.5,
+          "iqr": 2500730.5
+        },
+        "psi_full_us": {
+          "n": 3,
+          "median": 1527985,
+          "min": 1519872,
+          "max": 1531484,
+          "q1": 1523928.5,
+          "q3": 1529734.5,
+          "iqr": 5806.0
+        },
+        "pswpout": {
+          "n": 3,
+          "median": 762,
+          "min": 758,
+          "max": 772,
+          "q1": 760.0,
+          "q3": 767.0,
+          "iqr": 7.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 3,
+          "median": 1.0093,
+          "min": 0.9952,
+          "max": 1.0763
+        },
+        "oracle_ratio_file": {
+          "n": 3,
+          "median": 1.0135,
+          "min": 0.9942,
+          "max": 1.0287
+        }
+      },
+      "headroom_mib": {
+        "n": 3,
+        "median": 256,
+        "min": 256,
+        "max": 256
+      }
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.05,
+      "file_quota_mib": 192,
+      "n": 3,
+      "metrics": {
+        "file_mib_s": {
+          "n": 3,
+          "median": 2014.317,
+          "min": 1983.227,
+          "max": 2014.804,
+          "q1": 1998.772,
+          "q3": 2014.5605,
+          "iqr": 15.788500000000113
+        },
+        "anon_accesses_s": {
+          "n": 3,
+          "median": 41600810.9,
+          "min": 41346521.1,
+          "max": 42198541.2,
+          "q1": 41473666.0,
+          "q3": 41899676.05,
+          "iqr": 426010.049999997
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 3,
+          "median": 183141344,
+          "min": 181659140,
+          "max": 185193935,
+          "q1": 182400242.0,
+          "q3": 184167639.5,
+          "iqr": 1767397.5
+        },
+        "psi_full_us": {
+          "n": 3,
+          "median": 2451227,
+          "min": 2449530,
+          "max": 2498462,
+          "q1": 2450378.5,
+          "q3": 2474844.5,
+          "iqr": 24466.0
+        },
+        "pswpout": {
+          "n": 3,
+          "median": 21144,
+          "min": 20287,
+          "max": 22876,
+          "q1": 20715.5,
+          "q3": 22010.0,
+          "iqr": 1294.5
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 3,
+          "median": 0.9159,
+          "min": 0.9103,
+          "max": 0.9291
+        },
+        "oracle_ratio_file": {
+          "n": 3,
+          "median": 0.9373,
+          "min": 0.9229,
+          "max": 0.9375
+        }
+      },
+      "headroom_mib": {
+        "n": 3,
+        "median": 256,
+        "min": 256,
+        "max": 256
+      }
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.05,
+      "file_quota_mib": 224,
+      "n": 3,
+      "metrics": {
+        "file_mib_s": {
+          "n": 3,
+          "median": 2008.335,
+          "min": 1957.794,
+          "max": 2160.581,
+          "q1": 1983.0645,
+          "q3": 2084.458,
+          "iqr": 101.39350000000013
+        },
+        "anon_accesses_s": {
+          "n": 3,
+          "median": 40894584.8,
+          "min": 26957616.3,
+          "max": 42146664.3,
+          "q1": 33926100.55,
+          "q3": 41520624.55,
+          "iqr": 7594524.0
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 3,
+          "median": 182571469,
+          "min": 171373242,
+          "max": 185957207,
+          "q1": 176972355.5,
+          "q3": 184264338.0,
+          "iqr": 7291982.5
+        },
+        "psi_full_us": {
+          "n": 3,
+          "median": 2540393,
+          "min": 2475748,
+          "max": 2574725,
+          "q1": 2508070.5,
+          "q3": 2557559.0,
+          "iqr": 49488.5
+        },
+        "pswpout": {
+          "n": 3,
+          "median": 23040,
+          "min": 22549,
+          "max": 106218,
+          "q1": 22794.5,
+          "q3": 64629.0,
+          "iqr": 41834.5
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 3,
+          "median": 0.9004,
+          "min": 0.5935,
+          "max": 0.928
+        },
+        "oracle_ratio_file": {
+          "n": 3,
+          "median": 0.9345,
+          "min": 0.911,
+          "max": 1.0054
+        }
+      },
+      "headroom_mib": {
+        "n": 3,
+        "median": 256,
+        "min": 256,
+        "max": 256
+      }
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.25,
+      "file_quota_mib": 128,
+      "n": 3,
+      "metrics": {
+        "file_mib_s": {
+          "n": 3,
+          "median": 2590.674,
+          "min": 2550.077,
+          "max": 2593.998,
+          "q1": 2570.3755,
+          "q3": 2592.3360000000002,
+          "iqr": 21.96050000000014
+        },
+        "anon_accesses_s": {
+          "n": 3,
+          "median": 46191213.0,
+          "min": 45946826.0,
+          "max": 47283164.5,
+          "q1": 46069019.5,
+          "q3": 46737188.75,
+          "iqr": 668169.25
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 3,
+          "median": 315160088,
+          "min": 314727344,
+          "max": 316344348,
+          "q1": 314943716.0,
+          "q3": 315752218.0,
+          "iqr": 808502.0
+        },
+        "psi_full_us": {
+          "n": 3,
+          "median": 1792882,
+          "min": 1779429,
+          "max": 1795742,
+          "q1": 1786155.5,
+          "q3": 1794312.0,
+          "iqr": 8156.5
+        },
+        "pswpout": {
+          "n": 3,
+          "median": 772,
+          "min": 753,
+          "max": 796,
+          "q1": 762.5,
+          "q3": 784.0,
+          "iqr": 21.5
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 3,
+          "median": 1.0166,
+          "min": 1.0112,
+          "max": 1.0406
+        },
+        "oracle_ratio_file": {
+          "n": 3,
+          "median": 1.173,
+          "min": 1.1546,
+          "max": 1.1745
+        }
+      },
+      "headroom_mib": {
+        "n": 3,
+        "median": 256,
+        "min": 256,
+        "max": 256
+      }
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.25,
+      "file_quota_mib": 160,
+      "n": 3,
+      "metrics": {
+        "file_mib_s": {
+          "n": 3,
+          "median": 2329.523,
+          "min": 2259.362,
+          "max": 2348.307,
+          "q1": 2294.4425,
+          "q3": 2338.915,
+          "iqr": 44.472499999999854
+        },
+        "anon_accesses_s": {
+          "n": 3,
+          "median": 46202514.6,
+          "min": 45751603.3,
+          "max": 46744757.5,
+          "q1": 45977058.95,
+          "q3": 46473636.05,
+          "iqr": 496577.09999999404
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 3,
+          "median": 285514505,
+          "min": 285407126,
+          "max": 286275665,
+          "q1": 285460815.5,
+          "q3": 285895085.0,
+          "iqr": 434269.5
+        },
+        "psi_full_us": {
+          "n": 3,
+          "median": 1649811,
+          "min": 1639697,
+          "max": 1694120,
+          "q1": 1644754.0,
+          "q3": 1671965.5,
+          "iqr": 27211.5
+        },
+        "pswpout": {
+          "n": 3,
+          "median": 714,
+          "min": 575,
+          "max": 848,
+          "q1": 644.5,
+          "q3": 781.0,
+          "iqr": 136.5
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 3,
+          "median": 1.0168,
+          "min": 1.0069,
+          "max": 1.0288
+        },
+        "oracle_ratio_file": {
+          "n": 3,
+          "median": 1.0547,
+          "min": 1.023,
+          "max": 1.0632
+        }
+      },
+      "headroom_mib": {
+        "n": 3,
+        "median": 256,
+        "min": 256,
+        "max": 256
+      }
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.25,
+      "file_quota_mib": 192,
+      "n": 3,
+      "metrics": {
+        "file_mib_s": {
+          "n": 3,
+          "median": 2049.23,
+          "min": 1987.563,
+          "max": 2077.018,
+          "q1": 2018.3965,
+          "q3": 2063.124,
+          "iqr": 44.727499999999736
+        },
+        "anon_accesses_s": {
+          "n": 3,
+          "median": 41950244.0,
+          "min": 41912297.5,
+          "max": 43372528.2,
+          "q1": 41931270.75,
+          "q3": 42661386.1,
+          "iqr": 730115.3500000015
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 3,
+          "median": 252947915,
+          "min": 252399636,
+          "max": 257202697,
+          "q1": 252673775.5,
+          "q3": 255075306.0,
+          "iqr": 2401530.5
+        },
+        "psi_full_us": {
+          "n": 3,
+          "median": 2269687,
+          "min": 2269591,
+          "max": 2332174,
+          "q1": 2269639.0,
+          "q3": 2300930.5,
+          "iqr": 31291.5
+        },
+        "pswpout": {
+          "n": 3,
+          "median": 16889,
+          "min": 16591,
+          "max": 16932,
+          "q1": 16740.0,
+          "q3": 16910.5,
+          "iqr": 170.5
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 3,
+          "median": 0.9233,
+          "min": 0.9224,
+          "max": 0.9546
+        },
+        "oracle_ratio_file": {
+          "n": 3,
+          "median": 0.9278,
+          "min": 0.8999,
+          "max": 0.9404
+        }
+      },
+      "headroom_mib": {
+        "n": 3,
+        "median": 256,
+        "min": 256,
+        "max": 256
+      }
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.25,
+      "file_quota_mib": 224,
+      "n": 3,
+      "metrics": {
+        "file_mib_s": {
+          "n": 3,
+          "median": 2015.715,
+          "min": 1843.378,
+          "max": 2162.089,
+          "q1": 1929.5465,
+          "q3": 2088.902,
+          "iqr": 159.35550000000012
+        },
+        "anon_accesses_s": {
+          "n": 3,
+          "median": 41284026.2,
+          "min": 125386.1,
+          "max": 41857891.0,
+          "q1": 20704706.150000002,
+          "q3": 41570958.6,
+          "iqr": 20866252.45
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 3,
+          "median": 252050504,
+          "min": 226872678,
+          "max": 254073179,
+          "q1": 239461591.0,
+          "q3": 253061841.5,
+          "iqr": 13600250.5
+        },
+        "psi_full_us": {
+          "n": 3,
+          "median": 2390756,
+          "min": 2257986,
+          "max": 2412708,
+          "q1": 2324371.0,
+          "q3": 2401732.0,
+          "iqr": 77361.0
+        },
+        "pswpout": {
+          "n": 3,
+          "median": 21157,
+          "min": 18747,
+          "max": 241866,
+          "q1": 19952.0,
+          "q3": 131511.5,
+          "iqr": 111559.5
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 3,
+          "median": 0.9086,
+          "min": 0.0028,
+          "max": 0.9212
+        },
+        "oracle_ratio_file": {
+          "n": 3,
+          "median": 0.9126,
+          "min": 0.8346,
+          "max": 0.9789
+        }
+      },
+      "headroom_mib": {
+        "n": 3,
+        "median": 256,
+        "min": 256,
+        "max": 256
+      }
+    },
+    {
+      "mode": "split_0006",
+      "ratio_r": 0.9,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 4823.599,
+          "min": 4757.227,
+          "max": 4932.916,
+          "q1": 4820.775,
+          "q3": 4875.409,
+          "iqr": 54.634000000000015
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 46788601.3,
+          "min": 46153197.0,
+          "max": 48092366.2,
+          "q1": 46731880.3,
+          "q3": 47467351.4,
+          "iqr": 735471.1000000015
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 52698203,
+          "min": 51877608,
+          "max": 53289419,
+          "q1": 51974001.0,
+          "q3": 52741427.0,
+          "iqr": 767426.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 1281337,
+          "min": 1157074,
+          "max": 1340897,
+          "q1": 1188189.0,
+          "q3": 1340235.0,
+          "iqr": 152046.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "q1": 0.0,
+          "q3": 0.0,
+          "iqr": 0.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 1.045,
+          "min": 1.0308,
+          "max": 1.0741
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 1.9966,
+          "min": 1.9691,
+          "max": 2.0418
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "split_0006",
+      "ratio_r": 1.05,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 3424.48,
+          "min": 2696.625,
+          "max": 3495.669,
+          "q1": 3361.747,
+          "q3": 3429.931,
+          "iqr": 68.1840000000002
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 46966117.7,
+          "min": 44265050.6,
+          "max": 47746423.1,
+          "q1": 46937583.9,
+          "q3": 47118309.9,
+          "iqr": 180726.0
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 89424367,
+          "min": 86989755,
+          "max": 91809979,
+          "q1": 88154066.0,
+          "q3": 91508574.0,
+          "iqr": 3354508.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 1172212,
+          "min": 857977,
+          "max": 1303080,
+          "q1": 1136011.0,
+          "q3": 1197186.0,
+          "iqr": 61175.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "q1": 0.0,
+          "q3": 0.0,
+          "iqr": 0.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 1.0341,
+          "min": 0.9746,
+          "max": 1.0512
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 1.5935,
+          "min": 1.2548,
+          "max": 1.6266
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "split_0006",
+      "ratio_r": 1.25,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2515.608,
+          "min": 2492.967,
+          "max": 2620.804,
+          "q1": 2494.845,
+          "q3": 2606.842,
+          "iqr": 111.9970000000003
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 47428584.1,
+          "min": 47392938.9,
+          "max": 47557889.8,
+          "q1": 47403550.9,
+          "q3": 47459262.9,
+          "iqr": 55712.0
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 142222143,
+          "min": 139692170,
+          "max": 143148530,
+          "q1": 140998509.0,
+          "q3": 142973369.0,
+          "iqr": 1974860.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 1198264,
+          "min": 1127432,
+          "max": 1289579,
+          "q1": 1180072.0,
+          "q3": 1225513.0,
+          "iqr": 45441.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 0,
+          "min": 0,
+          "max": 81,
+          "q1": 0.0,
+          "q3": 0.0,
+          "iqr": 0.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 1.0438,
+          "min": 1.043,
+          "max": 1.0467
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 1.139,
+          "min": 1.1287,
+          "max": 1.1866
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "split_0006",
+      "ratio_r": 1.5,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2430.656,
+          "min": 2348.981,
+          "max": 2602.626,
+          "q1": 2384.76,
+          "q3": 2510.91,
+          "iqr": 126.14999999999964
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 72242.3,
+          "min": 64485.0,
+          "max": 96970.9,
+          "q1": 68616.2,
+          "q3": 72509.8,
+          "iqr": 3893.600000000006
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 185827798,
+          "min": 184065430,
+          "max": 187229730,
+          "q1": 185720786.0,
+          "q3": 185989047.0,
+          "iqr": 268261.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 2418974,
+          "min": 2125434,
+          "max": 2737458,
+          "q1": 2407528.0,
+          "q3": 2537449.0,
+          "iqr": 129921.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 234220,
+          "min": 220783,
+          "max": 242542,
+          "q1": 222700.0,
+          "q3": 239946.0,
+          "iqr": 17246.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 0.0016,
+          "min": 0.0014,
+          "max": 0.0021
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 1.0565,
+          "min": 1.021,
+          "max": 1.1312
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    {
+      "mode": "split_0006",
+      "ratio_r": 2.0,
+      "file_quota_mib": null,
+      "n": 5,
+      "metrics": {
+        "file_mib_s": {
+          "n": 5,
+          "median": 2158.429,
+          "min": 2130.639,
+          "max": 2168.802,
+          "q1": 2142.365,
+          "q3": 2163.116,
+          "iqr": 20.751000000000204
+        },
+        "anon_accesses_s": {
+          "n": 5,
+          "median": 59467.3,
+          "min": 57303.1,
+          "max": 1161885.2,
+          "q1": 58380.2,
+          "q3": 60159.1,
+          "iqr": 1778.9000000000015
+        },
+        "cg_read_bytes_per_pass": {
+          "n": 5,
+          "median": 365104618,
+          "min": 363685347,
+          "max": 370125860,
+          "q1": 364008737.0,
+          "q3": 366066305.0,
+          "iqr": 2057568.0
+        },
+        "psi_full_us": {
+          "n": 5,
+          "median": 2287896,
+          "min": 2093946,
+          "max": 2464793,
+          "q1": 2168356.0,
+          "q3": 2363941.0,
+          "iqr": 195585.0
+        },
+        "pswpout": {
+          "n": 5,
+          "median": 243341,
+          "min": 239148,
+          "max": 245416,
+          "q1": 240138.0,
+          "q3": 245148.0,
+          "iqr": 5010.0
+        }
+      },
+      "recorded_ratios": {
+        "oracle_ratio_anon": {
+          "n": 5,
+          "median": 0.0013,
+          "min": 0.0012,
+          "max": 0.0248
+        },
+        "oracle_ratio_file": {
+          "n": 5,
+          "median": 0.8342,
+          "min": 0.8234,
+          "max": 0.8382
+        }
+      },
+      "headroom_mib": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    }
+  ],
+  "capacity_curves": [
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.05,
+      "quotas_mib": [
+        128,
+        160,
+        192,
+        224
+      ],
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 269,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "anon_min_mib": 0,
+      "steps": [
+        {
+          "from_quota_mib": 128,
+          "to_quota_mib": 160,
+          "within_headroom": true,
+          "io_drop_bytes_per_pass": 31067075,
+          "io_drop_fraction": 0.1251765293240452,
+          "marginal_io_drop_bytes_per_pass_per_mib": 970846.09375,
+          "file_gain_mib_s": -241.92799999999988,
+          "file_gain_fraction": -0.0999714872498419
+        },
+        {
+          "from_quota_mib": 160,
+          "to_quota_mib": 192,
+          "within_headroom": true,
+          "io_drop_bytes_per_pass": 33977684,
+          "io_drop_fraction": 0.1564933498136331,
+          "marginal_io_drop_bytes_per_pass_per_mib": 1061802.625,
+          "file_gain_mib_s": -163.7249999999999,
+          "file_gain_fraction": -0.07517072673529708
+        },
+        {
+          "from_quota_mib": 192,
+          "to_quota_mib": 224,
+          "within_headroom": true,
+          "io_drop_bytes_per_pass": 569875,
+          "io_drop_fraction": 0.003111667674558509,
+          "marginal_io_drop_bytes_per_pass_per_mib": 17808.59375,
+          "file_gain_mib_s": -5.981999999999971,
+          "file_gain_fraction": -0.002969741108276389
+        }
+      ],
+      "cumulative_from_first": [
+        {
+          "from_quota_mib": 128,
+          "to_quota_mib": 192,
+          "within_headroom": true,
+          "io_drop_bytes_per_pass": 65044759,
+          "io_drop_fraction": 0.262080584745714,
+          "marginal_io_drop_bytes_per_pass_per_mib": 1016324.359375,
+          "file_gain_mib_s": -405.6529999999998,
+          "file_gain_fraction": -0.16762728463575988
+        },
+        {
+          "from_quota_mib": 128,
+          "to_quota_mib": 224,
+          "within_headroom": true,
+          "io_drop_bytes_per_pass": 65614634,
+          "io_drop_fraction": 0.26437674473658984,
+          "marginal_io_drop_bytes_per_pass_per_mib": 683485.7708333334,
+          "file_gain_mib_s": -411.63499999999976,
+          "file_gain_fraction": -0.1700992161059847
+        }
+      ]
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.25,
+      "quotas_mib": [
+        128,
+        160,
+        192,
+        224
+      ],
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 320,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "anon_min_mib": 0,
+      "steps": [
+        {
+          "from_quota_mib": 128,
+          "to_quota_mib": 160,
+          "within_headroom": true,
+          "io_drop_bytes_per_pass": 29645583,
+          "io_drop_fraction": 0.09406515649913133,
+          "marginal_io_drop_bytes_per_pass_per_mib": 926424.46875,
+          "file_gain_mib_s": -261.15099999999984,
+          "file_gain_fraction": -0.10080426946809974
+        },
+        {
+          "from_quota_mib": 160,
+          "to_quota_mib": 192,
+          "within_headroom": true,
+          "io_drop_bytes_per_pass": 32566590,
+          "io_drop_fraction": 0.1140628214317868,
+          "marginal_io_drop_bytes_per_pass_per_mib": 1017705.9375,
+          "file_gain_mib_s": -280.2930000000001,
+          "file_gain_fraction": -0.12032205734822111
+        },
+        {
+          "from_quota_mib": 192,
+          "to_quota_mib": 224,
+          "within_headroom": true,
+          "io_drop_bytes_per_pass": 897411,
+          "io_drop_fraction": 0.003547809437369745,
+          "marginal_io_drop_bytes_per_pass_per_mib": 28044.09375,
+          "file_gain_mib_s": -33.5150000000001,
+          "file_gain_fraction": -0.016354923556653037
+        }
+      ],
+      "cumulative_from_first": [
+        {
+          "from_quota_mib": 128,
+          "to_quota_mib": 192,
+          "within_headroom": true,
+          "io_drop_bytes_per_pass": 62212173,
+          "io_drop_fraction": 0.19739864078220462,
+          "marginal_io_drop_bytes_per_pass_per_mib": 972065.203125,
+          "file_gain_mib_s": -541.444,
+          "file_gain_fraction": -0.20899734972443462
+        },
+        {
+          "from_quota_mib": 128,
+          "to_quota_mib": 224,
+          "within_headroom": true,
+          "io_drop_bytes_per_pass": 63109584,
+          "io_drop_fraction": 0.20024611745888332,
+          "marginal_io_drop_bytes_per_pass_per_mib": 657391.5,
+          "file_gain_mib_s": -574.9590000000001,
+          "file_gain_fraction": -0.22193413760280145
+        }
+      ]
+    }
+  ],
+  "capacity_cliff_gate": {
+    "status": "INSUFFICIENT_DATA",
+    "evaluated_comparisons": 0,
+    "incomplete_comparisons": 0,
+    "file_gain_threshold": 0.1,
+    "substantial_io_drop_threshold": 0.1,
+    "triggers": []
+  },
+  "oracle_comparisons": [
+    {
+      "mode": "0006",
+      "ratio_r": 0.9,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 230,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.0017347109185745075,
+      "oracle_ratio_file": 259.79615552570743,
+      "status": "BELOW_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "0006",
+      "ratio_r": 1.05,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 269,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.0005951888564638623,
+      "oracle_ratio_file": 1.9416745927896166,
+      "status": "BELOW_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "0006",
+      "ratio_r": 1.25,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 320,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.0007045291442553365,
+      "oracle_ratio_file": 1.1746463453726528,
+      "status": "BELOW_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "0006",
+      "ratio_r": 1.5,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 384,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.9424847555517941,
+      "oracle_ratio_file": 0.9759225871733174,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "0006",
+      "ratio_r": 2.0,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 512,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.9174924591127707,
+      "oracle_ratio_file": 0.8513899248323704,
+      "status": "BELOW_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "default",
+      "ratio_r": 0.9,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 230,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.001722721579009243,
+      "oracle_ratio_file": 260.06468220378446,
+      "status": "BELOW_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "default",
+      "ratio_r": 1.05,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 269,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.0005934825168920847,
+      "oracle_ratio_file": 1.9644078302029024,
+      "status": "BELOW_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "default",
+      "ratio_r": 1.25,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 320,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.9257577066043028,
+      "oracle_ratio_file": 1.0805024965454042,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "default",
+      "ratio_r": 1.5,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 384,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.9540058184527634,
+      "oracle_ratio_file": 0.9756926575517755,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "default",
+      "ratio_r": 2.0,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 512,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.9329618223417032,
+      "oracle_ratio_file": 0.8503012502173871,
+      "status": "BELOW_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.05,
+      "file_quota_mib": 128,
+      "n": 3,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 269,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 1.0210179928972283,
+      "oracle_ratio_file": 1.126084917161933,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": false
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.05,
+      "file_quota_mib": 160,
+      "n": 3,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 269,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 1.0093277460010992,
+      "oracle_ratio_file": 1.0135085332236393,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": false
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.05,
+      "file_quota_mib": 192,
+      "n": 3,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 269,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.9159369013768599,
+      "oracle_ratio_file": 0.9373223602287934,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": false
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.05,
+      "file_quota_mib": 224,
+      "n": 3,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 269,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.9003877202019932,
+      "oracle_ratio_file": 0.9345387554839153,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": false
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.25,
+      "file_quota_mib": 128,
+      "n": 3,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 320,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 1.016595623082925,
+      "oracle_ratio_file": 1.172966134999991,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": false
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.25,
+      "file_quota_mib": 160,
+      "n": 3,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 320,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 1.0168443534441267,
+      "oracle_ratio_file": 1.0547261406504964,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": false
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.25,
+      "file_quota_mib": 192,
+      "n": 3,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 320,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.9232585954748738,
+      "oracle_ratio_file": 0.9278193214684795,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": false
+    },
+    {
+      "mode": "quota_sweep",
+      "ratio_r": 1.25,
+      "file_quota_mib": 224,
+      "n": 3,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 320,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.9085961942190347,
+      "oracle_ratio_file": 0.9126449073914767,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": false
+    },
+    {
+      "mode": "split_0006",
+      "ratio_r": 0.9,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 230,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 1.045015701880551,
+      "oracle_ratio_file": 1.9965764807414108,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "split_0006",
+      "ratio_r": 1.05,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 269,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 1.0340663892164395,
+      "oracle_ratio_file": 1.5935136704681034,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "split_0006",
+      "ratio_r": 1.25,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 320,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 1.043828206136964,
+      "oracle_ratio_file": 1.1389788884803944,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "split_0006",
+      "ratio_r": 1.5,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 384,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.001586189862225397,
+      "oracle_ratio_file": 1.056483580677914,
+      "status": "BELOW_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "split_0006",
+      "ratio_r": 2.0,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 512,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.0012699375012253894,
+      "oracle_ratio_file": 0.8341593399161369,
+      "status": "BELOW_90_PERCENT",
+      "estimator_gate_candidate": true
+    }
+  ],
+  "oracle_threshold": 0.9,
+  "estimator_not_needed_cells": [
+    {
+      "mode": "0006",
+      "ratio_r": 1.5,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 384,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.9424847555517941,
+      "oracle_ratio_file": 0.9759225871733174,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "default",
+      "ratio_r": 1.25,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 320,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.9257577066043028,
+      "oracle_ratio_file": 1.0805024965454042,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "default",
+      "ratio_r": 1.5,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 384,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 0.9540058184527634,
+      "oracle_ratio_file": 0.9756926575517755,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "split_0006",
+      "ratio_r": 0.9,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 230,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 1.045015701880551,
+      "oracle_ratio_file": 1.9965764807414108,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "split_0006",
+      "ratio_r": 1.05,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 269,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 1.0340663892164395,
+      "oracle_ratio_file": 1.5935136704681034,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": true
+    },
+    {
+      "mode": "split_0006",
+      "ratio_r": 1.25,
+      "file_quota_mib": null,
+      "n": 5,
+      "condition": {
+        "prewarm_s": 3.0,
+        "measure_s": 20.0,
+        "swappiness": 60,
+        "memmax_mib": 256,
+        "anon_mib": 64,
+        "file_mib": 320,
+        "swap_mib": 256,
+        "observer": "stock",
+        "order": "seq",
+        "access": "mmap"
+      },
+      "oracle_quota_mib": null,
+      "oracle_n": 5,
+      "reference_match": "UNSPECIFIED_ORACLE_QUOTA",
+      "oracle_ratio_anon": 1.043828206136964,
+      "oracle_ratio_file": 1.1389788884803944,
+      "status": "MEETS_90_PERCENT",
+      "estimator_gate_candidate": true
+    }
+  ]
+}
