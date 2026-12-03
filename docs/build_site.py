@@ -16,14 +16,14 @@ PAGES = [
         "id": "proposal",
         "label": "論文企劃書",
         "badge": "研究企劃",
-        "sub": "docs/THESIS_PROPOSAL.md · 2026-12-03 定調版",
+        "sub": "docs/THESIS_PROPOSAL.md · Checkpoint 2 通用易讀版",
         "path": ROOT / "docs" / "THESIS_PROPOSAL.md",
     },
     {
         "id": "architecture",
         "label": "系統架構設計",
         "badge": "系統架構",
-        "sub": "docs/ARCHITECTURE.md · 倉庫、核心 Patch 與實驗二/三流程",
+        "sub": "docs/ARCHITECTURE.md · 通用控制流程與三階段實驗架構",
         "path": ROOT / "docs" / "ARCHITECTURE.md",
     },
     {
@@ -32,6 +32,13 @@ PAGES = [
         "badge": "Stage 1A 實測",
         "sub": "analysis/CHECKPOINT1_EXP1.md · 160 筆穩態與冷啟動統計判讀",
         "path": ROOT / "analysis" / "CHECKPOINT1_EXP1.md",
+    },
+    {
+        "id": "checkpoint2",
+        "label": "Checkpoint 2 實證",
+        "badge": "Stage 2 實測",
+        "sub": "analysis/CHECKPOINT2_STAGE2.md · Exp 2 歸因、Exp 3 互補失效與支柱三決策",
+        "path": ROOT / "analysis" / "CHECKPOINT2_STAGE2.md",
     },
 ]
 
@@ -43,7 +50,7 @@ INLINE_MATH_RE = re.compile(r"(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$")
 
 
 def resolve_links(md_text: str, source_dir: Path) -> str:
-    """Resolve local relative and file:// links to /view?path=... so HTTP viewers can open them cleanly."""
+    """Resolve local relative and file:// links to /view?path=...; keep non-allowlisted paths as inline code."""
     allowed_prefixes = ("/home/c8763yee/dynamic-reclaim", "/home/c8763yee/graduate-project")
 
     def to_http_view(abs_path: str, frag: str) -> str:
@@ -53,17 +60,16 @@ def resolve_links(md_text: str, source_dir: Path) -> str:
         prefix, label, target = match.group(1), match.group(2), match.group(3)
         if target.startswith(("http://", "https://", "#", "mailto:")):
             return match.group(0)
-        path_part, hash_sep, frag = target.partition("#")
+        path_part, _, frag = target.partition("#")
         if path_part.startswith("file://"):
             local_path = path_part[len("file://"):]
             if local_path.startswith(allowed_prefixes):
                 return f"{prefix}[{label}]({to_http_view(local_path, frag)})"
-            return match.group(0)
+            return f"{label} (`{local_path}`)"
         resolved = str((source_dir / path_part).resolve())
         if resolved.startswith(allowed_prefixes):
             return f"{prefix}[{label}]({to_http_view(resolved, frag)})"
-        new_target = Path(resolved).as_uri() + (hash_sep + frag if hash_sep else "")
-        return f"{prefix}[{label}]({new_target})"
+        return f"{label} (`{target}`)"
 
     return re.sub(r"(!?)\[([^\]]+)\]\(([^)\s]+)\)", repl, md_text)
 
@@ -207,6 +213,8 @@ def build_html(pages_data: list[dict]) -> str:
       --architecture-soft: rgba(12, 166, 120, 0.12);
       --checkpoint1: #d97706;
       --checkpoint1-soft: rgba(217, 119, 6, 0.12);
+      --checkpoint2: #7c3aed;
+      --checkpoint2-soft: rgba(124, 58, 237, 0.12);
       --code-bg: #eef2f7;
       --blockquote-bg: #f3f6fc;
       --shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
@@ -228,6 +236,8 @@ def build_html(pages_data: list[dict]) -> str:
       --architecture-soft: rgba(56, 217, 169, 0.14);
       --checkpoint1: #fbbf24;
       --checkpoint1-soft: rgba(251, 191, 36, 0.14);
+      --checkpoint2: #c084fc;
+      --checkpoint2-soft: rgba(192, 132, 252, 0.14);
       --code-bg: #222a36;
       --blockquote-bg: #1a2232;
       --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
@@ -318,6 +328,7 @@ def build_html(pages_data: list[dict]) -> str:
     .tab-btn[data-tab="proposal"][aria-selected="true"] {{ color: var(--proposal); background: var(--proposal-soft); border-color: var(--proposal); }}
     .tab-btn[data-tab="architecture"][aria-selected="true"] {{ color: var(--architecture); background: var(--architecture-soft); border-color: var(--architecture); }}
     .tab-btn[data-tab="checkpoint1"][aria-selected="true"] {{ color: var(--checkpoint1); background: var(--checkpoint1-soft); border-color: var(--checkpoint1); }}
+    .tab-btn[data-tab="checkpoint2"][aria-selected="true"] {{ color: var(--checkpoint2); background: var(--checkpoint2-soft); border-color: var(--checkpoint2); }}
 
     main {{ max-width: 980px; margin: 0 auto; padding: 1.15rem 1rem; }}
     .panel {{
@@ -343,6 +354,7 @@ def build_html(pages_data: list[dict]) -> str:
     .badge-proposal {{ color: var(--proposal); background: var(--proposal-soft); }}
     .badge-architecture {{ color: var(--architecture); background: var(--architecture-soft); }}
     .badge-checkpoint1 {{ color: var(--checkpoint1); background: var(--checkpoint1-soft); }}
+    .badge-checkpoint2 {{ color: var(--checkpoint2); background: var(--checkpoint2-soft); }}
     .panel-sub {{ font-size: 0.78rem; color: var(--text-muted); font-family: ui-monospace, Menlo, Consolas, monospace; }}
 
     .toc-box {{
@@ -367,6 +379,7 @@ def build_html(pages_data: list[dict]) -> str:
     }}
     .panel[data-page="architecture"] .rendered-md h2 {{ border-left-color: var(--architecture); }}
     .panel[data-page="checkpoint1"] .rendered-md h2 {{ border-left-color: var(--checkpoint1); }}
+    .panel[data-page="checkpoint2"] .rendered-md h2 {{ border-left-color: var(--checkpoint2); }}
     .rendered-md h3 {{ font-size: 1.03rem; margin: 1.2rem 0 0.45rem; }}
     .headerlink {{ opacity: 0; margin-left: 0.4rem; text-decoration: none; font-size: 0.85em; color: var(--text-muted); }}
     h1:hover .headerlink, h2:hover .headerlink, h3:hover .headerlink {{ opacity: 0.75; }}
@@ -463,7 +476,7 @@ def build_html(pages_data: list[dict]) -> str:
         <div class="meta-line">
           <span>專案：<code>dynamic-reclaim</code></span>
           <span>·</span>
-          <span>2026-12-03 (Checkpoint 1 定調版)</span>
+          <span>2026-12-03 (Checkpoint 2 通用易讀版)</span>
         </div>
       </div>
       <div class="controls" aria-label="閱讀設定">
@@ -496,7 +509,7 @@ def build_html(pages_data: list[dict]) -> str:
   <script type="module">
     const tabs = Array.from(document.querySelectorAll('.tab-btn'));
     const panels = Array.from(document.querySelectorAll('main .panel'));
-    const validTabs = new Set(['proposal', 'architecture', 'checkpoint1', 'all']);
+    const validTabs = new Set(['proposal', 'architecture', 'checkpoint1', 'checkpoint2', 'all']);
 
     function selectTab(name, scrollTop) {{
       const target = validTabs.has(name) ? name : 'proposal';

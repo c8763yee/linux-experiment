@@ -1,203 +1,162 @@
 # 系統與實驗架構設計（`dynamic-reclaim`）
 
-本文件描述目前 `/home/c8763yee/dynamic-reclaim` 的實驗基礎設施、Linux 6.17 核心 Patch 堆疊架構、穩態量測隔離流程，以及 Stage 2 實驗二／實驗三之設計介面。
+本文件以系統運作邏輯介紹本論文的研究工程架構、多世代快取回收的回饋控制修改位置、如何徹底排除「冷啟動觀測誤差」的量測協定，以及三階段實證實驗設計。對應的 Linux 核心檔案與實作細節彙整於文末附錄。
 
 ---
 
-## 一、倉庫邊界、工具鏈與三方協作架構
+## 一、整體工程架構與嚴謹分工
 
-所有歷史資料與原始核心分支保留於唯讀的 `/home/c8763yee/graduate-project/`；新研究實作、KVM 測試框架與統計分析統一置於獨立倉庫 `/home/c8763yee/dynamic-reclaim/`。
+為確保實驗可重現並與早期探索紀錄嚴格隔離，所有歷史資料保留於唯讀的參照目錄，所有新撰寫的測量工具、核心補丁、虛擬機腳本與統計分析統一集中於本倉庫 `/home/c8763yee/dynamic-reclaim`。為免測試互搶資源與多執行緒幹擾，**全系統嚴格規定每次只允許啟動單一虛擬機執行實驗，並由三個獨立角色分權負責「編碼／執行」與「統計審查」**：
 
 ```mermaid
 flowchart TD
-    subgraph RO["唯讀參考與預編核心資產"]
-        GP["graduate-project (唯讀)"]
-        K_BASE["6.17-base (6.17.0-mglru5)"]
-        K_0006["6.17-0006 (6.17.0-mglru6)"]
-        K_74B["7.4-base (7.4.0-rc3)"]
-        K_74FG["7.4-fg (MGLRU-FG v6)"]
+    subgraph RO["1. 唯讀基準資產"]
+        GP["歷史核心與早期紀錄 (唯讀)"]
+        K617["對照組核心 v6.17 (原版與感測修復版)"]
+        K74["最新上游對照核心 v7.4-rc3 (含頻率細粒度版)"]
     end
 
-    subgraph REPO["/home/c8763yee/dynamic-reclaim"]
-        DOCS["docs/ (SPEC, KERNELS, PROPOSAL, ARCHITECTURE)"]
-        TOOLS["tools/ (loopread_steady, zipf_anon_steady, steady_common, kvm_run)"]
-        EXP1["exp1_steady/ (穩態與冷啟動對照)"]
-        EXP2["exp2_pid_diag/ (0007 patch + 2x2 診斷)"]
-        EXP3["exp3_oracle/ (Oracle memory.min 與配額掃描)"]
-        ANA["analysis/ (analyze_exp1..3, timeseries, unittest)"]
-        RES["results/ (runs.csv, raw timeseries/snapshots)"]
+    subgraph REPO["2. 本論文獨立研究倉庫 dynamic-reclaim"]
+        DOCS["設計文件與互動網頁 docs"]
+        TOOLS["零干擾隔離量測工具與虛擬機調度器 tools"]
+        EXPS["三階段實驗模組 exp1 / exp2 / exp3"]
+        ANA["獨立統計分析與單元測試 analysis"]
+        RES["實驗原始時序與彙總資料 results"]
     end
 
-    subgraph ROLES["三方分工與串行執行紀律"]
-        AG["Antigravity (主控協調 + 契約定義 + 串行排程)"]
-        CL["Claude Code (核心 Patch/編譯 + 撰寫 Harness + 跑 KVM 實驗)"]
-        CX["Codex (分析套件 + 統計驗證 + Checkpoint 報告)"]
+    subgraph ROLES["3. 三方分權協作紀律"]
+        AG["主控協調: 規格契約、設計審查、串行排程"]
+        CL["實作執行端: 撰寫測量工具與核心修補、跑單機 VM 實驗"]
+        CX["獨立分析端: 統計檢定、Checkpoint 判讀 (不碰執行程式)"]
     end
 
-    GP -.->|"唯讀引用工具與 0001-0006"| TOOLS
-    GP -.->|"複製至 /var/tmp/mglru7-diag-build"| EXP2
-    TOOLS --> EXP1
-    TOOLS --> EXP2
-    TOOLS --> EXP3
-    K_BASE --> TOOLS
-    K_0006 --> TOOLS
-    K_74B --> TOOLS
-    K_74FG --> TOOLS
-    EXP1 -->|"每次限單一 QEMU"| RES
-    EXP2 -->|"每次限單一 QEMU"| RES
-    EXP3 -->|"每次限單一 QEMU"| RES
+    GP -.->|"複製基底建置診斷核心"| EXPS
+    K617 --> TOOLS
+    K74 --> TOOLS
+    TOOLS --> EXPS
+    EXPS -->|"嚴格單一 QEMU 串行產出"| RES
     RES --> ANA
     AG --> DOCS
     CL --> TOOLS
-    CL --> EXP1
-    CL --> EXP2
-    CL --> EXP3
+    CL --> EXPS
     CX --> ANA
 ```
 
-核心映像指紋清單詳見 [KERNELS.md](file:///home/c8763yee/dynamic-reclaim/docs/KERNELS.md)，介面欄位與否證門檻契約詳見 [SPEC.md](file:///home/c8763yee/dynamic-reclaim/docs/SPEC.md)。
+相關環境指紋與事前約定的統計否證門檻，詳見 [KERNELS.md](file:///home/c8763yee/dynamic-reclaim/docs/KERNELS.md) 與 [SPEC.md](file:///home/c8763yee/dynamic-reclaim/docs/SPEC.md)。
 
 ---
 
-## 二、Linux 6.17 核心 Patch 堆疊與控制迴路掛點
+## 二、快取回收回饋迴路與三層改進藍圖
 
-目前在 `Linux 6.17` 上已實作並驗證 `0001`–`0007` 共七支遞增 patch（`0001`–`0006` 位於 `/home/c8763yee/graduate-project/kernel/`，`0007` 位於 [0007-mm-mglru-pid-diag.patch](file:///home/c8763yee/dynamic-reclaim/exp2_pid_diag/0007-mm-mglru-pid-diag.patch)），未來支柱三控制修正將作為 `0008` 接續於 `get_type_to_scan()`。
+從作業系統的一般控制觀點來看，記憶體不夠用時的回收決策是一個**閉迴路回饋系統**：系統先「感測」近期哪些資料剛被踢掉又立刻被要回來，再交由「平衡控制器」決定下一次該淘汰**應用程式運算記憶體**還是**檔案快取**。本論文的三項研究支柱對應到這個回饋迴路上的三個清楚關卡：
 
 ```mermaid
 flowchart LR
-    subgraph SENSING["Layer 1: 感測與預算修復 (workingset.c)"]
-        CSN["count_shadow_nodes()"]
-        P0006["0006: 表觀超量時 mem_cgroup_flush_stats() 重查"]
-        K_RECHECK["0007 knob: recheck_shadow (0|1)"]
-        P0005["0005: nonresident_age[type] + 24-bit eviction token"]
-        CSN --> K_RECHECK --> P0006
+    subgraph SENSING["第一層: 感測與歷史帳本層 (支柱一 0006)"]
+        MEM["記憶體不足觸發回收檢視"]
+        STAT["延遲同步的記憶體帳本"]
+        CHECK["0006 改進: 表觀超量時才強制對帳重查"]
+        HIST["完整保留淘汰歷史紀錄 避免控制器失明"]
+        MEM --> STAT --> CHECK --> HIST
     end
 
-    subgraph CONTROL["Layer 2/3: MGLRU PID 類型決策 (vmscan.c)"]
-        REF["lru_gen_refault()"]
-        GTS["get_type_to_scan() (PID: r_anon vs r_file)"]
-        P0007_IGN["0007 knob: pid_ignore_file_type_ctrl (pv.refaulted=0)"]
-        P0007_STAT["0007: pid_diag_stats + lru_gen_pid_diag_event()"]
-        P0008["規劃中 0008 (支柱三): MGLRU 世代閒置 anon 門檻"]
-        ISO["isolate_folios() 呼叫 scan_folios() (MIN_NR_GENS 閘門或 fallback)"]
-
-        P0005 --> REF --> GTS
-        GTS --> P0007_IGN --> P0007_STAT --> ISO
-        P0008 -.->|"待 Checkpoint 2 啟用"| GTS
+    subgraph CONTROL["第二層: 雙類別平衡控制層 (支柱二 0007 / 支柱三 0008)"]
+        RATE["計算運算記憶體與檔案各自的二次重讀失誤率"]
+        DIAG["0007 診斷開關: 可獨立屏蔽檔案重讀訊號以驗證因果"]
+        GUARD["0008 新設計: 估計真正閒置運算記憶體餘裕 ＋ 短期換出煞車"]
+        PICK["決定優先掃描應用程式記憶體或檔案快取"]
+        HIST --> RATE --> DIAG --> GUARD --> PICK
     end
 
-    subgraph PLACEMENT["放置層干預對照: 0001-0004 (bip_mode=off/force)"]
-        FD["filemap_read() 經 after_read 執行 2 MiB 區段 BIP (0001/0002)"]
-        MMAP["mmap fault PG_active 抑制 + rmap 重算 + 1/16 下限 (0003/0004)"]
-        FD -.->|"與預設路徑獨立並存"| ISO
-        MMAP -.->|"與預設路徑獨立並存"| ISO
+    subgraph PLACEMENT["平行對照: 檔案快取放置層 (0001-0004 分流實驗)"]
+        BIP["循序大檔以低保留率進入快取 減少沖刷熱資料"]
+        RECLAIM["執行實際記憶體頁面回收"]
+        PICK --> RECLAIM
+        BIP -.->|"2x2 正交消融比較兩層交互作用"| RECLAIM
     end
 ```
 
-### 各 Patch 在核心中的精確職責與開關
+### 為什麼需要同時檢視「控制層」與「放置層」？
 
-| Patch | 修改核心檔案 | 主要機制與介面 | 目前狀態 |
-|---|---|---|---|
-| `0001–0002` | `filemap.c`, `swap.c`, `vmscan.c`, `workingset.c`, `mmzone.h`, `internal.h` | `after_read` 延後將單次讀入頁移至最老世代尾端；2 MiB 區段硬幣＋salt 輪換保持 NVMe 大 I/O；1/32 取樣標籤目錄 fallback | 已實作（預設 `bip_mode=off`） |
-| `0003–0004` | `memory.c`, `rmap.c`, `vmscan.c`, `workingset.c` | `mmap` 缺頁路徑抗顛簸三件套（`bip_mmap`, `bip_eps_mmap`）與最老世代 1/16 下限 | 已實作（預設 `bip_mmap=off`） |
-| `0005` | `mmzone.h`, `internal.h`, `vmscan.c`, `workingset.c` | Per-type `nonresident_age` 原子累加與 36-bit shadow token 切分；`refault_dist_stats` 觀測（不改變決策） | 已編入 `6.17-base` (`mglru5`) |
-| `0006` | `mm/workingset.c`, `mm/shrinker_debug.c` | `count_shadow_nodes()` 超量門檻 rstat 重查，與 debugfs RCU 區段修正 | 已編入 `6.17-0006` (`mglru6`) |
-| `0007` | `mm/internal.h`, `mm/vmscan.c`, `mm/workingset.c` | 新增 `recheck_shadow`、`pid_ignore_file_type_ctrl`、`pid_diag_stats`（19 項 per-CPU 計數＋`noinline __noclone lru_gen_pid_diag_event()` hook） | **已編入 `6.17-diag`（Stage 2 使用）** |
-| `0008`（規劃） | `mm/vmscan.c`（與必要時 `workingset.c`） | 支柱三：基於 MGLRU 世代的閒置匿名頁餘裕估算與可避免 refault 門檻 | 待 Checkpoint 2 定案 |
+Stage 2 的實證已揭露一個關鍵交互作用：單靠「檔案端低保留率分流（`split_0006`）」，雖然能讓系統在檔案倍率 `r = 0.9–1.25` 表現極佳，但在 `r = 1.5–2.0` 卻會干擾原本的淘汰統計結構，反而把應用程式打崩至 `0.13%`；而預設控制迴路正好相反，在 `r = 0.9–1.25` 崩潰、到 `r = 1.5` 才恢復。因此，Stage 3 設計的 `0008` 必須將放置層（開/關）與控制層（開/關）做**正交拆解（2×2 消融）**，確保兩者能安全並存。
 
 ---
 
-## 三、穩態與冷啟動隔離量測架構（`tools/`）
+## 三、如何徹底消除「冷啟動假象」：兩階段隔離量測協定
 
-為克服早期 0.5 秒實驗把「冷啟動 rstat 失明」誤當成穩態行為的問題，[steady_common.py](file:///home/c8763yee/dynamic-reclaim/tools/steady_common.py) 透過 stdin 同步協定精確切分 `prewarm` 與 `measure` 區間：
+為徹底解決早期短時間測試把「系統開機初期統計帳本還沒對齊」誤認為穩態結果的問題，我們設計了 [steady_common.py](file:///home/c8763yee/dynamic-reclaim/tools/steady_common.py) 協調器，精確區分「預熱期（`prewarm_s`）」與「純淨量測期（`measure_s`）」，並且在對照基準（`stock` 模式）的量測窗期間**嚴格禁止主動讀取系統統計檔**，以免觀測動作本身意外觸發核心強制同步，污染真實穩態行為。
 
 ```mermaid
 sequenceDiagram
-    participant Coord as steady_common.py (協調器)
-    participant Zipf as zipf_anon_steady (64 MiB anon)
-    participant Loop as loopread_steady (320 MiB mmap)
-    participant CG as cgroup v2 / sysfs / debugfs
+    participant Coord as 協調器 (steady_common)
+    participant App as 運算記憶體工作負載 (64 MiB)
+    participant Scan as 大檔循環掃描負載 (230-512 MiB)
+    participant Sys as 容器監控與統計介面
 
-    Coord->>CG: 建立新 memcg (256M) 與 direct-I/O 測試檔
-    alt prewarm_s = 0 (冷啟動)
-        Coord->>CG: 取 measure_start 快照
-        Coord->>Zipf: 啟動並等待 ready
-        Coord->>Loop: 啟動並等待 ready
-    else prewarm_s > 0 (穩態對照, 如 3.0s)
-        Coord->>Zipf: 啟動並等待 ready
-        Coord->>Loop: 啟動並等待 ready
-        Note over Coord,Loop: 兩者並發預熱執行 prewarm_s 秒
-        Coord->>Zipf: 送出 MARK 指令
-        Zipf-->>Coord: 回傳 mark (t, total_accesses)
-        Coord->>Loop: 送出 MARK 指令
-        Loop-->>Coord: 回傳 mark (t, bytes, cg_rbytes, passes)
-        Coord->>CG: 緊接取 measure_start 快照 (skew 小於 0.8 ms)
+    Coord->>Sys: 建立 256 MiB 上限容器與直接讀寫測試檔
+    alt 冷啟動組 (prewarm_s = 0)
+        Coord->>Sys: 擷取量測起點快照
+        Coord->>App: 啟動負載並等待就緒
+        Coord->>Scan: 啟動負載並等待就緒
+    else 穩態組 (例如 prewarm_s = 3.0s)
+        Coord->>App: 啟動負載並等待就緒
+        Coord->>Scan: 啟動負載並等待就緒
+        Note over Coord,Scan: 兩者並發暖機 prewarm_s 秒讓記憶體統計收斂
+        Coord->>App: 發送 MARK 標記起點
+        App-->>Coord: 回報起始累積存取次數
+        Coord->>Scan: 發送 MARK 標記起點
+        Scan-->>Coord: 回報起始掃描圈數與實際讀寫量
+        Coord->>Sys: 緊接擷取量測起點快照 (對齊偏差小於 0.8 毫秒)
     end
 
-    Note over Coord,CG: 量測視窗 measure_s 秒 (stock 期間嚴禁讀 memory.stat)
-    Coord->>Zipf: 送出 STAT 指令
-    Zipf-->>Coord: 回傳 stat (t, total_accesses)
-    Coord->>Loop: 送出 STAT 指令
-    Loop-->>Coord: 回傳 stat (t, bytes, cg_rbytes, passes)
-    Coord->>CG: 立刻取 measure_end 快照 (含 lru_gen_full 與 pid_diag_stats)
-    Coord->>Zipf: 送出 STOP 指令
-    Coord->>Loop: 送出 STOP 指令
+    Note over Coord,Sys: 進入純淨量測期 measure_s 秒 (期間嚴禁主動觸發統計同步)
+    Coord->>App: 發送 STAT 鎖定終點吞吐量進度
+    App-->>Coord: 回報期末累積存取次數
+    Coord->>Scan: 發送 STAT 鎖定終點讀取量
+    Scan-->>Coord: 回報期末掃描進度與實際磁碟讀量
+    Coord->>Sys: 立刻擷取量測終點快照 (包含各世代分布與診斷計數)
+    Coord->>App: 發送 STOP 結束負載
+    Coord->>Scan: 發送 STOP 結束負載
 ```
-
-**關鍵設計保證**：
-- **終點對齊精度**：先送 `STAT` 鎖定用戶態進度再執行較慢的 `lru_gen_full` 快照，使 worker 量測窗與 cgroup 量測窗偏差 `< 0.1 ms`；起點 `MARK` 與 `measure_start` 偏差實測 `< 0.8 ms`。
-- **`stock` 零污染保證**：`observer=stock` 期間背景採樣執行緒絕對不讀取 `memory.stat`，僅於 `measure_start` 與 `measure_end` 讀取，完全避免意外觸發 `mem_cgroup_flush_stats()`。
 
 ---
 
-## 四、Stage 2 實驗二與實驗三架構設計
-
-### 1. 實驗二：PID 類型控制器 2×2 因果歸因（`exp2_pid_diag/`）
+## 四、三階段實驗架構與 Stage 3 消融藍圖
 
 ```mermaid
 flowchart TD
-    GTS_IN["get_type_to_scan(lruvec, swappiness)"]
-    CNT1["紀錄 pid_samples 與 anon/file refaulted/total 總和"]
-    KNOB_PI{"pid_ignore_file_type_ctrl == 1?"}
-    ZERO["pv.refaulted 設為 0：觸發 positive_ctrl_err 短路 (必選 FILE)"]
-    NORMAL["正常比較 r_file * sw 與 r_anon * (200 - sw)"]
-    PICK["紀錄 type_pick_anon / type_pick_file"]
-    SCAN1["嘗試 scan_folios(first)"]
-    FB{"scanned == 0?"}
-    MIN_G{"nr_gens == MIN_NR_GENS?"}
-    SKIP["紀錄 anon_min_gens_skip / file_min_gens_skip"]
-    TRY2["fallback 至另一型別：紀錄 fallback 與 iso_anon_from_fallback"]
-    DONE["紀錄 scan_actual_* 與 isolated_{anon,file}_pages"]
+    EXP1["實驗一 Exp 1: 冷啟動 0s vs 穩態 3s (已完成 160 筆)"]
+    EXP2["實驗二 Exp 2: 屏蔽檔案重讀訊號之 2x2 因果歸因 (已完成 80 筆)"]
+    EXP3["實驗三 Exp 3: 理想保護上界 Oracle 與檔案配額曲線 (已完成 124 筆 ＋ 補測 27 筆)"]
+    ST3["Stage 3 驗證矩陣: 2x2 正交消融 ＋ 冷應用程式退讓回歸測試"]
 
-    GTS_IN --> CNT1 --> KNOB_PI
-    KNOB_PI -- "Yes (pi=1)" --> ZERO --> PICK
-    KNOB_PI -- "No (pi=0)" --> NORMAL --> PICK
-    PICK --> SCAN1 --> FB
-    FB -- No --> DONE
-    FB -- Yes --> MIN_G
-    MIN_G -- Yes --> SKIP --> TRY2
-    MIN_G -- No --> TRY2
-    TRY2 --> DONE
+    EXP1 -->|"排除冷啟動假象 揭露普遍 1400x 崩潰"| EXP2
+    EXP2 -->|"確認 8/8 組屏蔽後恢復 42-43M/s 鎖定控制器主因"| EXP3
+    EXP3 -->|"揭露 r=0.9..2.0 互補失效 地圖定案"| ST3
 ```
 
-- **實驗矩陣設計**：在 `6.17-diag` 上跑 `recheck_shadow ∈ {0, 1}` × `pid_ignore_file_type_ctrl ∈ {0, 1}` × `swappiness ∈ {30, 60, 100, 150}`（`prewarm=3s, measure=20s, n=5` 共 80 筆）。
-- **分析邏輯**（[analyze_exp2.py](file:///home/c8763yee/dynamic-reclaim/analysis/analyze_exp2.py)）：在 `pi=0` 檢驗 $r_{\text{anon}} \approx r_{\text{file}}\cdot\frac{\text{sw}}{200-\text{sw}}$（±30%）與 `isolated_anon_pages` 究竟由 PID 直接挑選還是 `fallback_file_to_anon` 造成；在 `2×2` 表同步檢驗 `pi=1` 對穩態匿名吞吐的直接恢復倍率。
+1. **實驗一（`exp1_steady/`，已完成 160 筆）**：比較「不預熱」與「預熱 3 秒後量測 30 秒」的差異，橫跨 Linux `6.17` 與 `7.4-rc3` 四個核心映像，證實全版本穩態皆會進入嚴重交換抖動。
+2. **實驗二（`exp2_pid_diag/`，已完成 80 筆）**：在診斷核心 `6.17-diag` 上同時交叉切換「感測重查開關」與「屏蔽檔案重讀訊號開關」並涵蓋 `swappiness ∈ {30, 60, 100, 150}`，證明控制器誤判是穩態崩潰的直接因果。
+3. **實驗三（`exp3_oracle/`，已完成 124 筆主掃描＋進行中 `quota64` 27 筆）**：
+   - 建立**雙子樹隔離模式（Oracle：`anon_cg` 強制保留 `memory.min = 64M`）**作為不受檔案沖刷干擾的效能基準線。
+   - 掃描 `ratio_r ∈ {0.9, 1.05, 1.25, 1.5, 2.0}` 並以 `file_cg.memory.max ∈ {128, 160, 192, 224} MiB` 量測增加檔案配額對實際磁碟讀取量的邊際效益。
+4. **Stage 3 驗收規劃（`0008` 上線後執行）**：
+   - **2×2 正交消融矩陣**：在完全相同的基底核心上交叉測試「檔案端分流（關/開）」×「`0008` 世代保護控制（關/開）」，涵蓋 `r ∈ {0.9, 1.05, 1.25, 1.5, 2.0}` 與 `swappiness ∈ {30, 60, 100, 150}`，目標是讓整個地圖同時逼近 Oracle 雙指標 `90%`。
+   - **關鍵安全性回歸測試（「冷應用程式退讓測試」）**：故意讓 `64 MiB` 運算記憶體保持閒置，同時讓檔案進行需要空間的存取；**一個正確的系統此時必須能將閒置的運算頁正常換出給檔案使用**，用以證明 `0008` 不是「無腦關閉 Swap」的作弊設計。
 
-### 2. 實驗三：cgroup v2 Oracle 上界與容量斷崖掃描（`exp3_oracle/`）
+---
 
-```mermaid
-flowchart TD
-    PARENT["父 cgroup: memory.max=256M, memory.swap.max=256M"]
-    SINGLE["單一子樹模式: default / 0006 / split_0006 (兩者競爭同一個 lruvec)"]
-    SPLIT_CG["雙子樹模式: oracle_64m / quota_sweep"]
-    ANON_CG["anon_cg (zipf_anon 64M): oracle 設 memory.min=64M"]
-    FILE_CG["file_cg (loopread r=0.9..2.0): quota_sweep 設 memory.max=128..224M"]
+<a id="appendix-kernel"></a>
 
-    PARENT --> SINGLE
-    PARENT --> SPLIT_CG
-    SPLIT_CG --> ANON_CG
-    SPLIT_CG --> FILE_CG
-```
+## 五、附錄：Linux 核心檔案、Patch 堆疊與工具介面表
 
-- **容量倍率掃描**：`ratio_r ∈ {0.9, 1.05, 1.25, 1.5, 2.0}` 對應 `230 / 269 / 320 / 384 / 512 MiB` 檔案（特別包含恰好跨過臨界點的 `1.05`）。
-- **Quota 曲線掃描**：在 `r ∈ {1.05, 1.25}` 限制 `file_cg memory.max ∈ {128, 160, 192, 224} MiB`，直接繪出「每減少一分 file 配額，實際 `cg_read_bytes_per_pass` 與匿名吞吐量的邊際取捨曲線」，以檢驗斷崖假設與各政策距離 Oracle 的 90% 空間。
+| 元件或補丁 | 修改之核心檔案／程式碼路徑 | 核心技術內容與系統開關 | 目前狀態 |
+|---|---|---|---|
+| `0001–0002` | `mm/filemap.c`, `mm/swap.c`, `mm/vmscan.c`, `mm/workingset.c` | 針對檔案讀入路徑延後在 `after_read` 放置於最老世代，採 2 MiB 區段隨機分流保持底層大塊 I/O，搭配 1/32 取樣目錄 fallback | 已實作（預設 `bip_mode=off`） |
+| `0003–0004` | `mm/memory.c`, `mm/rmap.c`, `mm/vmscan.c`, `mm/workingset.c` | `mmap` 缺頁路徑防止過度標記活躍、頁表掃描回退與最老世代 1/16 下限 | 已實作（預設 `bip_mmap=off`） |
+| `0005` | `include/linux/mmzone.h`, `mm/internal.h`, `mm/vmscan.c`, `mm/workingset.c` | Per-type `nonresident_age` 原子累加、36-bit shadow token 與 `refault_dist_stats` 觀測介面 | 已編入 `6.17-base` (`mglru5`) |
+| `0006` | `mm/workingset.c`, `mm/shrinker_debug.c` | `count_shadow_nodes()` 於表觀超量時觸發門檻式 `mem_cgroup_flush_stats()` 重查與 RCU 修正 | 已編入 `6.17-0006` (`mglru6`) |
+| `0007` | [0007-mm-mglru-pid-diag.patch](file:///home/c8763yee/dynamic-reclaim/exp2_pid_diag/0007-mm-mglru-pid-diag.patch) | 暴露 `recheck_shadow`、`pid_ignore_file_type_ctrl` 與 19 項 per-CPU 計數器（`pid_diag_stats` ＋ `lru_gen_pid_diag_event()` hook） | **已編入 `6.17-diag`（Stage 2 使用）** |
+| `0008`（規劃） | `mm/vmscan.c`（與必要時 `mm/workingset.c`） | 基於 MGLRU 世代的冷匿名頁餘裕估算＋短期 swap/refault 壓力煞車控制 | Stage 3 待審設計與實作 |
+| `tools/` | [steady_common.py](file:///home/c8763yee/dynamic-reclaim/tools/steady_common.py), [kvm_run.sh](file:///home/c8763yee/dynamic-reclaim/tools/kvm_run.sh) | `MARK`/`STAT`/`STOP` 零偏差同步協定、C 語言微基準程式與 `flock` 單機串行 KVM 執行器 | 已穩定運作（支援所有實驗） |
+| `analysis/` | [analyze_exp1.py](file:///home/c8763yee/dynamic-reclaim/analysis/analyze_exp1.py), [analyze_exp2.py](file:///home/c8763yee/dynamic-reclaim/analysis/analyze_exp2.py), [analyze_exp3.py](file:///home/c8763yee/dynamic-reclaim/analysis/analyze_exp3.py) | 獨立統計判讀（Bootstrap 區間、PID 平衡式檢定、Oracle 90% 與配額斷崖閘門） | 已通過 18 項單元測試 |
