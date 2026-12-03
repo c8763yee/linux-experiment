@@ -20,6 +20,7 @@ PAGE_SOURCES = ("isolated_anon_pages_from_fallback_file_to_anon", "isolated_anon
                 "isolated_anon_pages_from_fallback_or_cold_start")
 EQUILIBRIUM_TOLERANCE = 0.30
 ALTERNATIVE_SHARE_LIMIT = 0.50
+STEADY_PREWARM_S = 3
 
 
 def equilibrium(runs, swappiness):
@@ -69,6 +70,7 @@ def event_rate(runs, numerator, denominators):
 
 def page_attribution(runs):
     total = lower_total = upper_total = exact_runs = invalid = missing_totals = 0
+    assumed_cold_zero_runs = 0
     source_pages = dict.fromkeys(PAGE_SOURCES, 0)
     source_n = dict.fromkeys(PAGE_SOURCES, 0)
     for run in runs:
@@ -85,6 +87,11 @@ def page_attribution(runs):
                 value = None
             measured.append(value)
         fallback, cold, union = measured
+        prewarm = run.count("prewarm_s")
+        if (prewarm is not None and prewarm >= STEADY_PREWARM_S
+                and run.label(PAGE_SOURCES[1]).casefold() in {"", "na", "n/a", "nan", "null"}):
+            cold = 0
+            assumed_cold_zero_runs += 1
         # With both component counts, their unmeasured overlap determines the union bounds.
         lower = max(fallback or 0, cold or 0)
         upper = min(isolated, fallback + cold) if fallback is not None and cold is not None else isolated
@@ -113,16 +120,19 @@ def page_attribution(runs):
         status = "INSUFFICIENT_DATA"
     return {"status": status, "isolated_anon_pages": total, "missing_total_runs": missing_totals,
             "invalid_source_counts": invalid, "exact_runs": exact_runs,
+            "assumed_cold_zero_runs": assumed_cold_zero_runs,
             "union_pages_lower": lower_total, "union_pages_upper": upper_total,
             "union_share_lower": lower_share, "union_share_upper": upper_share,
             "reported_source_pages": source_pages, "reported_source_n": source_n}
 
 
 def summarize_group(key, runs):
-    recheck, shield, swappiness, observer, prewarm = key
+    _, shield, swappiness, _, _ = key
     counters = {field: common.summary(common.values(runs, field))
                 for field in ("anon_accesses_s", "file_mib_s", *DIAGNOSTIC_COUNTS)}
-    return dict(zip(GROUP_FIELDS, key), n=len(runs), metrics=counters, equilibrium=equilibrium(runs, swappiness),
+    scope = "SHIELDED_BY_DESIGN" if shield else "UNSHIELDED"
+    return dict(zip(GROUP_FIELDS, key), n=len(runs), metrics=counters, pid_threshold_scope=scope,
+                equilibrium=equilibrium(runs, swappiness),
                 event_rates={
                     "fallback_file_to_anon": event_rate(runs, "fallback_file_to_anon", ("type_pick_file",)),
                     "anon_min_gens_skip": event_rate(runs, "anon_min_gens_skip", ("type_pick_anon", "fallback_file_to_anon")),
@@ -146,6 +156,8 @@ def factorial(cells):
                          "recheck_effect_unshielded": without_shield, "recheck_effect_shielded": with_shield,
                          "shield_effect_recheck_off": common.difference(off_on, off_off),
                          "shield_effect_recheck_on": common.difference(on_on, on_off),
+                         "shield_ratio_recheck_off": common.divide(off_on, off_off),
+                         "shield_ratio_recheck_on": common.divide(on_on, on_off),
                          "interaction": common.difference(with_shield, without_shield)}
     return result
 
@@ -157,6 +169,14 @@ def shielding_outcome(anon):
     if shielded is None or unshielded is None:
         return "INSUFFICIENT_DATA"
     return "PREVENTS_DROP" if unshielded < 0 else "NO_UNSHIELDED_DROP"
+
+
+def steady_recovery_outcome(shield_effect, prewarm):
+    if prewarm < STEADY_PREWARM_S:
+        return "NOT_STEADY_WINDOW"
+    if shield_effect is None:
+        return "INSUFFICIENT_DATA"
+    return "RECOVERS_STEADY_ANON" if shield_effect > 0 else "NO_RECOVERY"
 
 
 def cold_warm_contrasts(groups):
@@ -192,17 +212,24 @@ def analyze(paths):
     effects = []
     for key, cells in sorted(strata.items()):
         metrics = factorial(cells)
-        effects.append(dict(zip(SWEEP_FIELDS, key), metrics=metrics,
-                            shielding=shielding_outcome(metrics["anon_accesses_s"])))
+        anon = metrics["anon_accesses_s"]
+        recovery = {f"recheck_{arm}": steady_recovery_outcome(anon[f"shield_effect_recheck_{arm}"], key[-1])
+                    for arm in ("off", "on")}
+        effects.append(dict(zip(SWEEP_FIELDS, key), metrics=metrics, shielding=shielding_outcome(anon),
+                            steady_recovery_verdict=recovery))
 
-    page_statuses = [group["page_attribution"]["status"] for group in groups.values()]
-    shield_rejections = [dict((field, effect[field]) for field in SWEEP_FIELDS) for effect in effects
+    unshielded = [group for _, group in sorted(groups.items()) if group["pid_ignore_file_type_ctrl"] == 0]
+    shield_rejections = [{field: effect[field] for field in SWEEP_FIELDS} for effect in effects
                          if effect["shielding"] == "FAILS_TO_PREVENT_DROP"]
-    page_rejections = [dict(zip(GROUP_FIELDS, key)) for key, group in sorted(groups.items())
+    equilibrium_rejections = [{field: group[field] for field in GROUP_FIELDS} for group in unshielded
+                              if group["equilibrium"]["status"] == "OUTSIDE_TOLERANCE"]
+    page_rejections = [{field: group[field] for field in GROUP_FIELDS} for group in unshielded
                        if group["page_attribution"]["status"] == "ABOVE_50_PERCENT"]
-    if shield_rejections or page_rejections:
+    if shield_rejections or equilibrium_rejections or page_rejections:
         status = "REJECT_PID_CLIFF_BLINDNESS"
-    elif not effects or any(effect["shielding"] == "INSUFFICIENT_DATA" for effect in effects) or "INSUFFICIENT_DATA" in page_statuses:
+    elif (not unshielded or any(effect["shielding"] == "INSUFFICIENT_DATA" for effect in effects)
+          or any(group["equilibrium"]["status"] != "WITHIN_TOLERANCE"
+                 or group["page_attribution"]["status"] == "INSUFFICIENT_DATA" for group in unshielded)):
         status = "INSUFFICIENT_DATA"
     else:
         status = "NOT_REJECTED"
@@ -211,7 +238,17 @@ def analyze(paths):
             "cold_warm_isolation_contrasts": cold_warm_contrasts(groups),
             "gate": {"status": status, "equilibrium_tolerance": EQUILIBRIUM_TOLERANCE,
                      "alternative_share_limit": ALTERNATIVE_SHARE_LIMIT,
-                     "shielding_rejections": shield_rejections, "page_attribution_rejections": page_rejections}}
+                     "shielding_rejections": shield_rejections, "equilibrium_rejections": equilibrium_rejections,
+                     "page_attribution_rejections": page_rejections}}
+
+
+def cold_start_pages_label(page):
+    field = PAGE_SOURCES[1]
+    reported = page["reported_source_pages"][field] if page["reported_source_n"][field] else None
+    if not page["assumed_cold_zero_runs"]:
+        return reported
+    assumed = f"0 (prewarm >= {STEADY_PREWARM_S}s steady window)"
+    return assumed if reported is None else f"{reported:,} reported + {assumed}"
 
 
 def render(report):
@@ -221,37 +258,50 @@ def render(report):
         f"**PID gate: {report['gate']['status']}**",
         "## PID equilibrium and reclaim event shares",
         "Within-tolerance checks compare each observed anon PID ratio against `r_file_pid × sw / (200 − sw)` "
-        "with inclusive ±30% bounds. The pooled fallback denominator is initial file picks. The pooled anon "
+        "with inclusive ±30% bounds. Only unshielded groups (`pi=0`) enter the equilibrium gate. An entirely "
+        "out-of-tolerance group triggers rejection. Mixed or missing unshielded evidence is inconclusive. "
+        "The pooled fallback denominator is initial file picks. The pooled anon "
         "skip denominator is initial anon picks plus file-to-anon fallbacks, a proxy for anon attempts.",
         common.table((*GROUP_FIELDS, "Runs", "PID pairs", "Median expected anon", "Median observed anon", "Within ±30%",
-                      "Equilibrium", "Fallback (events / picks)", "Anon skip (events / attempts)"),
+                      "Equilibrium", "PID threshold scope", "Fallback (events / picks)", "Anon skip (events / attempts)"),
                      ((*[group[field] for field in GROUP_FIELDS], group["n"], eq["n"], eq["expected_anon"]["median"],
                        eq["observed_anon"]["median"], common.percent(eq["share_within"]), eq["status"],
+                       group["pid_threshold_scope"],
                        *[f"{common.percent(event['share'])} ({event['events']:,} / {event['opportunities']:,})"
                          for event in group["event_rates"].values()]) for group in groups for eq in [group["equilibrium"]])),
-        "## 2×2 factorial effects",
+        "## 2×2 factorial effects and direct steady-state shield recovery",
         "The interaction is the recheck effect with shielding minus the recheck effect without shielding. "
         "Effects use cell medians or pooled event shares. A negative shielded anon recheck effect meets the "
-        "shielding rejection criterion.",
+        "recheck-based shielding rejection criterion. Direct recovery compares shielding on with shielding off "
+        "within each recheck setting (`01 / 00` and `11 / 10`). "
+        f"For prewarm ≥ {STEADY_PREWARM_S}s, a positive difference in median anon throughput indicates recovery.",
         common.table((*SWEEP_FIELDS, "Outcome", "00", "10", "01", "11", "Recheck Δ unshielded", "Recheck Δ shielded",
-                      "Interaction", "Shielding"),
+                      "Interaction", "Recheck-based shielding", "Shield Δ recheck off", "Shield ratio recheck off",
+                      "Shield Δ recheck on", "Shield ratio recheck on", "Steady recovery recheck off", "Steady recovery recheck on"),
                      ((*[effect[field] for field in SWEEP_FIELDS], name, *metric["cells"].values(),
                        metric["recheck_effect_unshielded"], metric["recheck_effect_shielded"], metric["interaction"],
-                       effect["shielding"] if name == "anon_accesses_s" else None)
+                       effect["shielding"] if name == "anon_accesses_s" else None,
+                       metric["shield_effect_recheck_off"], metric["shield_ratio_recheck_off"],
+                       metric["shield_effect_recheck_on"], metric["shield_ratio_recheck_on"],
+                       *[effect["steady_recovery_verdict"][f"recheck_{arm}"] if name == "anon_accesses_s" else None
+                         for arm in ("off", "on")])
                       for effect in report["factorial_effects"] for name, metric in effect["metrics"].items())),
         "## Sources of isolated anon pages",
-        "The >50% rejection threshold applies to the union of fallback- and cold-start-attributed pages. "
+        "The >50% rejection threshold applies to the union of fallback- and cold-start-attributed pages "
+        "in unshielded groups (`pi=0`). Shielded groups can route all anon isolation through fallback by design. "
         "Fallback and skip event counts have units of events. Page-source shares require page counters. "
         "Optional input columns are `" + "`, `".join(PAGE_SOURCES) + "`. When the overlap is unknown, "
-        "the report bounds the union and uses its lower bound for rejection.",
+        "the report bounds the union and uses its lower bound for rejection. "
+        f"Missing cold-start counts are treated as zero for prewarm ≥ {STEADY_PREWARM_S}s.",
         common.table((*GROUP_FIELDS, "Anon pages observed", "Median anon pages", "Median file pages", "Missing totals",
-                      "Fallback pages reported", "Cold-start pages reported", "Union share lower", "Union share upper", "Evidence"),
+                      "Fallback pages reported", "Cold-start pages", "Union share lower", "Union share upper", "Evidence",
+                      "PID threshold scope"),
                      ((*[group[field] for field in GROUP_FIELDS], page["isolated_anon_pages"],
                        group["metrics"]["isolated_anon_pages"]["median"], group["metrics"]["isolated_file_pages"]["median"],
                        page["missing_total_runs"],
-                       *[page["reported_source_pages"][field] if page["reported_source_n"][field] else None
-                         for field in PAGE_SOURCES[:2]],
-                       common.percent(page["union_share_lower"]), common.percent(page["union_share_upper"]), page["status"])
+                       page["reported_source_pages"][PAGE_SOURCES[0]] if page["reported_source_n"][PAGE_SOURCES[0]] else None,
+                       cold_start_pages_label(page), common.percent(page["union_share_lower"]),
+                       common.percent(page["union_share_upper"]), page["status"], group["pid_threshold_scope"])
                       for group in groups for page in [group["page_attribution"]])),
         "### Cold vs prewarm isolation",
         "Differences between cohort medians describe the prewarm contrast. Page attribution uses the source counters above.",

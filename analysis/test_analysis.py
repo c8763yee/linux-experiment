@@ -205,6 +205,66 @@ class Exp2Tests(CsvTestCase):
         self.assertEqual(effect["shielding"], "FAILS_TO_PREVENT_DROP")
         self.assertEqual(report["gate"]["status"], "REJECT_PID_CLIFF_BLINDNESS")
 
+    def test_steady_window_uses_exact_fallback_share_when_cold_start_is_missing(self):
+        fallback, cold, _ = exp2.PAGE_SOURCES
+        rows = [exp2_row(prewarm_s=prewarm, **{fallback: 400}) for prewarm in (0, 2, 3, 5)]
+        report = exp2.analyze([self.write_csv("runs.csv", rows)])
+        for group in report["groups"]:
+            prewarm = group["prewarm_s"]
+            with self.subTest(prewarm=prewarm):
+                page = group["page_attribution"]
+                steady = prewarm >= 3
+                self.assertEqual(page["union_share_lower"], 0.4)
+                self.assertEqual(page["union_share_upper"], 0.4 if steady else 1.0)
+                self.assertEqual(page["status"], "AT_OR_BELOW_50_PERCENT" if steady else "INSUFFICIENT_DATA")
+                self.assertEqual(page["exact_runs"], int(steady))
+                self.assertEqual(page["assumed_cold_zero_runs"], int(steady))
+                self.assertEqual(page["reported_source_n"][cold], 0)
+        self.assertIn("0 (prewarm >= 3s steady window)", exp2.render(report))
+
+    def test_shielded_page_share_and_pid_imbalance_are_excluded_from_gate(self):
+        fallback = exp2.PAGE_SOURCES[0]
+        rows = [exp2_row(recheck_shadow=recheck, pid_ignore_file_type_ctrl=shield,
+                         r_anon_pid=0.36 if shield else 0.06, **{fallback: 1000 if shield else 400})
+                for recheck in (0, 1) for shield in (0, 1)]
+        report = exp2.analyze([self.write_csv("runs.csv", rows)])
+        shielded = [group for group in report["groups"] if group["pid_ignore_file_type_ctrl"] == 1]
+        for group in shielded:
+            self.assertEqual(group["pid_threshold_scope"], "SHIELDED_BY_DESIGN")
+            self.assertEqual(group["equilibrium"]["status"], "OUTSIDE_TOLERANCE")
+            self.assertEqual(group["page_attribution"]["union_share_upper"], 1.0)
+            self.assertEqual(group["page_attribution"]["status"], "ABOVE_50_PERCENT")
+        self.assertEqual(report["gate"]["status"], "NOT_REJECTED")
+        self.assertEqual(report["gate"]["equilibrium_rejections"], [])
+        self.assertEqual(report["gate"]["page_attribution_rejections"], [])
+        self.assertIn("SHIELDED_BY_DESIGN", exp2.render(report))
+
+        rows[0]["r_anon_pid"] = 0.36
+        report = exp2.analyze([self.write_csv("runs.csv", rows)])
+        self.assertEqual(report["gate"]["status"], "REJECT_PID_CLIFF_BLINDNESS")
+        rejection, = report["gate"]["equilibrium_rejections"]
+        self.assertEqual(rejection["pid_ignore_file_type_ctrl"], 0)
+
+    def test_direct_steady_recovery_without_a_recheck_drop(self):
+        for shielded_on_rate, expected in ((30, "RECOVERS_STEADY_ANON"), (10, "NO_RECOVERY"),
+                                           ("", "INSUFFICIENT_DATA")):
+            with self.subTest(shielded_on_rate=shielded_on_rate):
+                rows = [exp2_row(recheck_shadow=recheck, pid_ignore_file_type_ctrl=shield, anon_accesses_s=rate)
+                        for recheck, shield, rate in ((0, 0, 10), (1, 0, 10), (0, 1, 20), (1, 1, shielded_on_rate))]
+                report = exp2.analyze([self.write_csv("runs.csv", rows)])
+                effect, = report["factorial_effects"]
+                anon = effect["metrics"]["anon_accesses_s"]
+                self.assertEqual(anon["recheck_effect_unshielded"], 0)
+                self.assertEqual(anon["shield_ratio_recheck_off"], 2)
+                self.assertEqual(anon["shield_effect_recheck_off"], 10)
+                self.assertEqual(anon["shield_ratio_recheck_on"], shielded_on_rate / 10 if shielded_on_rate else None)
+                self.assertEqual(anon["shield_effect_recheck_on"], shielded_on_rate - 10 if shielded_on_rate else None)
+                self.assertEqual(effect["steady_recovery_verdict"], {
+                    "recheck_off": "RECOVERS_STEADY_ANON",
+                    "recheck_on": expected,
+                })
+                self.assertIn(expected, exp2.render(report))
+
     def test_fallback_event_rate_is_distinct_from_page_gate(self):
         for union, expected in (("", "INSUFFICIENT_DATA"), (500, "AT_OR_BELOW_50_PERCENT"),
                                 (501, "ABOVE_50_PERCENT")):
