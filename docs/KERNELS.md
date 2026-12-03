@@ -12,4 +12,4 @@ All existing kernel images and build directories under `/boot` and `/var/tmp` ar
 ## Diagnostic Kernel (Experiment 2, built in `/var/tmp/mglru7-diag-build`)
 | Label | Kernel Release | Path | SHA-256 | Notes |
 |---|---|---|---|---|
-| `6.17-diag` | `6.17.0-mglru7-diag` | `/var/tmp/mglru7-diag-build/arch/x86/boot/bzImage` | `6938002c511db871aeeb26c2decd05fd2f94bf44607c943f8be3e880f81dcf65` | `0001..0006` + `0007-mm-mglru-pid-diag.patch` (`recheck_shadow`, `pid_ignore_file_type_ctrl`, `pid_diag_stats`, `CONFIG_SHRINKER_DEBUG=n`) |
+| `6.17-diag` | `6.17.0-mglru7-diag` | `/var/tmp/mglru7-diag-build/arch/x86/boot/bzImage` | `5357a421692f98ae2035dbf19d17abdd4fd0eeaab9e3ac79c39b8513f839fd17` | `0001..0006` + `0007-mm-mglru-pid-diag.patch` (`recheck_shadow`, `pid_ignore_file_type_ctrl`, `pid_ignore_anon_type_ctrl`, `pid_diag_stats`, `CONFIG_SHRINKER_DEBUG=n`) |

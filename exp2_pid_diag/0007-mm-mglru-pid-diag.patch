@@ -1,7 +1,7 @@
 mm: mglru: add PID type-controller diagnostics
 
 Diagnostic patch for Experiment 2 (not for upstream). On top of 0001..0006,
-add three files to /sys/kernel/mm/lru_gen/:
+add four files to /sys/kernel/mm/lru_gen/:
 
 recheck_shadow (rw, default 1): 0 skips the 0006 excess-triggered
 mem_cgroup_flush_stats() recheck in count_shadow_nodes(), i.e. the base
@@ -14,6 +14,12 @@ A zero pv.refaulted takes the pv->refaulted < MIN_LRU_BATCH
 short-circuit of positive_ctrl_err(), so get_type_to_scan() then always
 picks file (for 1 < swappiness < 200) and every anon page is isolated
 through the file-to-anon fallback.
+
+pid_ignore_anon_type_ctrl (rw, default 0): the anon mirror; 1 zeroes the
+anon sp.refaulted only for the same comparison, after
+pid_ignore_file_type_ctrl. Unless the compared pv.refaulted is below
+MIN_LRU_BATCH, positive_ctrl_err() then picks file only when
+pv.refaulted * (sp.total + MIN_LRU_BATCH) * sp.gain <= pv.total * pv.gain.
 
 pid_diag_stats (rw): global sums of per-CPU counters, "name value" per
 line; writing 0 resets them (increments racing with the reset may be lost,
@@ -31,7 +37,7 @@ so take deltas of two reads):
 - pid_samples: get_type_to_scan() comparisons (only for swappiness in
   (MIN_SWAPPINESS + 1, MAX_SWAPPINESS))
 - pid_{anon,file}_{refaulted,total}_sum: sums of the compared ctrl_pos
-  values; file refaulted before pid_ignore_file_type_ctrl
+  values; file and anon refaulted before pid_ignore_{file,anon}_type_ctrl
 - pid_file_refaulted_cmp_sum: file refaulted actually compared
 - pid_short_circuit_picks: comparisons whose compared file refaulted is
   < MIN_LRU_BATCH, i.e. file picked without a ratio test
@@ -68,7 +74,7 @@ fallback argument (single caller).
  static inline unsigned long lru_gen_bip_mapping(struct folio *folio)
 --- a/mm/vmscan.c
 +++ b/mm/vmscan.c
-@@ -3289,6 +3289,71 @@
+@@ -3289,6 +3289,74 @@
  	       (sp->refaulted + 1) * pv->total * pv->gain;
  }
  
@@ -131,6 +137,9 @@ fallback argument (single caller).
 +/* lru_gen/pid_ignore_file_type_ctrl: hide file refaults from get_type_to_scan() */
 +static bool lru_gen_pid_ignore_file __read_mostly;
 +
++/* lru_gen/pid_ignore_anon_type_ctrl: hide anon refaults from get_type_to_scan() */
++static bool lru_gen_pid_ignore_anon __read_mostly;
++
 +/* not inlined or cloned so that bpftrace can attach to every event */
 +noinline __noclone void lru_gen_pid_diag_event(struct lruvec *lruvec, int event, unsigned long val)
 +{
@@ -140,7 +149,7 @@ fallback argument (single caller).
  /******************************************************************************
   *                          the aging
   ******************************************************************************/
-@@ -4095,8 +4160,10 @@
+@@ -4095,8 +4163,10 @@
  
  	VM_WARN_ON_ONCE(seq > READ_ONCE(lrugen->max_seq));
  
@@ -153,7 +162,7 @@ fallback argument (single caller).
  
  	/* see the comment in iterate_mm_list() */
  	if (seq <= READ_ONCE(mm_state->seq))
-@@ -4134,6 +4201,9 @@
+@@ -4134,6 +4204,9 @@
  		success = inc_max_seq(lruvec, seq, swappiness);
  		WARN_ON_ONCE(!success);
  	}
@@ -163,7 +172,7 @@ fallback argument (single caller).
  
  	return success;
  }
-@@ -4605,7 +4675,7 @@
+@@ -4605,7 +4678,7 @@
  
  static int scan_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
  		       struct scan_control *sc, int type, int tier,
@@ -172,7 +181,7 @@ fallback argument (single caller).
  {
  	int i;
  	int gen;
-@@ -4620,8 +4690,10 @@
+@@ -4620,8 +4693,10 @@
  
  	VM_WARN_ON_ONCE(!list_empty(list));
  
@@ -184,7 +193,7 @@ fallback argument (single caller).
  
  	gen = lru_gen_from_seq(lrugen->min_seq[type]);
  
-@@ -4679,6 +4751,9 @@
+@@ -4679,6 +4754,9 @@
  				type ? LRU_INACTIVE_FILE : LRU_INACTIVE_ANON);
  	if (type == LRU_GEN_FILE)
  		sc->nr.file_taken += isolated;
@@ -194,7 +203,7 @@ fallback argument (single caller).
  	/*
  	 * There might not be eligible folios due to reclaim_idx. Check the
  	 * remaining to prevent livelock if it's not making progress.
-@@ -4722,6 +4797,19 @@
+@@ -4722,6 +4800,21 @@
  	read_ctrl_pos(lruvec, LRU_GEN_ANON, MAX_NR_TIERS, swappiness, &sp);
  	read_ctrl_pos(lruvec, LRU_GEN_FILE, MAX_NR_TIERS, MAX_SWAPPINESS - swappiness, &pv);
  
@@ -206,6 +215,8 @@ fallback argument (single caller).
 +	/* affects only this anon/file choice, not tiers or refault accounting */
 +	if (READ_ONCE(lru_gen_pid_ignore_file))
 +		pv.refaulted = 0;
++	if (READ_ONCE(lru_gen_pid_ignore_anon))
++		sp.refaulted = 0;
 +	lru_gen_pid_diag_event(lruvec, PID_DIAG_FILE_REF_CMP, pv.refaulted);
 +	/* file is picked without comparing the ratios, see positive_ctrl_err() */
 +	if (pv.refaulted < MIN_LRU_BATCH)
@@ -214,7 +225,7 @@ fallback argument (single caller).
  	return positive_ctrl_err(&sp, &pv);
  }
  
-@@ -4730,7 +4818,10 @@
+@@ -4730,7 +4823,10 @@
  			  int *type_scanned, struct list_head *list)
  {
  	int i;
@@ -226,7 +237,7 @@ fallback argument (single caller).
  
  	for_each_evictable_type(i, swappiness) {
  		int scanned;
-@@ -4738,9 +4829,13 @@
+@@ -4738,9 +4834,13 @@
  
  		*type_scanned = type;
  
@@ -242,7 +253,7 @@ fallback argument (single caller).
  
  		type = !type;
  	}
-@@ -6137,6 +6232,93 @@
+@@ -6137,6 +6237,116 @@
  static struct kobj_attribute lru_gen_refault_dist_stats_attr =
  	__ATTR_RO(refault_dist_stats);
  
@@ -288,6 +299,29 @@ fallback argument (single caller).
 +
 +static struct kobj_attribute lru_gen_pid_ignore_file_type_ctrl_attr =
 +	__ATTR_RW(pid_ignore_file_type_ctrl);
++
++static ssize_t pid_ignore_anon_type_ctrl_show(struct kobject *kobj,
++					      struct kobj_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%d\n", READ_ONCE(lru_gen_pid_ignore_anon));
++}
++
++static ssize_t pid_ignore_anon_type_ctrl_store(struct kobject *kobj,
++					       struct kobj_attribute *attr,
++					       const char *buf, size_t len)
++{
++	bool on;
++
++	if (kstrtobool(buf, &on))
++		return -EINVAL;
++
++	WRITE_ONCE(lru_gen_pid_ignore_anon, on);
++
++	return len;
++}
++
++static struct kobj_attribute lru_gen_pid_ignore_anon_type_ctrl_attr =
++	__ATTR_RW(pid_ignore_anon_type_ctrl);
 +
 +/*
 + * Global sums of the per-CPU PID diagnostics, one "name value" line each.
@@ -336,12 +370,13 @@ fallback argument (single caller).
  /******************************************************************************
   *                          sysfs interface
   ******************************************************************************/
-@@ -6220,6 +6402,9 @@
+@@ -6220,6 +6430,10 @@
  	&lru_gen_bip_eps_mmap_attr.attr,
  	&lru_gen_bip_stats_attr.attr,
  	&lru_gen_refault_dist_stats_attr.attr,
 +	&lru_gen_recheck_shadow_attr.attr,
 +	&lru_gen_pid_ignore_file_type_ctrl_attr.attr,
++	&lru_gen_pid_ignore_anon_type_ctrl_attr.attr,
 +	&lru_gen_pid_diag_stats_attr.attr,
  	NULL
  };

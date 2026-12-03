@@ -136,10 +136,10 @@ flowchart TD
 ```
 
 1. **實驗一（`exp1_steady/`，已完成 160 筆）**：比較「不預熱」與「預熱 3 秒後量測 30 秒」的差異，橫跨 Linux `6.17` 與 `7.4-rc3` 四個核心映像，證實全版本穩態皆會進入嚴重交換抖動。
-2. **實驗二（`exp2_pid_diag/`，已完成 80 筆）**：在診斷核心 `6.17-diag` 上同時交叉切換「感測重查開關」與「屏蔽檔案重讀訊號開關」並涵蓋 `swappiness ∈ {30, 60, 100, 150}`，證明控制器誤判是穩態崩潰的直接因果。
-3. **實驗三（`exp3_oracle/`，已完成 124 筆主掃描＋進行中 `quota64` 27 筆）**：
+2. **實驗二（`exp2_pid_diag/`，已完成 80＋40 筆三臂對稱測試）**：在診斷核心 `6.17-diag` 上交叉切換「感測重查」與「正反重讀訊號屏蔽（只留運算 vs. 只留檔案）」並涵蓋 `swappiness ∈ {30, 60, 100, 150}`，完成雙向因果歸因。
+3. **實驗三（`exp3_oracle/`，已完成 124 筆主掃描＋27 筆 `quota64` 補測）**：
    - 建立**雙子樹隔離模式（Oracle：`anon_cg` 強制保留 `memory.min = 64M`）**作為不受檔案沖刷干擾的效能基準線。
-   - 掃描 `ratio_r ∈ {0.9, 1.05, 1.25, 1.5, 2.0}` 並以 `file_cg.memory.max ∈ {128, 160, 192, 224} MiB` 量測增加檔案配額對實際磁碟讀取量的邊際效益。
+   - 掃描 `ratio_r ∈ {0.9, 1.05, 1.25, 1.5, 2.0}` 並以 `file_cg.memory.max ∈ {128, 160, 192, 224} MiB` 閉合受保護與無保護之配額邊際曲線。
 4. **Stage 3 驗收規劃（`0008` 上線後執行）**：
    - **2×2 正交消融矩陣**：在完全相同的基底核心上交叉測試「檔案端分流（關/開）」×「`0008` 世代保護控制（關/開）」，涵蓋 `r ∈ {0.9, 1.05, 1.25, 1.5, 2.0}` 與 `swappiness ∈ {30, 60, 100, 150}`，目標是讓整個地圖同時逼近 Oracle 雙指標 `90%`。
    - **關鍵安全性回歸測試（「冷應用程式退讓測試」）**：故意讓 `64 MiB` 運算記憶體保持閒置，同時讓檔案進行需要空間的存取；**一個正確的系統此時必須能將閒置的運算頁正常換出給檔案使用**，用以證明 `0008` 不是「無腦關閉 Swap」的作弊設計。
@@ -156,7 +156,7 @@ flowchart TD
 | `0003–0004` | `mm/memory.c`, `mm/rmap.c`, `mm/vmscan.c`, `mm/workingset.c` | `mmap` 缺頁路徑防止過度標記活躍、頁表掃描回退與最老世代 1/16 下限 | 已實作（預設 `bip_mmap=off`） |
 | `0005` | `include/linux/mmzone.h`, `mm/internal.h`, `mm/vmscan.c`, `mm/workingset.c` | Per-type `nonresident_age` 原子累加、36-bit shadow token 與 `refault_dist_stats` 觀測介面 | 已編入 `6.17-base` (`mglru5`) |
 | `0006` | `mm/workingset.c`, `mm/shrinker_debug.c` | `count_shadow_nodes()` 於表觀超量時觸發門檻式 `mem_cgroup_flush_stats()` 重查與 RCU 修正 | 已編入 `6.17-0006` (`mglru6`) |
-| `0007` | [0007-mm-mglru-pid-diag.patch](file:///home/c8763yee/dynamic-reclaim/exp2_pid_diag/0007-mm-mglru-pid-diag.patch) | 暴露 `recheck_shadow`、`pid_ignore_file_type_ctrl` 與 19 項 per-CPU 計數器（`pid_diag_stats` ＋ `lru_gen_pid_diag_event()` hook） | **已編入 `6.17-diag`（Stage 2 使用）** |
-| `0008`（規劃） | `mm/vmscan.c`（與必要時 `mm/workingset.c`） | 基於 MGLRU 世代的冷匿名頁餘裕估算＋短期 swap/refault 壓力煞車控制 | Stage 3 待審設計與實作 |
+| `0007` | [0007-mm-mglru-pid-diag.patch](file:///home/c8763yee/dynamic-reclaim/exp2_pid_diag/0007-mm-mglru-pid-diag.patch) | 暴露 `recheck_shadow`、`pid_ignore_file_type_ctrl`、`pid_ignore_anon_type_ctrl` 與 19 項 per-CPU 計數器（`pid_diag_stats` ＋ `lru_gen_pid_diag_event()` hook） | **已編入 `6.17-diag`（Stage 2 使用）** |
+| `0008`（定案） | `include/linux/mmzone.h`, `mm/workingset.c`, `mm/vmscan.c` | 基於非活躍世代冷 anon 比例縮放 `sp.gain` ＋ `u64` 新鮮換入煞車（`/sys/kernel/mm/lru_gen/anon_guard`） | 已完成審查（[DESIGN_0008.md](file:///home/c8763yee/dynamic-reclaim/docs/DESIGN_0008.md)），Stage 3 實作 |
 | `tools/` | [steady_common.py](file:///home/c8763yee/dynamic-reclaim/tools/steady_common.py), [kvm_run.sh](file:///home/c8763yee/dynamic-reclaim/tools/kvm_run.sh) | `MARK`/`STAT`/`STOP` 零偏差同步協定、C 語言微基準程式與 `flock` 單機串行 KVM 執行器 | 已穩定運作（支援所有實驗） |
 | `analysis/` | [analyze_exp1.py](file:///home/c8763yee/dynamic-reclaim/analysis/analyze_exp1.py), [analyze_exp2.py](file:///home/c8763yee/dynamic-reclaim/analysis/analyze_exp2.py), [analyze_exp3.py](file:///home/c8763yee/dynamic-reclaim/analysis/analyze_exp3.py) | 獨立統計判讀（Bootstrap 區間、PID 平衡式檢定、Oracle 90% 與配額斷崖閘門） | 已通過 18 項單元測試 |

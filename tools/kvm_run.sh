@@ -27,7 +27,7 @@ case $label in
     6.17-0006) kernel=/var/tmp/mglru5-thresholded-build-qfHtXT/arch/x86/boot/bzImage
                sha=b30c84e7f08a053e3011bdc20d80d213de7391c7333e79d94284a825b499a661 ;;
     6.17-diag) kernel=/var/tmp/mglru7-diag-build/arch/x86/boot/bzImage
-               sha=6938002c511db871aeeb26c2decd05fd2f94bf44607c943f8be3e880f81dcf65 ;;
+               sha=5357a421692f98ae2035dbf19d17abdd4fd0eeaab9e3ac79c39b8513f839fd17 ;;
     7.4-base)  kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-base
                sha=8161eb2ba153a48e052ed5a1ce2bf4fa371da328a580959f5ebe2f479a7b09f6 ;;
     7.4-fg)    kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-fg
