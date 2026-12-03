@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Boot one disposable KVM guest that runs a bench script, then merge its runs into a batch.
 # Usage: tools/kvm_run.sh EXP_DIR KERNEL_LABEL BATCH [bench args...]
-#   EXP_DIR: exp1_steady | exp3_oracle;  KERNEL_LABEL: see docs/KERNELS.md
+#   EXP_DIR: exp1_steady | exp2_pid_diag | exp3_oracle;  KERNEL_LABEL: see docs/KERNELS.md
 # Results: results/EXP_DIR/BATCH/{runs.csv,raw/<run_id>/,vm/<vm_id>/}. Several VMs may append to
 # one batch; rows of a VM with a kernel fault are kept with status=vm_fault (never silently dropped).
 set -euo pipefail
@@ -14,8 +14,9 @@ exp=$1 label=$2 batch=$3
 shift 3
 proj=$(cd "$(dirname "$0")/.." && pwd)
 case $exp in
-    exp1_steady) bench=exp1_steady/bench_steady.py ;;
-    exp3_oracle) bench=exp3_oracle/bench_oracle.py ;;
+    exp1_steady)   bench=exp1_steady/bench_steady.py ;;
+    exp2_pid_diag) bench=exp2_pid_diag/bench_diag.py ;;
+    exp3_oracle)   bench=exp3_oracle/bench_oracle.py ;;
     *) echo "unknown EXP_DIR $exp" >&2; exit 2 ;;
 esac
 [[ $batch =~ ^[A-Za-z0-9._-]+$ ]] || { echo "bad batch name" >&2; exit 2; }
@@ -25,6 +26,8 @@ case $label in
                sha=b760f88914a20154686a6ddf7529bf40060045d38b5426908cc72155f6eeef1c ;;
     6.17-0006) kernel=/var/tmp/mglru5-thresholded-build-qfHtXT/arch/x86/boot/bzImage
                sha=b30c84e7f08a053e3011bdc20d80d213de7391c7333e79d94284a825b499a661 ;;
+    6.17-diag) kernel=/var/tmp/mglru7-diag-build/arch/x86/boot/bzImage
+               sha=6938002c511db871aeeb26c2decd05fd2f94bf44607c943f8be3e880f81dcf65 ;;
     7.4-base)  kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-base
                sha=8161eb2ba153a48e052ed5a1ce2bf4fa371da328a580959f5ebe2f479a7b09f6 ;;
     7.4-fg)    kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-fg

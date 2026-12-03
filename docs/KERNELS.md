@@ -9,5 +9,7 @@ All existing kernel images and build directories under `/boot` and `/var/tmp` ar
 | `7.4-base` | `7.4.0-rc3-feedback-v6-base` | `/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-base` | `8161eb2ba153a48e052ed5a1ce2bf4fa371da328a580959f5ebe2f479a7b09f6` | Upstream `akpm/mm` `87cdbd9bd631` baseline |
 | `7.4-fg` | `7.4.0-rc3-feedback-v6-fg` | `/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-fg` | `8f6d9629a0044fee703dfcc8566954491ff2e020691bbeb0ff4632c951e74a5a` | Upstream `87cdbd9bd631` + MGLRU-FG v6 (18-patch series) |
 
-## Diagnostic Kernel (Experiment 2, to be built in `/var/tmp/mglru7-diag-build`)
-- `6.17-diag`: TBD after `0007-mm-mglru-pid-diag.patch` build verification.
+## Diagnostic Kernel (Experiment 2, built in `/var/tmp/mglru7-diag-build`)
+| Label | Kernel Release | Path | SHA-256 | Notes |
+|---|---|---|---|---|
+| `6.17-diag` | `6.17.0-mglru7-diag` | `/var/tmp/mglru7-diag-build/arch/x86/boot/bzImage` | `6938002c511db871aeeb26c2decd05fd2f94bf44607c943f8be3e880f81dcf65` | `0001..0006` + `0007-mm-mglru-pid-diag.patch` (`recheck_shadow`, `pid_ignore_file_type_ctrl`, `pid_diag_stats`, `CONFIG_SHRINKER_DEBUG=n`) |
