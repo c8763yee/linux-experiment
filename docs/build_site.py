@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import re
 from pathlib import Path
+from urllib.parse import quote
 import markdown
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,14 +43,26 @@ INLINE_MATH_RE = re.compile(r"(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$")
 
 
 def resolve_links(md_text: str, source_dir: Path) -> str:
-    """Resolve relative Markdown links to absolute file:// links so docs/site/index.html links stay clickable."""
+    """Resolve local relative and file:// links to /view?path=... so HTTP viewers can open them cleanly."""
+    allowed_prefixes = ("/home/c8763yee/dynamic-reclaim", "/home/c8763yee/graduate-project")
+
+    def to_http_view(abs_path: str, frag: str) -> str:
+        return f"/view?path={quote(abs_path, safe='/')}" + (f"#{frag}" if frag else "")
+
     def repl(match: re.Match[str]) -> str:
         prefix, label, target = match.group(1), match.group(2), match.group(3)
-        if target.startswith(("http://", "https://", "file://", "#", "mailto:")):
+        if target.startswith(("http://", "https://", "#", "mailto:")):
             return match.group(0)
         path_part, hash_sep, frag = target.partition("#")
-        resolved = (source_dir / path_part).resolve()
-        new_target = resolved.as_uri() + (hash_sep + frag if hash_sep else "")
+        if path_part.startswith("file://"):
+            local_path = path_part[len("file://"):]
+            if local_path.startswith(allowed_prefixes):
+                return f"{prefix}[{label}]({to_http_view(local_path, frag)})"
+            return match.group(0)
+        resolved = str((source_dir / path_part).resolve())
+        if resolved.startswith(allowed_prefixes):
+            return f"{prefix}[{label}]({to_http_view(resolved, frag)})"
+        new_target = Path(resolved).as_uri() + (hash_sep + frag if hash_sep else "")
         return f"{prefix}[{label}]({new_target})"
 
     return re.sub(r"(!?)\[([^\]]+)\]\(([^)\s]+)\)", repl, md_text)
@@ -123,6 +136,8 @@ def render_page_html(page: dict) -> dict:
 
     # Wrap tables for mobile horizontal scrolling
     rendered = rendered.replace("<table>", '<div class="table-wrap"><table>').replace("</table>", "</table></div>")
+    # Open local /view links in a new tab
+    rendered = re.sub(r'<a href="(/view\?[^"]+)">', r'<a href="\1" target="_blank" rel="noopener noreferrer">', rendered)
     # Drop duplicate top H1 if panel header already titles it, or keep styled nicely
     toc_html = md_conv.toc if getattr(md_conv, "toc", "") else ""
 
@@ -174,6 +189,7 @@ def build_html(pages_data: list[dict]) -> str:
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>Linux MGLRU 研究企劃書與系統架構 — dynamic-reclaim</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b5bdb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='15' font-family='monospace' fill='white'%3EM%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
   <style>
     :root {{
@@ -490,11 +506,8 @@ def build_html(pages_data: list[dict]) -> str:
       }});
       if (history.replaceState) history.replaceState(null, '', '#' + target);
       if (scrollTop) window.scrollTo({{ top: 0, behavior: 'smooth' }});
+      requestAnimationFrame(() => renderMermaid(currentTheme()));
     }}
-
-    tabs.forEach(btn => btn.addEventListener('click', () => selectTab(btn.dataset.tab, true)));
-    selectTab((location.hash || '#proposal').replace('#', ''), false);
-    window.addEventListener('hashchange', () => selectTab((location.hash || '#proposal').replace('#', ''), false));
 
     // Raw Markdown vs Rendered view toggle
     const rawBtn = document.getElementById('rawToggle');
@@ -506,14 +519,20 @@ def build_html(pages_data: list[dict]) -> str:
       document.querySelectorAll('.rendered-md').forEach(el => {{ el.hidden = showRaw; }});
       document.querySelectorAll('.toc-box').forEach(el => {{ el.hidden = showRaw; }});
       document.querySelectorAll('.raw-md').forEach(el => {{ el.hidden = !showRaw; }});
+      if (!showRaw) requestAnimationFrame(() => renderMermaid(currentTheme()));
     }});
 
-    // Theme + Mermaid rendering
+    // Theme + Mermaid rendering (only render visible panels to avoid NaN SVG transform on display:none)
     const root = document.documentElement;
     const themeBtn = document.getElementById('themeToggle');
     let mermaidMod = null;
 
+    function currentTheme() {{
+      return root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    }}
+
     async function renderMermaid(theme) {{
+      if (showRaw) return;
       if (!mermaidMod) {{
         try {{
           const m = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
@@ -522,8 +541,12 @@ def build_html(pages_data: list[dict]) -> str:
           return;
         }}
       }}
-      const nodes = Array.from(document.querySelectorAll('.mermaid'));
-      nodes.forEach(n => {{
+      const visibleNodes = Array.from(document.querySelectorAll('.mermaid')).filter(n => {{
+        const panel = n.closest('.panel');
+        return panel && !panel.hidden;
+      }});
+      if (!visibleNodes.length) return;
+      visibleNodes.forEach(n => {{
         n.removeAttribute('data-processed');
         n.textContent = n.dataset.mermaid || n.textContent;
       }});
@@ -533,21 +556,27 @@ def build_html(pages_data: list[dict]) -> str:
         securityLevel: 'loose',
       }});
       try {{
-        await mermaidMod.run({{ nodes }});
-      }} catch (e) {{}}
+        await mermaidMod.run({{ nodes: visibleNodes }});
+      }} catch (e) {{
+        console.error('Mermaid render error:', e);
+      }}
     }}
 
     function applyTheme(theme) {{
       if (theme === 'dark' || theme === 'light') {{
         root.setAttribute('data-theme', theme);
         themeBtn.textContent = theme === 'dark' ? '淺色' : '深色';
-        renderMermaid(theme);
+        requestAnimationFrame(() => renderMermaid(theme));
       }}
     }}
 
     const savedTheme = localStorage.getItem('dr-docs-theme');
     const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     applyTheme(savedTheme || (sysDark ? 'dark' : 'light'));
+
+    tabs.forEach(btn => btn.addEventListener('click', () => selectTab(btn.dataset.tab, true)));
+    selectTab((location.hash || '#proposal').replace('#', ''), false);
+    window.addEventListener('hashchange', () => selectTab((location.hash || '#proposal').replace('#', ''), false));
 
     themeBtn.addEventListener('click', () => {{
       const cur = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';

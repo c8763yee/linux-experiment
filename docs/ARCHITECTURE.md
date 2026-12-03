@@ -34,16 +34,24 @@ flowchart TD
         CX["Codex (分析套件 + 統計驗證 + Checkpoint 報告)"]
     end
 
-    GP -. 唯讀引用工具與 0001..0006 .-> TOOLS
-    GP -. 複製至 /var/tmp/mglru7-diag-build .-> EXP2
+    GP -.->|"唯讀引用工具與 0001-0006"| TOOLS
+    GP -.->|"複製至 /var/tmp/mglru7-diag-build"| EXP2
     TOOLS --> EXP1
     TOOLS --> EXP2
     TOOLS --> EXP3
-    K_BASE & K_0006 & K_74B & K_74FG --> TOOLS
-    EXP1 & EXP2 & EXP3 -- "每次限單一 QEMU (flock + pgrep)" --> RES
+    K_BASE --> TOOLS
+    K_0006 --> TOOLS
+    K_74B --> TOOLS
+    K_74FG --> TOOLS
+    EXP1 -->|"每次限單一 QEMU"| RES
+    EXP2 -->|"每次限單一 QEMU"| RES
+    EXP3 -->|"每次限單一 QEMU"| RES
     RES --> ANA
     AG --> DOCS
-    CL --> TOOLS & EXP1 & EXP2 & EXP3
+    CL --> TOOLS
+    CL --> EXP1
+    CL --> EXP2
+    CL --> EXP3
     CX --> ANA
 ```
 
@@ -71,17 +79,18 @@ flowchart LR
         P0007_IGN["0007 knob: pid_ignore_file_type_ctrl (pv.refaulted=0)"]
         P0007_STAT["0007: pid_diag_stats + lru_gen_pid_diag_event()"]
         P0008["規劃中 0008 (支柱三): MGLRU 世代閒置 anon 門檻"]
-        ISO["isolate_folios() -> scan_folios() (MIN_NR_GENS 閘門 / fallback)"]
+        ISO["isolate_folios() 呼叫 scan_folios() (MIN_NR_GENS 閘門或 fallback)"]
 
         P0005 --> REF --> GTS
         GTS --> P0007_IGN --> P0007_STAT --> ISO
-        P0008 -. 待 Checkpoint 2 啟用 .-> GTS
+        P0008 -.->|"待 Checkpoint 2 啟用"| GTS
     end
 
-    subgraph PLACEMENT["放置層干預對照: 0001..0004 (bip_mode=off/force)"]
-        FD["filemap_read() -> after_read 2 MiB 區段 BIP (0001/0002)"]
+    subgraph PLACEMENT["放置層干預對照: 0001-0004 (bip_mode=off/force)"]
+        FD["filemap_read() 經 after_read 執行 2 MiB 區段 BIP (0001/0002)"]
         MMAP["mmap fault PG_active 抑制 + rmap 重算 + 1/16 下限 (0003/0004)"]
-        FD & MMAP -. 與預設路徑獨立並存 .-> ISO
+        FD -.->|"與預設路徑獨立並存"| ISO
+        MMAP -.->|"與預設路徑獨立並存"| ISO
     end
 ```
 
@@ -112,27 +121,27 @@ sequenceDiagram
     Coord->>CG: 建立新 memcg (256M) 與 direct-I/O 測試檔
     alt prewarm_s = 0 (冷啟動)
         Coord->>CG: 取 measure_start 快照
-        Coord->>Zipf: 啟動並等 # ready
-        Coord->>Loop: 啟動並等 # ready
+        Coord->>Zipf: 啟動並等待 ready
+        Coord->>Loop: 啟動並等待 ready
     else prewarm_s > 0 (穩態對照, 如 3.0s)
-        Coord->>Zipf: 啟動並等 # ready
-        Coord->>Loop: 啟動並等 # ready
+        Coord->>Zipf: 啟動並等待 ready
+        Coord->>Loop: 啟動並等待 ready
         Note over Coord,Loop: 兩者並發預熱執行 prewarm_s 秒
-        Coord->>Zipf: 送出 MARK
-        Zipf-->>Coord: # mark <t> <total_accesses>
-        Coord->>Loop: 送出 MARK
-        Loop-->>Coord: # mark <t> <bytes> <cg_rbytes> <passes>
-        Coord->>CG: 緊接取 measure_start 快照 (skew < 0.8 ms)
+        Coord->>Zipf: 送出 MARK 指令
+        Zipf-->>Coord: 回傳 mark (t, total_accesses)
+        Coord->>Loop: 送出 MARK 指令
+        Loop-->>Coord: 回傳 mark (t, bytes, cg_rbytes, passes)
+        Coord->>CG: 緊接取 measure_start 快照 (skew 小於 0.8 ms)
     end
 
     Note over Coord,CG: 量測視窗 measure_s 秒 (stock 期間嚴禁讀 memory.stat)
-    Coord->>Zipf: 送出 STAT
-    Zipf-->>Coord: # stat <t> <total_accesses>
-    Coord->>Loop: 送出 STAT
-    Loop-->>Coord: # stat <t> <bytes> <cg_rbytes> <passes>
+    Coord->>Zipf: 送出 STAT 指令
+    Zipf-->>Coord: 回傳 stat (t, total_accesses)
+    Coord->>Loop: 送出 STAT 指令
+    Loop-->>Coord: 回傳 stat (t, bytes, cg_rbytes, passes)
     Coord->>CG: 立刻取 measure_end 快照 (含 lru_gen_full 與 pid_diag_stats)
-    Coord->>Zipf: 送出 STOP
-    Coord->>Loop: 送出 STOP
+    Coord->>Zipf: 送出 STOP 指令
+    Coord->>Loop: 送出 STOP 指令
 ```
 
 **關鍵設計保證**：
@@ -148,16 +157,16 @@ sequenceDiagram
 ```mermaid
 flowchart TD
     GTS_IN["get_type_to_scan(lruvec, swappiness)"]
-    CNT1["紀錄 pid_samples, pid_{anon,file}_{refaulted,total}_sum"]
+    CNT1["紀錄 pid_samples 與 anon/file refaulted/total 總和"]
     KNOB_PI{"pid_ignore_file_type_ctrl == 1?"}
-    ZERO["pv.refaulted = 0 -> 觸發 positive_ctrl_err 短路 (必選 FILE)"]
-    NORMAL["正常比較 r_file * sw vs r_anon * (200 - sw)"]
+    ZERO["pv.refaulted 設為 0：觸發 positive_ctrl_err 短路 (必選 FILE)"]
+    NORMAL["正常比較 r_file * sw 與 r_anon * (200 - sw)"]
     PICK["紀錄 type_pick_anon / type_pick_file"]
     SCAN1["嘗試 scan_folios(first)"]
     FB{"scanned == 0?"}
     MIN_G{"nr_gens == MIN_NR_GENS?"}
     SKIP["紀錄 anon_min_gens_skip / file_min_gens_skip"]
-    TRY2["fallback 至 !first -> 紀錄 fallback_* 與 iso_anon_from_fallback"]
+    TRY2["fallback 至另一型別：紀錄 fallback 與 iso_anon_from_fallback"]
     DONE["紀錄 scan_actual_* 與 isolated_{anon,file}_pages"]
 
     GTS_IN --> CNT1 --> KNOB_PI
