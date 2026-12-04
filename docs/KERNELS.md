@@ -13,3 +13,8 @@ All existing kernel images and build directories under `/boot` and `/var/tmp` ar
 | Label | Kernel Release | Path | SHA-256 | Notes |
 |---|---|---|---|---|
 | `6.17-diag` | `6.17.0-mglru7-diag` | `/var/tmp/mglru7-diag-build/arch/x86/boot/bzImage` | `5357a421692f98ae2035dbf19d17abdd4fd0eeaab9e3ac79c39b8513f839fd17` | `0001..0006` + `0007-mm-mglru-pid-diag.patch` (`recheck_shadow`, `pid_ignore_file_type_ctrl`, `pid_ignore_anon_type_ctrl`, `pid_diag_stats`, `CONFIG_SHRINKER_DEBUG=n`) |
+
+## Pillar 3 Kernel (Experiment 4, built in `/var/tmp/mglru8-p3-build`)
+| Label | Kernel Release | Path | SHA-256 | Notes |
+|---|---|---|---|---|
+| `6.17-p3` | `6.17.0-mglru8-p3` | `/var/tmp/mglru8-p3-build/arch/x86/boot/bzImage` | `331aa888a7285f5b4ed10a99cb43fb71b6133872cad73383a06bab4ab7e51234` | `0001..0006` + [`0008-mm-mglru-gen-anon-guard.patch`](../exp4_pillar3/0008-mm-mglru-gen-anon-guard.patch) (`anon_guard`, default `0`; `CONFIG_SHRINKER_DEBUG=n`; clang/LLD, `CFLAGS_misc.o=-fno-jump-tables`) |

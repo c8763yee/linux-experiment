@@ -1,0 +1,168 @@
+mm: mglru: add anon_guard to scale the anon gain
+
+get_type_to_scan() compares anon and file refault rates weighted by
+swappiness. When a large file stream keeps the file refault rate high,
+the hot anon working set gets swapped out even though most anon pages
+sit in the youngest generations.
+
+Add /sys/kernel/mm/lru_gen/anon_guard (0 or 1, default 0). When set,
+the anon gain is scaled by the share of anon pages outside the
+MIN_NR_GENS youngest generations, and cut by 8 more within one second
+of a recent anon refault while the anon refault rate is high. The
+adjustment only applies when file has enough clean pages in its oldest
+generation to give back; the file gain is never changed.
+
+lru_gen_refault() records the jiffies of the latest recent anon refault
+in struct lru_gen_folio, writing only when the value changes.
+
+---
+--- a/include/linux/mmzone.h
++++ b/include/linux/mmzone.h
+@@ -506,6 +506,8 @@
+ 	bool bip_lru;			/* fallback decision: true = epsilon 1 (plain LRU insertion) */
+ 	/* per-type non-resident eviction age (pages), updated in workingset.c */
+ 	atomic_long_t nonresident_age[ANON_AND_FILE];
++	/* jiffies of the latest recent anon refault, updated in workingset.c */
++	u64 anon_refault_jiffies;
+ 	/* whether the multi-gen LRU is enabled */
+ 	bool enabled;
+ 	/* the memcg generation this lru_gen_folio belongs to */
+--- a/mm/workingset.c
++++ b/mm/workingset.c
+@@ -450,6 +450,14 @@
+ 	if (!recent)
+ 		goto unlock;
+ 
++	if (type == LRU_GEN_ANON) {
++		u64 now = get_jiffies_64();
++
++		/* write only on change to keep the cache line shared */
++		if (READ_ONCE(lrugen->anon_refault_jiffies) != now)
++			WRITE_ONCE(lrugen->anon_refault_jiffies, now);
++	}
++
+ 	hist = lru_hist_from_seq(READ_ONCE(lrugen->min_seq[type]));
+ 	refs = ((token >> LRU_GEN_EVICTION_BITS) & (BIT(LRU_REFS_WIDTH) - 1)) + 1;
+ 	tier = lru_tier_from_refs(refs, workingset);
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -4706,6 +4706,66 @@
+ 	return tier - 1;
+ }
+ 
++static bool lru_gen_anon_guard __read_mostly;
++
++static unsigned long lru_gen_sum_pages(struct lruvec *lruvec, int type,
++				       unsigned long first, unsigned long last)
++{
++	int zone;
++	unsigned long seq, total = 0;
++	struct lru_gen_folio *lrugen = &lruvec->lrugen;
++
++	for (seq = first; seq <= last; seq++) {
++		int gen = lru_gen_from_seq(seq);
++
++		for (zone = 0; zone < MAX_NR_ZONES; zone++)
++			total += max(READ_ONCE(lrugen->nr_pages[gen][type][zone]), 0L);
++	}
++
++	return total;
++}
++
++/*
++ * anon_guard: scale the anon gain by the share of anon pages outside the
++ * MIN_NR_GENS youngest generations, and cut it by 8 more within one second of
++ * a recent anon refault while the anon refault rate is high. Only applies when
++ * file has enough clean pages to give back; pv->gain is never changed.
++ */
++static void lru_gen_apply_anon_guard(struct lruvec *lruvec, struct ctrl_pos *sp)
++{
++	struct lru_gen_folio *lrugen = &lruvec->lrugen;
++	unsigned long max_seq = READ_ONCE(lrugen->max_seq);
++	unsigned long min_anon = READ_ONCE(lrugen->min_seq[LRU_GEN_ANON]);
++	unsigned long min_file = READ_ONCE(lrugen->min_seq[LRU_GEN_FILE]);
++	unsigned long total_anon, inactive_anon = 0, total_file, oldest_file = 0;
++	unsigned long eff_gain;
++
++	total_anon = lru_gen_sum_pages(lruvec, LRU_GEN_ANON, min_anon, max_seq);
++	if (get_nr_gens(lruvec, LRU_GEN_ANON) > MIN_NR_GENS)
++		inactive_anon = lru_gen_sum_pages(lruvec, LRU_GEN_ANON, min_anon,
++						  max_seq - MIN_NR_GENS);
++	total_file = lru_gen_sum_pages(lruvec, LRU_GEN_FILE, min_file, max_seq);
++	if (get_nr_gens(lruvec, LRU_GEN_FILE) > MIN_NR_GENS)
++		oldest_file = lru_gen_sum_pages(lruvec, LRU_GEN_FILE, min_file, min_file);
++
++	if (!total_anon || oldest_file < MIN_LRU_BATCH ||
++	    total_file < (total_anon + total_file) / 8 ||
++	    total_file <= lruvec_page_state(lruvec, NR_FILE_DIRTY) +
++			  lruvec_page_state(lruvec, NR_WRITEBACK) + MIN_LRU_BATCH)
++		return;
++
++	eff_gain = clamp_t(unsigned long,
++			   div64_ul((u64)sp->gain * inactive_anon, total_anon),
++			   1UL, (unsigned long)sp->gain);
++
++	if (time_before64(get_jiffies_64(), READ_ONCE(lrugen->anon_refault_jiffies) + HZ) &&
++	    sp->refaulted >= MIN_LRU_BATCH / 4 &&
++	    sp->refaulted * 16 >= sp->total + MIN_LRU_BATCH)
++		eff_gain = max(1UL, eff_gain / 8);
++
++	sp->gain = eff_gain;
++}
++
+ static int get_type_to_scan(struct lruvec *lruvec, int swappiness)
+ {
+ 	struct ctrl_pos sp, pv;
+@@ -4722,6 +4782,9 @@
+ 	read_ctrl_pos(lruvec, LRU_GEN_ANON, MAX_NR_TIERS, swappiness, &sp);
+ 	read_ctrl_pos(lruvec, LRU_GEN_FILE, MAX_NR_TIERS, MAX_SWAPPINESS - swappiness, &pv);
+ 
++	if (READ_ONCE(lru_gen_anon_guard))
++		lru_gen_apply_anon_guard(lruvec, &sp);
++
+ 	return positive_ctrl_err(&sp, &pv);
+ }
+ 
+@@ -6162,6 +6225,26 @@
+ 
+ static struct kobj_attribute lru_gen_min_ttl_attr = __ATTR_RW(min_ttl_ms);
+ 
++static ssize_t anon_guard_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%u\n", READ_ONCE(lru_gen_anon_guard));
++}
++
++static ssize_t anon_guard_store(struct kobject *kobj, struct kobj_attribute *attr,
++				const char *buf, size_t len)
++{
++	unsigned int on;
++
++	if (kstrtouint(buf, 0, &on) || on > 1)
++		return -EINVAL;
++
++	WRITE_ONCE(lru_gen_anon_guard, on);
++
++	return len;
++}
++
++static struct kobj_attribute lru_gen_anon_guard_attr = __ATTR_RW(anon_guard);
++
+ static ssize_t enabled_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
+ {
+ 	unsigned int caps = 0;
+@@ -6220,6 +6303,7 @@
+ 	&lru_gen_bip_eps_mmap_attr.attr,
+ 	&lru_gen_bip_stats_attr.attr,
+ 	&lru_gen_refault_dist_stats_attr.attr,
++	&lru_gen_anon_guard_attr.attr,
+ 	NULL
+ };
+ 
+@@ -6629,6 +6713,7 @@
+ 	lrugen->bip_lru = false;
+ 	atomic_long_set(&lrugen->nonresident_age[LRU_GEN_ANON], 0);
+ 	atomic_long_set(&lrugen->nonresident_age[LRU_GEN_FILE], 0);
++	lrugen->anon_refault_jiffies = get_jiffies_64() - HZ;
+ 
+ 	for (i = 0; i <= MIN_NR_GENS + 1; i++)
+ 		lrugen->timestamps[i] = jiffies;

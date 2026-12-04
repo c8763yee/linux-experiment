@@ -9,11 +9,12 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from . import analyze_exp1 as exp1, analyze_exp2 as exp2, analyze_exp3 as exp3
+    from . import analyze_exp1 as exp1, analyze_exp2 as exp2, analyze_exp3 as exp3, analyze_exp4 as exp4
 else:
     import analyze_exp1 as exp1
     import analyze_exp2 as exp2
     import analyze_exp3 as exp3
+    import analyze_exp4 as exp4
 
 
 ANALYSIS_DIR = Path(__file__).resolve().parent
@@ -37,6 +38,27 @@ def exp2_row(**updates):
 def exp3_row(**updates):
     return dict(exp1_row(), **dict({"mode": "oracle_64m", "ratio_r": 1.25, "file_quota_mib": "", "memmax_mib": 256,
                                    "anon_min_mib": 64, "cg_read_bytes_per_pass": 10_000}, **updates))
+
+
+def exp4_row(**updates):
+    return dict(exp3_row(), **dict({"bip_split": False, "anon_guard": 0}, **updates))
+
+
+def exp4_regress_row(**updates):
+    return dict({
+        "run_id": "r1", "kernel_label": "6.17-p3", "case": "dual_gen_idle_anon", "mode": "0006_p3",
+        "bip_split": False, "anon_guard": 1, "swappiness": 60, "seed": 1,
+        "memmax_mib": 256, "swap_mib": 256, "anon_mib": 100, "file_mib": 156, "prewarm_s": 0.0, "measure_s": 20.0,
+        "anon_accesses_s": "", "file_mib_s": 1000, "measured_cg_read_bytes": 1000,
+        "anon_bytes_start": 100_000_000, "anon_bytes_end": 90_000_000,
+        "file_bytes_start": 0, "file_bytes_end": 160_000_000,
+        "swap_bytes_start": 0, "swap_bytes_end": 10_000_000,
+        "anon_bytes_hot_end": "", "swap_bytes_hot_end": "",
+        "hot_anon_accesses_s": "", "cool_file_mib_s": "",
+        "anon_nonempty_gens_start": 2, "inactive_anon_pages_start": 10000,
+        "file_dirty_peak_bytes": "", "file_writeback_peak_bytes": "",
+        "pswpout": 2500, "pgsteal": 3000, "aging_steps_node0": 5, "oom_events": 0, "passed": 1, "status": "ok",
+    }, **updates)
 
 
 class CsvTestCase(unittest.TestCase):
@@ -348,9 +370,55 @@ class Exp3Tests(CsvTestCase):
         self.assertEqual(trigger["file_gain_fraction"], 0.12)
 
 
+class Exp4Tests(CsvTestCase):
+    def test_grid_ab_oracle_and_2x2_factorial_effects(self):
+        rows = [
+            exp4_row(swappiness=60, ratio_r=1.25, mode="oracle_64m", anon_accesses_s=40_000_000, file_mib_s=2000),
+            exp4_row(swappiness=60, ratio_r=1.25, mode="0006", anon_min_mib="", anon_accesses_s=30_000, file_mib_s=2200, pswpout=100_000),
+            exp4_row(swappiness=60, ratio_r=1.25, mode="split_0006", bip_split=True, anon_min_mib="", anon_accesses_s=42_000_000, file_mib_s=2100, pswpout=0),
+            exp4_row(swappiness=60, ratio_r=1.25, mode="0006_p3", anon_guard=1, anon_min_mib="", anon_accesses_s=38_000_000, file_mib_s=1900, pswpout=10_000),
+            exp4_row(swappiness=60, ratio_r=1.25, mode="split_0006_p3", bip_split=True, anon_guard=1, anon_min_mib="", anon_accesses_s=40_000_000, file_mib_s=2050, pswpout=0),
+        ]
+        reg = self.write_csv("regress.csv", [
+            exp4_regress_row(case="dual_gen_idle_anon", mode="0006_p3", passed=1),
+            exp4_regress_row(case="dual_gen_idle_anon", mode="0006_p3", seed=2, passed=0),
+        ])
+        report = exp4.analyze([self.write_csv("runs.csv", rows)], regress_paths=[reg])
+        comps = {c["mode"]: c for c in report["oracle_comparisons"]}
+        self.assertEqual(comps["0006"]["status"], "BELOW_90_PERCENT")
+        self.assertEqual(comps["0006_p3"]["status"], "MEETS_90_PERCENT")
+        self.assertEqual(comps["0006_p3"]["individual_dual_90_passes"], 1)
+        self.assertEqual(comps["split_0006_p3"]["status"], "MEETS_90_PERCENT")
+        eff, = report["factorial_effects"]
+        self.assertEqual(eff["metrics"]["anon_accesses_s"]["guard_effect_bip_off"], 37_970_000)
+        self.assertEqual(eff["metrics"]["anon_accesses_s"]["guard_effect_bip_on"], -2_000_000)
+        reg_group, = report["regression"]["groups"]
+        self.assertEqual(reg_group["n"], 2)
+        self.assertEqual(reg_group["passed_count"], 1)
+        self.assertEqual(reg_group["oom_count"], 0)
+        md = exp4.render(report)
+        self.assertIn("# Experiment 4", md)
+        self.assertIn("Adversarial regression suite", md)
+
+    def test_oracle_ref_imports_only_oracle_rows(self):
+        main_csv = self.write_csv("main.csv", [
+            exp4_row(swappiness=60, ratio_r=1.25, mode="0006", anon_min_mib="", anon_accesses_s=40_000_000, file_mib_s=2000),
+        ])
+        ref_csv = self.write_csv("exp3_ref.csv", [
+            exp4_row(swappiness=60, ratio_r=1.25, mode="oracle_64m", anon_accesses_s=40_000_000, file_mib_s=2000),
+            exp4_row(swappiness=60, ratio_r=1.25, mode="0006", anon_min_mib="", anon_accesses_s=10_000, file_mib_s=2000),
+        ])
+        report = exp4.analyze([main_csv], oracle_ref_paths=[ref_csv])
+        comp, = report["oracle_comparisons"]
+        self.assertEqual(comp["n"], 1)
+        self.assertEqual(comp["oracle_n"], 1)
+        self.assertEqual(comp["oracle_ratio_anon"], 1.0)
+        self.assertEqual(comp["status"], "MEETS_90_PERCENT")
+
+
 class CliTests(CsvTestCase):
     def test_markdown_and_json_entrypoints(self):
-        for experiment, sample in enumerate((exp1_row(), exp2_row(), exp3_row()), 1):
+        for experiment, sample in enumerate((exp1_row(), exp2_row(), exp3_row(), exp4_row()), 1):
             with self.subTest(experiment=experiment):
                 path = self.write_csv(f"exp{experiment}/runs.csv", [sample])
                 markdown, json_out = path.with_suffix(".md"), path.with_suffix(".json")

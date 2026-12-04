@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Boot one disposable KVM guest that runs a bench script, then merge its runs into a batch.
 # Usage: tools/kvm_run.sh EXP_DIR KERNEL_LABEL BATCH [bench args...]
-#   EXP_DIR: exp1_steady | exp2_pid_diag | exp3_oracle;  KERNEL_LABEL: see docs/KERNELS.md
+#   EXP_DIR: exp1_steady | exp2_pid_diag | exp3_oracle | exp4_pillar3;  KERNEL_LABEL: see docs/KERNELS.md
 # Results: results/EXP_DIR/BATCH/{runs.csv,raw/<run_id>/,vm/<vm_id>/}. Several VMs may append to
 # one batch; rows of a VM with a kernel fault are kept with status=vm_fault (never silently dropped).
 set -euo pipefail
@@ -17,6 +17,7 @@ case $exp in
     exp1_steady)   bench=exp1_steady/bench_steady.py ;;
     exp2_pid_diag) bench=exp2_pid_diag/bench_diag.py ;;
     exp3_oracle)   bench=exp3_oracle/bench_oracle.py ;;
+    exp4_pillar3)  bench=exp4_pillar3/bench_p3.py ;;
     *) echo "unknown EXP_DIR $exp" >&2; exit 2 ;;
 esac
 [[ $batch =~ ^[A-Za-z0-9._-]+$ ]] || { echo "bad batch name" >&2; exit 2; }
@@ -28,6 +29,8 @@ case $label in
                sha=b30c84e7f08a053e3011bdc20d80d213de7391c7333e79d94284a825b499a661 ;;
     6.17-diag) kernel=/var/tmp/mglru7-diag-build/arch/x86/boot/bzImage
                sha=5357a421692f98ae2035dbf19d17abdd4fd0eeaab9e3ac79c39b8513f839fd17 ;;
+    6.17-p3)   kernel=/var/tmp/mglru8-p3-build/arch/x86/boot/bzImage
+               sha=331aa888a7285f5b4ed10a99cb43fb71b6133872cad73383a06bab4ab7e51234 ;;
     7.4-base)  kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-base
                sha=8161eb2ba153a48e052ed5a1ce2bf4fa371da328a580959f5ebe2f479a7b09f6 ;;
     7.4-fg)    kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-fg
@@ -69,7 +72,11 @@ for cmd in bash cat dd dmesg grep mkdir mount python3 swapon sync umount uname; 
     cp -L "$(command -v "$cmd")" "$root/usr/bin/$cmd"
 done
 cp "$proj/tools/steady_common.py" "$root/proj/tools/"
-cp "$proj/$bench" "$root/proj/$exp/"
+if [[ $exp == exp4_pillar3 ]]; then
+    cp "$proj/$exp"/*.py "$root/proj/$exp/"
+else
+    cp "$proj/$bench" "$root/proj/$exp/"
+fi
 cc -O2 -Wall -Wextra -Werror -pthread "$proj/tools/zipf_anon_steady.c" -lm -o "$root/proj/tools/zipf_anon_steady"
 cc -O2 -Wall -Wextra -Werror -pthread "$proj/tools/loopread_steady.c" -o "$root/proj/tools/loopread_steady"
 ldd "$root"/usr/bin/* "$root"/proj/tools/*_steady "$root$stdlib"/lib-dynload/*.so |
@@ -134,7 +141,11 @@ mkswap -q "$work/swap.img"
 {
     echo "$sha  kernel $kernel"
     cd "$root/proj"
-    sha256sum tools/* "$bench"
+    if [[ $exp == exp4_pillar3 ]]; then
+        sha256sum tools/* "$exp"/*.py
+    else
+        sha256sum tools/* "$bench"
+    fi
     echo "git $(git -C "$proj" rev-parse HEAD)$(git -C "$proj" diff --quiet HEAD -- tools "$exp" || echo -dirty)"
 } > "$vmdir/sha256.txt"
 echo "KVM; cpu=host; smp=16; mem=6G; data=ext4,virtio,cache=none,aio=native; swap=1GiB virtio,cache=none" > "$vmdir/vm.txt"
