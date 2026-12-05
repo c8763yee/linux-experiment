@@ -400,6 +400,18 @@ class Exp4Tests(CsvTestCase):
         self.assertIn("# Experiment 4", md)
         self.assertIn("Adversarial regression suite", md)
 
+    def test_regress_300m_renders_file_end_and_aging(self):
+        case = "streaming_anon_300m_hot_file_136m"
+        reg = self.write_csv("regress.csv", [exp4_regress_row(
+            case=case, kernel_label="6.17-p3v3", file_bytes_end=142_000_000, aging_steps_node0=7)])
+        report = exp4.analyze([self.write_csv("runs.csv", [exp4_row()])], regress_paths=[reg])
+        lines = exp4.render(report).splitlines()
+        header = next(line for line in lines if line.startswith("| Case |"))
+        row = next(line for line in lines if line.startswith(f"| {case} |"))
+        cells = dict(zip(header.split("|"), row.split("|")))
+        self.assertEqual(cells[" File end B "].strip(), "142,000,000")
+        self.assertEqual(cells[" Aging med "].strip(), "7")
+
     def test_oracle_ref_imports_only_oracle_rows(self):
         main_csv = self.write_csv("main.csv", [
             exp4_row(swappiness=60, ratio_r=1.25, mode="0006", anon_min_mib="", anon_accesses_s=40_000_000, file_mib_s=2000),

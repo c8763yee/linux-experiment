@@ -385,13 +385,14 @@ def render(report):
         sections.extend([
             "## Adversarial regression suite",
             common.table(
-                ("Case", "Mode", "n", "Passed", "OOM", "Anon rate med", "File MiB/s med", "Anon end B", "Swap end B", "pswpout med"),
+                ("Case", "Mode", "n", "Passed", "OOM", "Anon rate med", "File MiB/s med", "Anon end B", "File end B", "Swap end B", "pswpout med", "Aging med"),
                 (
                     (
                         g["case"], g["mode"], g["n"], f"{g['passed_count']}/{g['n']}", g["oom_count"],
                         g["metrics"]["anon_accesses_s"]["median"], g["metrics"]["file_mib_s"]["median"],
-                        g["metrics"]["anon_bytes_end"]["median"], g["metrics"]["swap_bytes_end"]["median"],
-                        g["metrics"]["pswpout"]["median"],
+                        g["metrics"]["anon_bytes_end"]["median"], g["metrics"]["file_bytes_end"]["median"],
+                        g["metrics"]["swap_bytes_end"]["median"], g["metrics"]["pswpout"]["median"],
+                        g["metrics"]["aging_steps_node0"]["median"],
                     )
                     for g in report["regression"]["groups"]
                 ),
