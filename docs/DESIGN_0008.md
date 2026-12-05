@@ -127,3 +127,41 @@
 3. 僅在 `lru_gen_bip_pt_key` 啟用、且未走 `bip_lru` fallback 時生效；不受 `anon_guard` 開關控制。
 
 > 狀態：已完成 `smoke_v3`（18/18 存活，全數 39.6M–44.5M accesses/s、0 OOM）與 `regress_v3_smoke`（31 輪：5 個安全護欄族群 25/25 通過，含 `split_0006` / `split_0006_p3` `phase_transition` 解鎖；`large_hot_anon_160m` `split_0006_p3` 常駐回升至 82.9–117.7 MiB 但仍未達 `128 MiB / 15M/s` 門檻 0/6）。待完成 Stage 3 完整矩陣驗證後，再針對 `large_hot_anon_160m` 與視窗讀取 `seqcount` 一致性設計下一階段修正。
+
+---
+
+## 七、0008 v4 + 0010 v2 設計規格（解鎖 160M 與 seqcount 一致性）
+
+- **核心**：`6.17.0-mglru8-p3v4`（標籤 `6.17-p3v4`，建置於 `/var/tmp/mglru8-p3v4-build`），`bzImage` SHA-256：`f67807c2fe3ea0ade88c7348fbd865a0d2e073b210913eb9db54f587c8c28896`。
+- **Patch 疊加**：[`0008-v4`](../exp4_pillar3/0008-v4-mm-mglru-gen-anon-guard.patch)（相對 `6.17-0006` 的獨立 diff，取代 v3）之上再套 [`0010-v2`](../exp4_pillar3/0010-v2-mm-mglru-bip-pt-aging-unblock.patch)。
+
+### `6.17-p3v3` 的實證根因（`large_hot_anon_160m`）
+
+- `calib_oracle_160m`（`memory.min=128 MiB`）證明 `28.79M/s`（`anon_end=160.14 MiB`、`pswpout=724` / 15 s）可達成，因此 `>128 MiB` 與 `>=15M/s` 門檻並非物理上限。
+- `split_0006_p3` 撞上 `100 ms` 冷卻牆：6 筆起始與結束快照顯示最年輕兩個 file 世代時間差為 `100–136 ms`、合計滯留 `81.0–167.8 MiB`（代表樣本約 `101–105 ms` 與 `~145 MiB`），經常超出名義 `256 − 160 = 96 MiB` 餘裕。
+- `0006_p3` 在 20 s 內平均每次世代推進僅 `11.2–11.8 ms`，不斷重設共用的 `timestamps[max_seq]`，讓 Part 1B 幾乎無法介入。
+
+### 未放寬 `distance <= total_file` 的理由
+
+不改為 `total_anon + total_file`：在 `streaming_anon_300m` 下，split 平均重讀距離為 `176–178 MiB`（non-split 約 `191 MiB`，`>136 MiB`），放寬基準反而可能將大足跡串流匿名重讀計入，破壞護欄。
+
+### v4 變更
+
+1. **視窗一致性**：視窗欄位改由 `seqcount_spinlock_t anon_guard_seq`（綁定 `lru_lock`）發布，移除 `anon_guard_win`；只有 `delta` 非零或視窗需要輪替時才進入寫入區段。
+2. **兩級冷卻（啟發式）**：`max_seq-1` 的 file 頁數 `>= dirty + writeback + MIN_LRU_BATCH` 時，`anon_guard_age_jiffies` 冷卻 `20 ms`、距 `timestamps[max_seq]` 至少 `1 jiffy`；否則兩者皆為 `100 ms`。
+3. **成功後才打戳**：`try_to_inc_max_seq()` 回傳 true 後，以單調遞增的 cmpxchg 更新 `anon_guard_age_jiffies`。[`0010-v2`](../exp4_pillar3/0010-v2-mm-mglru-bip-pt-aging-unblock.patch) 僅在老化由 `anon_guard`（而非 `bip_pt`）觸發時打戳。
+
+### 已知限制（實作前 `logic-adversary` 審查）
+
+- **第一級是啟發式，不是保證**：`next_file` 在老化前取樣。mm walk 可能把 young 頁移到最年輕世代，`sort_folio()` / `isolate_folio()` 也可能拒絕回收，memcg 的 dirty / writeback 計數亦有延遲。因此程式註解中的「guaranteeing」僅表示候選估算而非絕對保證。
+- **老化最快可達原本的 5 倍**：每次 `inc_max_seq()` 也推進 anon 世代，可能縮短熱檔受保護視窗或增加 `protected[]` 累積與回收 CPU。
+- **打戳與實際老化不一定對應**：mm walk 可能由其他回收者完成，打戳前也有空窗。
+
+### `v4` 與 `v4-diag` 實測檢查點
+
+- **已修復**：[`v4_eval_r125`](../results/exp4_pillar3/v4_eval_r125/runs.csv)（12/12 `ok`、0 OOM）完全消除 `0006_p3 @ r=1.25` 晚期崩潰（`sw=60` 達 `34.81–36.37M/s`、`sw=150` 達 `33.65–35.15M/s`）；`dirty_writeback_pressure` 4/4 PASS（`aging=283–359`、`anon_rate=20.4–24.6M/s`）；`large_hot_anon_160m` `split_0006_p3` 常駐回升至 `143.3–150.7 MiB`（`>128 MiB`）。
+- **未通過與迴歸**（不凍結 v4，續入 v5）：
+  1. `large_hot_anon_160m`（[`v4_eval_160m`](../results/exp4_pillar3/v4_eval_160m/runs.csv) 0/6 PASS）：`split_0006_p3` 僅 `0.53–0.67M/s`（`pswpout=244k–254k`）；`0006_p3` 維持 `2.2–2.7 MiB`。[`v4_diag_160m`](../results/exp4_pillar3/v4_diag_160m/runs.csv)（[`0009-v2`](../exp4_pillar3/0009-v2-diag-anon-guard-stats.patch)）證實：`split_0006_p3` 穩態 100% 匿名隔離（`387k–414k` 頁 / 15 s）來自 `guard_bail_oldest_file` + `age_bail_age_cd_t1`（`7,776–8,210` 次 20 ms 冷卻鎖）；`0006_p3` 另有 `fallback_file_sorted_zero=4,608–4,932` 次（佔檔案轉匿名回退 99.8%，再隔離 `204k–219k` 頁）。
+  2. `streaming_anon_300m_hot_file_136m`（[`v4_eval_guardrails`](../results/exp4_pillar3/v4_eval_guardrails/runs.csv) 18/20 PASS）：`split_0006_p3` 由 v3 的 3/3 PASS 退化為 0/2（`file_end=44.8–49.1 MiB`、`aging=831–838` vs v3 `198`），主因 300 MiB 串流仍產生約 `3.5%–12.5%` 距離誤命中使 `win >= 256`、觸發 50 Hz 老化。
+
+> 狀態：`6.17-p3v4`（`0008-v4` + `0010-v2`）作為實驗檢查點留存；`lockdep` / `PREEMPT_RT` 實機開機驗證為 NOT RUN。問題定位明確，進入 `0008-v5` 修正。

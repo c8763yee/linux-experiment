@@ -7,7 +7,7 @@ Modes (all under a 256 MiB / 256 MiB-swap memcg, same layout as exp3_oracle):
   0006_p3        one memcg, anon_guard=1, BIP off
   split_0006_p3  one memcg, anon_guard=1, matrix4 BIP split knobs
   oracle_64m     parent memcg + anon_cg (memory.min = --anon-min-mib) + file_cg; anon_guard=0 if present
-The 0006 modes need 6.17-0006, 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag or 6.17-p3v3; *_p3 modes need /sys/kernel/mm/lru_gen/anon_guard (6.17-p3[v2[-diag]|v3]).
+The 0006 modes need 6.17-0006, 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag, 6.17-p3v3, 6.17-p3v4 or 6.17-p3v4-diag; *_p3 modes need /sys/kernel/mm/lru_gen/anon_guard (6.17-p3[v2[-diag]|v3|v4[-diag]]).
 File size = round(memmax_mib * ratio_r). Rows go to OUT/runs.csv: exp3_oracle columns + bip_split, anon_guard
 (empty for oracle_64m).
 
@@ -77,10 +77,10 @@ def main():
     swappiness_list = [int(x) for x in args.swappiness.split(",")]
     if not set(modes) <= set(MODES):
         p.error("bad --modes")
-    if set(modes) - {"oracle_64m"} and args.kernel_label not in ("6.17-0006", "6.17-p3", "6.17-p3v2", "6.17-p3v2-diag", "6.17-p3v3"):
-        p.error("0006 modes require kernel 6.17-0006, 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag or 6.17-p3v3")
+    if set(modes) - {"oracle_64m"} and args.kernel_label not in ("6.17-0006", "6.17-p3", "6.17-p3v2", "6.17-p3v2-diag", "6.17-p3v3", "6.17-p3v4", "6.17-p3v4-diag"):
+        p.error("0006 modes require kernel 6.17-0006, 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag, 6.17-p3v3, 6.17-p3v4 or 6.17-p3v4-diag")
     if any(m.endswith("_p3") for m in modes) and not GUARD.is_file():
-        p.error(f"*_p3 modes need {GUARD} (kernel 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag or 6.17-p3v3)")
+        p.error(f"*_p3 modes need {GUARD} (kernel 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag, 6.17-p3v3, 6.17-p3v4 or 6.17-p3v4-diag)")
     sc.prepare(args)
     failed = 0
     for ratio in map(float, args.ratios.split(",")):

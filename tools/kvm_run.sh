@@ -37,6 +37,10 @@ case $label in
                sha=b6d9a783e60ef737c698eb44a2cc2db80b211f426daba767ed266104cd5b0f13 ;;
     6.17-p3v3) kernel=/var/tmp/mglru8-p3v3-build/arch/x86/boot/bzImage
                sha=5a92789aa098784e78d2d14ba62074999b0b3696de89798ecb4b1686bbfcb716 ;;
+    6.17-p3v4) kernel=/var/tmp/mglru8-p3v4-build/arch/x86/boot/bzImage
+               sha=f67807c2fe3ea0ade88c7348fbd865a0d2e073b210913eb9db54f587c8c28896 ;;
+    6.17-p3v4-diag) kernel=/var/tmp/mglru8-p3v4-diag-build/arch/x86/boot/bzImage
+               sha=3b57e04b18d5f4894aa8061135c7e19a328fc2e56a4630b6605a30a366eca6b6 ;;
     7.4-base)  kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-base
                sha=8161eb2ba153a48e052ed5a1ce2bf4fa371da328a580959f5ebe2f479a7b09f6 ;;
     7.4-fg)    kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-fg
