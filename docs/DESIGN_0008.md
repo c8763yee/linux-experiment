@@ -165,3 +165,29 @@
   2. `streaming_anon_300m_hot_file_136m`（[`v4_eval_guardrails`](../results/exp4_pillar3/v4_eval_guardrails/runs.csv) 18/20 PASS）：`split_0006_p3` 由 v3 的 3/3 PASS 退化為 0/2（`file_end=44.8–49.1 MiB`、`aging=831–838` vs v3 `198`），主因 300 MiB 串流仍產生約 `3.5%–12.5%` 距離誤命中使 `win >= 256`、觸發 50 Hz 老化。
 
 > 狀態：`6.17-p3v4`（`0008-v4` + `0010-v2`）作為實驗檢查點留存；`lockdep` / `PREEMPT_RT` 實機開機驗證為 NOT RUN。問題定位明確，進入 `0008-v5` 修正。
+
+---
+
+## 八、0008 v5 + 0010 v3 設計規格（解鎖 sorted_zero 回退、8 ms 快速老化與串流匿名過濾）
+
+- **核心**：`6.17.0-mglru8-p3v5`（標籤 `6.17-p3v5`，建置於 `/var/tmp/mglru8-p3v5-build`），`bzImage` SHA-256：`dccc666b53cfde4f32cf40f33e1ec8a710a9da644945c322f0797edc9580edc8`。
+- **Patch 疊加**：[`0008-v5`](../exp4_pillar3/0008-v5-mm-mglru-gen-anon-guard.patch)（相對 `6.17-0006` 的獨立 diff，取代 v4）之上再套 [`0010-v3`](../exp4_pillar3/0010-v3-mm-mglru-bip-pt-aging-unblock.patch)（邏輯同 `0010-v2`）。
+
+### v5 變更（依 `logic-adversary` 審查）
+
+1. **全部匿名重讀的准入比例**：新增 `anon_refault_all_pages` 與對應的兩格視窗，記錄未經距離過濾的匿名重讀。因子 B 的兩個分支與 `lru_gen_anon_guard_should_age_file()` 都要求 `win >= all_win / 2`，用來排除大足跡串流匿名只有少量距離命中的情況。寫端先加 `all` 再加過濾後計數，讀端順序相反。
+2. **第一級冷卻 `8 ms` 與按比例的 dirty 餘量**：`max_seq - 1` 的 file 頁數 `>= dirty_wb + max(4 * MIN_LRU_BATCH, dirty_wb / 4)` 時，`anon_guard_age_jiffies` 冷卻 `max(HZ / 125, 1)`、距 `timestamps[max_seq]` 至少 `1 jiffy`；否則兩者皆為 `max(HZ / 10, 1)`。第一級仍是「乾淨 file 候選」的啟發式估算。
+3. **以串列判斷 `sorted_zero`**：`anon_guard` 開啟且首選型別為 file 時，若 `scan_folios()` 未隔離任何頁，卻已把 `min_seq[FILE]` 世代清空，先推進 `min_seq` 重試 file；仍無頁可隔離時回傳 `1`（空串列），讓 `try_to_shrink_lruvec()` 有機會先老化 file，不立即回退到匿名。
+
+### 已知限制
+
+- 兩個計數器使用 relaxed 的 `atomic_long_add()` / `atomic_long_read()`，沒有成對的記憶體屏障。上述讀寫順序在 x86（TSO）上成立，在弱記憶體序架構上不保證。
+- Codex 上線前審查另指出 3 項非阻斷邊界條件（Part 1B 未納入待更新 refault delta、`>= 2 * HZ` 重設後 `win == 0` 仍通過 `0 >= 0 / 2`、以及 `inc_max_seq()` 至 `anon_guard_age_jiffies` 打戳間的 1 jiffy 併發視窗），留待 `v5b` 一併修正。
+
+### `v5` 實測檢查點（KVM 38/38 `ok`、0 OOM）
+
+- **`large_hot_anon_160m`（[`v5_eval_160m`](../results/exp4_pillar3/v5_eval_160m/runs.csv) 5/6 PASS，較 v3/v4 的 0/6 大幅突破）**：`0006_p3` 3/3 PASS（`anon_end=159.7–160.2 MiB`、`27.90–31.29M/s`、`pswpout=8.9k–29.0k`）；`split_0006_p3` 2/3 PASS（seed 1/2 達 `27.28 / 27.86M/s`，seed 3 維持 `160.2 MiB` 但因 `active_anon` 降至 `0.04 MiB` 出現 `146.1k` 換出而為 `13.15M/s`）。
+- **五大護欄（[`v5_eval_guardrails`](../results/exp4_pillar3/v5_eval_guardrails/runs.csv) 20/20 PASS）**：`streaming_anon_300m_hot_file_136m` `split_0006_p3` 完全恢復並超越 v3（`file_end=136.00 MiB`、`aging=52–69`、`539.5–564.8 GiB/s`）；其餘四族亦全數 PASS。
+- **`r=1.25 @ sw=60,150`（[`v5_eval_r125`](../results/exp4_pillar3/v5_eval_r125/runs.csv) 12/12 `ok`）**：零崩潰；`0006_p3` `pswpout` 中位數較 v4 減半（`12.1k / 11.8k`）、較 v3 減少 93%–94%。
+
+> 狀態：`6.17-p3v5` 作為檢查點留存；依 Codex 審查建議進一步將上述 3 項邊界修正實作為 `6.17-p3v5b` 後再判定凍結。`lockdep` / `PREEMPT_RT` 實機驗證為 NOT RUN。

@@ -1,0 +1,110 @@
+mm: mglru: unblock aging under bip_mmap tail insertion
+
+With bip_mmap tail insertion the oldest file generation can stay
+populated indefinitely, so max_seq stops advancing and a phase change
+is never picked up. When bip_mmap is in effect and the lruvec does not
+fall back to plain LRU insertion, create a new generation if at least
+one second has passed since the last one and the file pages evicted
+since then are at least max(evictable pages, MIN_LRU_BATCH).
+
+Applies on top of 0008-v5.
+
+---
+--- a/include/linux/mmzone.h
++++ b/include/linux/mmzone.h
+@@ -506,6 +506,8 @@ struct lru_gen_folio {
+ 	bool bip_lru;			/* fallback decision: true = epsilon 1 (plain LRU insertion) */
+ 	/* per-type non-resident eviction age (pages), updated in workingset.c */
+ 	atomic_long_t nonresident_age[ANON_AND_FILE];
++	/* nonresident_age[LRU_GEN_FILE] at the last inc_max_seq(), for bip_mmap aging */
++	unsigned long bip_pt_age_evicted;
+ 	/* anon refault tracking (incl. bounded non-recent), updated in workingset.c */
+ 	atomic64_t anon_refault_jiffies;
+ 	atomic_long_t anon_refault_pages;
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -4076,6 +4076,8 @@ restart:
+ 		reset_ctrl_pos(lruvec, type, false);
+ 
+ 	WRITE_ONCE(lrugen->timestamps[next], jiffies);
++	WRITE_ONCE(lrugen->bip_pt_age_evicted,
++		   (unsigned long)atomic_long_read(&lrugen->nonresident_age[LRU_GEN_FILE]));
+ 	/* make sure preceding modifications appear */
+ 	smp_store_release(&lrugen->max_seq, lrugen->max_seq + 1);
+ unlock:
+@@ -4914,6 +4916,50 @@ static bool lru_gen_anon_guard_should_ag
+ 	return true;
+ }
+ 
++/*
++ * bip_mmap: tail insertion can keep the oldest file generation populated
++ * forever, so max_seq stops moving. Age once a second has passed and file has
++ * evicted at least as many pages as are currently evictable.
++ */
++static bool lru_gen_bip_pt_should_age(struct lruvec *lruvec, int swappiness,
++				      unsigned long *max_seq_out)
++{
++	struct lru_gen_folio *lrugen = &lruvec->lrugen;
++	unsigned long max_seq, min_file, evicted, size = 0;
++	int type;
++
++	if (!static_branch_unlikely(&lru_gen_bip_pt_key) ||
++	    swappiness > MAX_SWAPPINESS ||
++	    !mem_cgroup_online(lruvec_memcg(lruvec)) ||
++	    (READ_ONCE(lru_gen_bip_fb_on) && READ_ONCE(lrugen->bip_lru)))
++		return false;
++
++	max_seq = smp_load_acquire(&lrugen->max_seq);
++	min_file = READ_ONCE(lrugen->min_seq[LRU_GEN_FILE]);
++	if (min_file + MIN_NR_GENS > max_seq)
++		return false;
++
++	if (!time_after_eq(jiffies,
++			   READ_ONCE(lrugen->timestamps[lru_gen_from_seq(max_seq)]) + HZ))
++		return false;
++
++	evicted = (unsigned long)atomic_long_read(&lrugen->nonresident_age[LRU_GEN_FILE]) -
++		  READ_ONCE(lrugen->bip_pt_age_evicted);
++
++	for_each_evictable_type(type, swappiness) {
++		unsigned long seq = READ_ONCE(lrugen->min_seq[type]);
++
++		if (seq <= max_seq)
++			size += lru_gen_sum_pages(lruvec, type, seq, max_seq);
++	}
++
++	if (evicted < max(size, (unsigned long)MIN_LRU_BATCH))
++		return false;
++
++	*max_seq_out = max_seq;
++	return true;
++}
++
+ static int get_type_to_scan(struct lruvec *lruvec, int swappiness)
+ {
+ 	struct ctrl_pos sp, pv;
+@@ -5201,10 +5247,14 @@ static bool try_to_shrink_lruvec(struct
+ 
+ 		if (!aged_extra) {
+ 			unsigned long age_seq;
++			bool guard_age = false;
+ 
+-			if (lru_gen_anon_guard_should_age_file(lruvec, swappiness, &age_seq)) {
++			if (lru_gen_bip_pt_should_age(lruvec, swappiness, &age_seq) ||
++			    (guard_age = lru_gen_anon_guard_should_age_file(lruvec, swappiness,
++									    &age_seq))) {
+ 				aged_extra = true;
+-				if (try_to_inc_max_seq(lruvec, age_seq, swappiness, false))
++				if (try_to_inc_max_seq(lruvec, age_seq, swappiness, false) &&
++				    guard_age)
+ 					lru_gen_anon_guard_stamp_age(lruvec);
+ 			}
+ 		}
+@@ -6917,6 +6967,7 @@ void lru_gen_init_lruvec(struct lruvec *
+ 	lrugen->bip_lru = false;
+ 	atomic_long_set(&lrugen->nonresident_age[LRU_GEN_ANON], 0);
+ 	atomic_long_set(&lrugen->nonresident_age[LRU_GEN_FILE], 0);
++	lrugen->bip_pt_age_evicted = 0;
+ 	atomic64_set(&lrugen->anon_refault_jiffies, (s64)(now - HZ));
+ 	atomic_long_set(&lrugen->anon_refault_pages, 0);
+ 	atomic_long_set(&lrugen->anon_refault_all_pages, 0);
