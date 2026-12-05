@@ -14,7 +14,10 @@ All existing kernel images and build directories under `/boot` and `/var/tmp` ar
 |---|---|---|---|---|
 | `6.17-diag` | `6.17.0-mglru7-diag` | `/var/tmp/mglru7-diag-build/arch/x86/boot/bzImage` | `5357a421692f98ae2035dbf19d17abdd4fd0eeaab9e3ac79c39b8513f839fd17` | `0001..0006` + `0007-mm-mglru-pid-diag.patch` (`recheck_shadow`, `pid_ignore_file_type_ctrl`, `pid_ignore_anon_type_ctrl`, `pid_diag_stats`, `CONFIG_SHRINKER_DEBUG=n`) |
 
-## Pillar 3 Kernel (Experiment 4, built in `/var/tmp/mglru8-p3-build`)
+## Pillar 3 Kernel (Experiment 4, built in `/var/tmp/mglru8-p3-build` `/var/tmp/mglru8-p3v2-build` and `/var/tmp/mglru8-p3v3-build`)
 | Label | Kernel Release | Path | SHA-256 | Notes |
 |---|---|---|---|---|
 | `6.17-p3` | `6.17.0-mglru8-p3` | `/var/tmp/mglru8-p3-build/arch/x86/boot/bzImage` | `331aa888a7285f5b4ed10a99cb43fb71b6133872cad73383a06bab4ab7e51234` | `0001..0006` + [`0008-mm-mglru-gen-anon-guard.patch`](../exp4_pillar3/0008-mm-mglru-gen-anon-guard.patch) (`anon_guard`, default `0`; `CONFIG_SHRINKER_DEBUG=n`; clang/LLD, `CFLAGS_misc.o=-fno-jump-tables`) |
+| `6.17-p3v2` | `6.17.0-mglru8-p3v2` | `/var/tmp/mglru8-p3v2-build/arch/x86/boot/bzImage` | `ce3508f2089f755f1b599aa3709c671db05ebf5e82b12e903a5b398952599d44` | `0001..0006` + [`0008-v2-mm-mglru-gen-anon-guard.patch`](../exp4_pillar3/0008-v2-mm-mglru-gen-anon-guard.patch) (`anon_guard`, default `0`; `CONFIG_SHRINKER_DEBUG=n`; clang/LLD, `CFLAGS_misc.o=-fno-jump-tables`) |
+| `6.17-p3v2-diag` | `6.17.0-mglru8-p3v2-diag` | `/var/tmp/mglru8-p3v2-diag-build/arch/x86/boot/bzImage` | `b6d9a783e60ef737c698eb44a2cc2db80b211f426daba767ed266104cd5b0f13` | `0001..0006` + `0008-v2` + [`0009-diag-anon-guard-stats.patch`](../exp4_pillar3/0009-diag-anon-guard-stats.patch) (read-only `/sys/kernel/mm/lru_gen/anon_guard_stats`, zero behavior change) |
+| `6.17-p3v3` | `6.17.0-mglru8-p3v3` | `/var/tmp/mglru8-p3v3-build/arch/x86/boot/bzImage` | `5a92789aa098784e78d2d14ba62074999b0b3696de89798ecb4b1686bbfcb716` | `0001..0006` + [`0008-v3`](../exp4_pillar3/0008-v3-mm-mglru-gen-anon-guard.patch) + [`0010`](../exp4_pillar3/0010-mm-mglru-bip-pt-aging-unblock.patch) (no `0009` instrumentation; `anon_guard` default `0`; `CONFIG_SHRINKER_DEBUG=n`; clang/LLD, `CFLAGS_misc.o=-fno-jump-tables`) |

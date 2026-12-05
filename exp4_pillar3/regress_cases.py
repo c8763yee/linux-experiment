@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Experiment 4 (guest side): Stage 3 adversarial-review regression suite.
 
-Implements the 4 regression families (5 sub-cases) from docs/DESIGN_0008.md:
+Implements the 4 regression families (6 sub-cases) from docs/DESIGN_0008.md:
   1. dual_gen_idle_anon            - 100 MiB multi-gen idle anon + 156 MiB active file
   2. phase_transition              - 64 MiB hot anon (10s) -> idle (20s) + 320 MiB file
   3. large_hot_anon_160m           - 160 MiB hot anon + 320 MiB file (cross-50% boundary A)
   4. streaming_anon_120m_hot_file_136m - 120 MiB streaming anon + 136 MiB hot file (cross-50% boundary B)
+  4b. streaming_anon_300m_hot_file_136m - 300 MiB streaming anon + 136 MiB hot file (0008 v2)
   5. dirty_writeback_pressure      - 100 MiB hot anon + 156 MiB buffered dirty writeback file
 """
 import argparse
@@ -30,6 +31,7 @@ CASES = (
     "phase_transition",
     "large_hot_anon_160m",
     "streaming_anon_120m_hot_file_136m",
+    "streaming_anon_300m_hot_file_136m",
     "dirty_writeback_pressure",
 )
 GUARD = sc.MGLRU / "anon_guard"
@@ -418,6 +420,8 @@ def run_steady_worker_pair(cfg, rd, top, data_dir, dev, anon_mib, file_mib, anon
             anon_cmd = [sys.executable, "-c", STREAM_ANON_CODE, str(anon_mib)]
         file_cmd = [sc.TOOLS / "loopread_steady", "--file", data, "--len", f"{file_mib}M",
                     "--order", "seq", "--access", "mmap", "--seed", cfg["seed"], "--dev", dev, "--until-eof"]
+        if (sc.MGLRU / "anon_guard_stats").is_file():
+            (rd / "anon_guard_stats.global.prewarm_start").write_bytes((sc.MGLRU / "anon_guard_stats").read_bytes())
         anon = sc.Worker(top, anon_cmd, rd / "anon.log", errlog)
         filew = sc.Worker(top, file_cmd, rd / "stdout.log", errlog)
         anon.wait_tag("ready", timeout=120)
@@ -458,7 +462,7 @@ def run_steady_worker_pair(cfg, rd, top, data_dir, dev, anon_mib, file_mib, anon
                 f"anon_rate={row['anon_accesses_s']:.0f},"
                 f"file_mib_s={row['file_mib_s']:.1f}"
             )
-        else:  # streaming_anon_120m_hot_file_136m
+        else:  # streaming_anon_{120m,300m}_hot_file_136m
             ok = (
                 row["status"] == "ok"
                 and row["oom_events"] == 0
@@ -571,6 +575,8 @@ def run_case(cfg, out_root, parent, data_dir, dev):
             res = run_steady_worker_pair(cfg, rd, top, data_dir, dev, 160, 320, "zipf")
         elif cfg["case"] == "streaming_anon_120m_hot_file_136m":
             res = run_steady_worker_pair(cfg, rd, top, data_dir, dev, 120, 136, "stream")
+        elif cfg["case"] == "streaming_anon_300m_hot_file_136m":
+            res = run_steady_worker_pair(cfg, rd, top, data_dir, dev, 300, 136, "stream")
         elif cfg["case"] == "dirty_writeback_pressure":
             res = run_dirty_writeback_pressure(cfg, rd, top, data_dir)
         else:
@@ -583,7 +589,8 @@ def run_case(cfg, out_root, parent, data_dir, dev):
         (rd / "meta.json").write_text(json.dumps({"error": traceback.format_exc()}, indent=2) + "\n")
         print(f"{run_id}: ERROR {e!r}", flush=True)
     finally:
-        sc.remove_groups(groups)
+        if groups:
+            sc.remove_groups(groups)
     (rd / "summary.json").write_text(json.dumps(row, indent=2) + "\n")
     print(f"{run_id}: status={row['status']} passed={row['passed']} {row['pass_detail']}", flush=True)
     return row
@@ -594,6 +601,7 @@ CASE_META = {
     "phase_transition": (64, 320, 0.0),
     "large_hot_anon_160m": (160, 320, 3.0),
     "streaming_anon_120m_hot_file_136m": (120, 136, 3.0),
+    "streaming_anon_300m_hot_file_136m": (300, 136, 3.0),
     "dirty_writeback_pressure": (100, 156, 3.0),
 }
 
@@ -604,6 +612,7 @@ def main(argv=None):
     p.add_argument("--modes", default="0006,0006_p3,split_0006,split_0006_p3", help="comma list of " + ",".join(MODES))
     p.add_argument("--cases", default=",".join(CASES), help="comma list of " + ",".join(CASES))
     p.add_argument("--swappiness", type=int, default=60)
+    p.add_argument("--fail-on-regress", action="store_true", help="exit non-zero if any run has passed == 0")
     args = p.parse_args(argv)
     modes = args.modes.split(",")
     cases = args.cases.split(",")
@@ -612,7 +621,7 @@ def main(argv=None):
     if not set(cases) <= set(CASES):
         p.error("bad --cases")
     if any(m.endswith("_p3") for m in modes) and not GUARD.is_file():
-        p.error(f"*_p3 modes need {GUARD} (kernel 6.17-p3)")
+        p.error(f"*_p3 modes need {GUARD} (kernel 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag or 6.17-p3v3)")
     sc.prepare(args)
     failed = 0
     for case in cases:
@@ -628,8 +637,9 @@ def main(argv=None):
                     anon_guard=int(mode.endswith("_p3")),
                     swappiness=args.swappiness,
                     seed=seed,
-                    memmax_mib=args.memmax_mib,
-                    swap_mib=args.swap_mib,
+                    # 300m needs a fixed layout: 436 MiB working set in 256 MiB RAM + 384 MiB swap
+                    memmax_mib=256 if case == "streaming_anon_300m_hot_file_136m" else args.memmax_mib,
+                    swap_mib=384 if case == "streaming_anon_300m_hot_file_136m" else args.swap_mib,
                     anon_mib=anon_mib,
                     file_mib=file_mib,
                     prewarm_s=prewarm_s,
@@ -640,7 +650,7 @@ def main(argv=None):
                 )
                 row = run_case(cfg, args.out, args.parent, args.data_dir, args.dev)
                 sc.append_row(args.out / "runs.csv", COLUMNS, row)
-                failed += row["status"] != "ok"
+                failed += row["status"] != "ok" or (args.fail_on_regress and not row["passed"])
     sys.exit(1 if failed else 0)
 
 

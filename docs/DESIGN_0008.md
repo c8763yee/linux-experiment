@@ -77,3 +77,53 @@
    - **相變恢復**：`64 MiB` 熱 anon 運行 10 秒後靜止 20 秒，驗證冷卻後正常讓出空間（特別檢查 `split_0006_p3`）。
    - **跨 50% 容量邊界**：`160 MiB` 熱 anon ＋ `320 MiB` 循環掃描檔（確認大工作集 anon 不跌回 `128 MiB`）；以及 `120 MiB` 串流 anon ＋ `136 MiB` 熱檔（確認不餓死熱檔）。
    - **髒頁／回寫測試**：`100 MiB` 熱 anon ＋ `156 MiB` 髒檔回寫壓力，確認零 OOM 與正常回收推進。
+
+---
+
+## 五、0008 v2 設計規格（對抗式審查與 Stage 3 實證修正定案）
+
+- **核心**：`6.17.0-mglru8-p3v2`（標籤 `6.17-p3v2`，建置於 `/var/tmp/mglru8-p3v2-build`），patch 為 [`0008-v2-mm-mglru-gen-anon-guard.patch`](../exp4_pillar3/0008-v2-mm-mglru-gen-anon-guard.patch)，取代而非疊加 v1。`anon_guard` 開關、四項前置條件、因子 A 與「絕不修改 `pv.gain`」皆沿用 v1。`bzImage` SHA-256：`ce3508f2089f755f1b599aa3709c671db05ebf5e82b12e903a5b398952599d44`。
+- **動機**（[CHECKPOINT3_EXP4.md](../analysis/CHECKPOINT3_EXP4.md)）：`split_0006_p3 @ r=2.0` 有 `88.31%` 匿名重讀屬 `!recent` 而被丟棄，因子 B 無法持續觸發。
+
+### 修正內容
+
+1. **有界的 `!recent` 匿名重讀計數**（`mm/workingset.c`）：`recent`，或重讀距離 `<=` 常駐檔案頁總數者，累加 `anon_refault_pages` 並更新 `anon_refault_jiffies`。
+2. **雙槽 1 秒 tumbling window**（`lru_lock` 保護）：在前置條件之前更新；`win = prev + cur`。跨過一個槽時，視窗起點以 `+= HZ` 對齊槽邊界（而非設為 `now`），使 `prev + cur` 涵蓋的資料年齡嚴格小於 `2 * HZ`；距上次視窗起點 `>= 2 * HZ`（閒置或停用期間）時，丟棄年齡不明的積壓量。視窗只在 `get_type_to_scan()` 被呼叫時推進，因此是近似值。
+3. **因子 B 強化**：1 秒內有匿名重讀，且「原比率條件成立」或 `win >= 4 * MIN_LRU_BATCH` 時，`eff_gain = 1`，並令 `sp->refaulted = max(sp->refaulted, min(win, sp->total + MIN_LRU_BATCH - 1))`。
+4. **`positive_ctrl_err()` 以 `u64` 計算乘積**：避免 32-bit `unsigned long` 溢位；此函式也供 `get_tier_idx()` 使用，64-bit 上行為不變。
+5. **時間戳改用 `atomic64_t`**：無鎖讀寫 64-bit 值不會撕裂（torn read/write）；以 `atomic64_try_cmpxchg()` 更新，時間戳只會前進。
+
+### 回歸案例
+
+新增 `streaming_anon_300m_hot_file_136m`：`300 MiB` 循環串流 anon ＋ `136 MiB` 熱檔，`memory.max=256 MiB`、swap `384 MiB`、prewarm `3 s`；通過條件為零 OOM、`file_bytes_end >= 96 MiB` 且 `file_mib_s >= 100`。
+
+> 狀態：已完成 `smoke_v2`、`regress_v2_smoke` 及 `6.17-p3v2-diag`（[`0009`](../exp4_pillar3/0009-diag-anon-guard-stats.patch)）19 輪歸因診斷：確認崩潰來自 `guard_bail_oldest_file` 與 `split_0006_p3` 相變老化凍結，問題修正進入 v3。
+
+---
+
+## 六、0008 v3 + 0010 設計規格（對抗式審查與 `6.17-p3v2-diag` 歸因定案）
+
+- **核心**：`6.17.0-mglru8-p3v3`（標籤 `6.17-p3v3`，建置於 `/var/tmp/mglru8-p3v3-build`，不含 `0009` 儀表），`bzImage` SHA-256：`5a92789aa098784e78d2d14ba62074999b0b3696de89798ecb4b1686bbfcb716`。
+- **Patch 疊加**：[`0008-v3`](../exp4_pillar3/0008-v3-mm-mglru-gen-anon-guard.patch)（相對 `6.17-0006` 的獨立 diff，取代 v2）之上再套 [`0010`](../exp4_pillar3/0010-mm-mglru-bip-pt-aging-unblock.patch)（增量 diff）。
+
+### `6.17-p3v2-diag` 實測歸因
+
+- `type_pick_anon` 的崩落 100% 來自 `guard_bail_oldest_file`。
+- `H60` 的 anon 存活依靠 96% 的 fallback，swapout 僅 1.48%。
+- `LS` 於 160M 為 0% fallback。
+- `split_0006_p3` 在 `phase_transition` 的 `Δ max_seq = 0`，老化完全凍結。
+
+### 0008 v3
+
+1. 最舊 file 世代的前置條件由 `< MIN_LRU_BATCH` 放寬為 `!oldest_file`；其餘前置條件與因子 A、B 同 v2。
+2. `anon_guard` 開啟時，`evict_folios()` 在 `isolate_folios()` 之前先以 `try_to_inc_min_seq()` 推進空世代。
+3. 老化重試：可回收的 file 世代全空、anon 仍大量重讀時，額外呼叫一次 `try_to_inc_max_seq()`（每次 `try_to_shrink_lruvec()` 至多一次，距上一世代至少 100 ms）。
+4. 無鎖讀取：視窗起點改為 `atomic64_t anon_guard_window_jiffies`（32-bit 安全），視窗總和以單一字組 `anon_guard_win` 發布；依視窗年齡選讀值，避免重複計入或讀到過期的 `prev_win`。各欄位間沒有記憶體屏障，讀到的是近似值。
+
+### 0010（`bip_mmap` 尾端插入的老化解鎖）
+
+1. `inc_max_seq()` 快照 `nonresident_age[LRU_GEN_FILE]` 到 `bip_pt_age_evicted`。
+2. 距上一世代 `>= 1 s` 且其後 `evicted >= max(可回收頁數, 64)` 時老化一次。
+3. 僅在 `lru_gen_bip_pt_key` 啟用、且未走 `bip_lru` fallback 時生效；不受 `anon_guard` 開關控制。
+
+> 狀態：已完成 `smoke_v3`（18/18 存活，全數 39.6M–44.5M accesses/s、0 OOM）與 `regress_v3_smoke`（31 輪：5 個安全護欄族群 25/25 通過，含 `split_0006` / `split_0006_p3` `phase_transition` 解鎖；`large_hot_anon_160m` `split_0006_p3` 常駐回升至 82.9–117.7 MiB 但仍未達 `128 MiB / 15M/s` 門檻 0/6）。待完成 Stage 3 完整矩陣驗證後，再針對 `large_hot_anon_160m` 與視窗讀取 `seqcount` 一致性設計下一階段修正。

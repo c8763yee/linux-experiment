@@ -105,7 +105,7 @@ def snapshot(groups, dest, phase):
         for name in ("memory.stat", "memory.events"):
             (dest / f"{g.name}.{name}.{phase}").write_bytes((g / name).read_bytes())
     (dest / f"lru_gen_full.{phase}").write_text(lru_gen_subtree(top))
-    for name in ("refault_dist_stats", "bip_stats"):
+    for name in ("refault_dist_stats", "bip_stats", "anon_guard_stats"):
         if (MGLRU / name).is_file():
             (dest / f"{name}.global.{phase}").write_bytes((MGLRU / name).read_bytes())
     return t0, mono()
@@ -245,6 +245,8 @@ def run_one(cfg, out_root, parent, data_dir, dev, columns):
         ts = {}
         if cfg["prewarm_s"] == 0:  # cold start: snapshot the empty memcg before launching
             ts["measure_start"] = snapshot(groups, rd, "measure_start")
+        elif (MGLRU / "anon_guard_stats").is_file():
+            (rd / "anon_guard_stats.global.prewarm_start").write_bytes((MGLRU / "anon_guard_stats").read_bytes())
         errlog = (rd / "stderr.log").open("w")
         ts["launch"] = mono()
         if cfg["observer"] == "flush-50ms":
