@@ -191,3 +191,26 @@
 - **`r=1.25 @ sw=60,150`（[`v5_eval_r125`](../results/exp4_pillar3/v5_eval_r125/runs.csv) 12/12 `ok`）**：零崩潰；`0006_p3` `pswpout` 中位數較 v4 減半（`12.1k / 11.8k`）、較 v3 減少 93%–94%。
 
 > 狀態：`6.17-p3v5` 作為檢查點留存；依 Codex 審查建議進一步將上述 3 項邊界修正實作為 `6.17-p3v5b` 後再判定凍結。`lockdep` / `PREEMPT_RT` 實機驗證為 NOT RUN。
+
+## 九、0008 v5b + 0010 v4 設計規格（修正 v5 三項邊界競態）
+
+- **核心**：`6.17.0-mglru8-p3v5b`（標籤 `6.17-p3v5b`，建置於 `/var/tmp/mglru8-p3v5b-build`），`bzImage` SHA-256：`2bd560575a08a46c7ec80ebb57fa0e89db3b641406218759ccf86f749115a7cd`。
+- **Patch 疊加**：[`0008-v5b`](../exp4_pillar3/0008-v5b-mm-mglru-gen-anon-guard.patch)（相對 `6.17-0006` 的獨立 diff，取代 v5）之上再套 [`0010-v4`](../exp4_pillar3/0010-v4-mm-mglru-bip-pt-aging-unblock.patch)（邏輯同 `0010-v3`，只配合 `inc_max_seq(..., bool guard_age)` 更新 context，並改呼叫 `__try_to_inc_max_seq(lruvec, age_seq, swappiness, false, guard_age)`）。演算法參數與 v5 相同，只修正第八節「已知限制」列出的 3 項邊界條件。
+
+### v5b 變更
+
+1. **Part 1B 納入待更新 refault delta，並補上弱記憶體序屏障**：
+   - `lru_gen_refault()` 在 `atomic_long_add(anon_refault_all_pages)` 之後、通過距離過濾的 `atomic_long_add(anon_refault_pages)` 之前加 `smp_wmb()`。屏障放在過濾分支內，未准入的重讀不多付成本。
+   - `lru_gen_apply_anon_guard()` 與 `lru_gen_anon_guard_should_age_file()` 都先讀 `anon_refault_pages`，再 `smp_rmb()`，最後讀 `anon_refault_all_pages`。讀端只要看到過濾後計數的增量，就一定看得到對應的 `all` 增量。
+   - `anon_guard_prev_refaults` / `anon_guard_prev_all_refaults` 移進 `anon_guard_seq` 寫入區段。跳過寫入時 `delta == all_delta == 0`，`prev_*` 本來就等於當下計數，不會失準。
+   - `lru_gen_anon_guard_should_age_file()` 在 seqcount 讀取迴圈內一併取 `prev_*` 快照；未過 `2 * HZ` 時，把 `(long)(cur - prev)` 為正的待更新量加進 `win` / `all_win`。三個分支（`>= 2 * HZ` 歸零、`>= HZ` 輪替、視窗內累加）與 `lru_gen_apply_anon_guard()` 下一次會算出的值一致。以有號差值判斷，可涵蓋 POWER 等非 multicopy-atomic 架構上讀到新 `prev`、舊計數器而得到負值的情況。
+2. **因子 B 比例門檻排除空視窗**：`win >= all_win / 2` 改為 `win > 0 && win >= all_win / 2`，`>= 2 * HZ` 重設後兩個視窗皆為 0 時不再以 `0 >= 0 / 2` 通過。代價是：靜默 2 秒以上之後，第一次呼叫時的突發重讀只靠 `sp->refaulted` 也無法讓增益降為 1，須等下一次累積到新視窗才生效。這是刻意的取捨。
+3. **第一級冷卻打戳移進 `inc_max_seq()`**：刪除 `lru_gen_anon_guard_stamp_age()`；`inc_max_seq()` 新增 `bool guard_age` 參數，在 `lru_lock` 內、`WRITE_ONCE(timestamps[next], jiffies)` 之後、`smp_store_release(&max_seq, max_seq + 1)` 之前執行 `atomic64_set(&anon_guard_age_jiffies, get_jiffies_64())`。原實作改名為 `__try_to_inc_max_seq(..., bool guard_age)`，`try_to_inc_max_seq()` 保留為傳 `false` 的包裝，其餘呼叫端不變。讀端先以 `smp_load_acquire()` 讀 `max_seq` 再讀戳記，看到新世代時必定看到新戳記，消除 v5 中 1 jiffy 的並行重複老化視窗。唯一寫入者（初始化與持 `lru_lock` 的 `inc_max_seq()`）已序列化，戳記不會倒退。
+
+### 審查與驗證
+
+- `logic-adversary` 實作前審查：未發現正確性缺陷。另提兩點非阻斷意見：(a) 第 2 項在靜默後首次突發時的行為變更，已記於上文；(b) `timestamps[next]` 用 `jiffies`、戳記用 `get_jiffies_64()`，兩者可能差 1 tick，無害，依規格保留。
+- `0010-v4` 的 `lru_gen_bip_pt_should_age()` 以 `guard_age = false` 老化時不更新 `anon_guard_age_jiffies`，與 v3 行為相同：兩種觸發可能僅隔 `ts_cd` 相繼老化。
+- `0008-v5b` 對乾淨 `6.17-0006` 以 `patch -p1 -F0` 套用乾淨；`0008-v5b` → `0010-v4` 依序疊加後，與建置樹逐位元組相同。建置 0 個 warning。
+
+> 狀態：`6.17-p3v5b` 已凍結並完成 42 筆針對性 KVM 驗證（`v5b_eval_160m` 10/10 PASS、`v5b_eval_guardrails` 20/20 PASS、`v5b_eval_r125` 12/12 `ok` 且 0 次崩潰，Codex 審查判決 `GO`）；完整 175-run `stage3`、72-run `regress_v5b` 及 `lockdep` / `PREEMPT_RT` 實機驗證仍為 NOT RUN。

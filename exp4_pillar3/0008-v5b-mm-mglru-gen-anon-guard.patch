@@ -1,0 +1,602 @@
+mm: mglru: add anon_guard to scale the anon gain
+
+get_type_to_scan() compares anon and file refault rates weighted by
+swappiness. When a large file stream keeps the file refault rate high,
+the hot anon working set gets swapped out even though most anon pages
+sit in the youngest generations.
+
+Add /sys/kernel/mm/lru_gen/anon_guard (0 or 1, default 0). When set,
+the anon gain is scaled by the share of anon pages outside the
+MIN_NR_GENS youngest generations. Within one second of an anon refault,
+if the anon refault rate is high or at least 4 * MIN_LRU_BATCH pages
+refaulted in the last two 1s windows, the gain drops to 1 and the anon
+refaulted count is raised to the windowed count. The adjustment only
+applies when file has enough clean pages in its oldest generation to
+give back; the file gain is never changed.
+
+lru_gen_refault() counts anon refaults that are recent or whose refault
+distance does not exceed the resident file pages, so swap-ins that fall
+outside the generation window are still seen. Also do the
+positive_ctrl_err() products in u64.
+
+Empty oldest generations are skipped before a type is picked, the
+guard only requires the oldest file generation to be non-empty, and
+reclaim may create one extra generation when all evictable file
+generations are empty while anon keeps refaulting.
+
+Changes in v4:
+- Publish the 2-slot window through a seqcount_spinlock_t tied to
+  lru_lock so that lockless readers see a consistent snapshot; the
+  write side is skipped when nothing changes.
+- The cooldown also uses anon_guard_age_jiffies, stamped monotonically
+  only after an anon_guard-initiated aging succeeds.
+
+Changes in v5:
+- Also count all anon refaults, and require the filtered window to be at
+  least half of the unfiltered one before dropping the gain or aging.
+- Two-tier cooldown: 8ms (and a 1 jiffy gap since the last generation)
+  when generation max_seq - 1 holds at least dirty + writeback +
+  max(4 * MIN_LRU_BATCH, (dirty + writeback) / 4) file pages, 100ms
+  otherwise.
+- When sorting alone empties the oldest file generation, advance
+  min_seq and retry file, or return to let the file side age, instead of
+  falling back to anon right away.
+
+Changes in v5b:
+- Order the two anon refault counters on weakly ordered CPUs: the
+  writer issues smp_wmb() between the unfiltered and the filtered add,
+  and both readers pair it with smp_rmb() between the filtered and the
+  unfiltered read.
+- Update anon_guard_prev_refaults and anon_guard_prev_all_refaults
+  inside the anon_guard_seq write section, and let the lockless aging
+  predicate add the refaults not yet folded into the windows.
+- Require a nonzero filtered window in the factor B ratio gate, so the
+  empty windows after a 2s reset no longer pass 0 >= 0 / 2.
+- Stamp anon_guard_age_jiffies in inc_max_seq() under lru_lock before
+  max_seq is published, instead of after try_to_inc_max_seq() returns.
+
+Applies on top of 0001..0006.
+
+---
+--- a/include/linux/mmzone.h
++++ b/include/linux/mmzone.h
+@@ -506,6 +506,21 @@ struct lru_gen_folio {
+ 	bool bip_lru;			/* fallback decision: true = epsilon 1 (plain LRU insertion) */
+ 	/* per-type non-resident eviction age (pages), updated in workingset.c */
+ 	atomic_long_t nonresident_age[ANON_AND_FILE];
++	/* anon refault tracking (incl. bounded non-recent), updated in workingset.c */
++	atomic64_t anon_refault_jiffies;
++	atomic_long_t anon_refault_pages;
++	atomic_long_t anon_refault_all_pages;
++	/* 2-slot tumbling 1s window for anon_guard, protected by lruvec->lru_lock */
++	seqcount_spinlock_t anon_guard_seq;
++	u64 anon_guard_window_jiffies;
++	unsigned long anon_guard_prev_refaults;
++	unsigned long anon_guard_prev_win;
++	unsigned long anon_guard_cur_win;
++	unsigned long anon_guard_prev_all_refaults;
++	unsigned long anon_guard_prev_all_win;
++	unsigned long anon_guard_cur_all_win;
++	/* timestamp of last anon_guard-initiated max_seq advance */
++	atomic64_t anon_guard_age_jiffies;
+ 	/* whether the multi-gen LRU is enabled */
+ 	bool enabled;
+ 	/* the memcg generation this lru_gen_folio belongs to */
+--- a/mm/workingset.c
++++ b/mm/workingset.c
+@@ -415,6 +415,18 @@ static bool lru_gen_test_recent(void *sh
+ 	return ((max_seq - seq) & LRU_GEN_SEQ_MASK) < MAX_NR_GENS;
+ }
+ 
++static unsigned long lru_gen_total_file_pages(struct lru_gen_folio *lrugen)
++{
++	int gen, zone;
++	unsigned long total = 0;
++
++	for (gen = 0; gen < MAX_NR_GENS; gen++)
++		for (zone = 0; zone < MAX_NR_ZONES; zone++)
++			total += max(READ_ONCE(lrugen->nr_pages[gen][LRU_GEN_FILE][zone]), 0L);
++
++	return total;
++}
++
+ static void lru_gen_refault(struct folio *folio, void *shadow)
+ {
+ 	bool recent, bip_pt;
+@@ -447,6 +459,24 @@ static void lru_gen_refault(struct folio
+ 		   lru_gen_bucket_order;
+ 	lru_gen_record_refault_dist(lruvec, folio, type, distance, recent, workingset);
+ 
++	if (type == LRU_GEN_ANON) {
++		atomic_long_add(delta, &lrugen->anon_refault_all_pages);
++		if (recent || distance <= lru_gen_total_file_pages(lrugen)) {
++			s64 now = (s64)get_jiffies_64();
++			s64 prev = atomic64_read(&lrugen->anon_refault_jiffies);
++
++			/*
++			 * all before filtered; pairs with smp_rmb() in anon_guard,
++			 * which reads them in the reverse order
++			 */
++			smp_wmb();
++			atomic_long_add(delta, &lrugen->anon_refault_pages);
++			/* write only on change to keep the cache line shared */
++			if (prev != now && time_before64((u64)prev, (u64)now))
++				atomic64_try_cmpxchg(&lrugen->anon_refault_jiffies, &prev, now);
++		}
++	}
++
+ 	if (!recent)
+ 		goto unlock;
+ 
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -3285,8 +3285,8 @@ static bool positive_ctrl_err(struct ctr
+ 	 * refaulted/total than the SP.
+ 	 */
+ 	return pv->refaulted < MIN_LRU_BATCH ||
+-	       pv->refaulted * (sp->total + MIN_LRU_BATCH) * sp->gain <=
+-	       (sp->refaulted + 1) * pv->total * pv->gain;
++	       (u64)pv->refaulted * (sp->total + MIN_LRU_BATCH) * sp->gain <=
++	       (u64)(sp->refaulted + 1) * pv->total * pv->gain;
+ }
+ 
+ /******************************************************************************
+@@ -4019,7 +4019,8 @@ next:
+ 	return success;
+ }
+ 
+-static bool inc_max_seq(struct lruvec *lruvec, unsigned long seq, int swappiness)
++static bool inc_max_seq(struct lruvec *lruvec, unsigned long seq, int swappiness,
++			bool guard_age)
+ {
+ 	bool success;
+ 	int prev, next;
+@@ -4076,6 +4077,9 @@ restart:
+ 		reset_ctrl_pos(lruvec, type, false);
+ 
+ 	WRITE_ONCE(lrugen->timestamps[next], jiffies);
++	/* under lru_lock and before max_seq: no window for a duplicate anon_guard age */
++	if (guard_age)
++		atomic64_set(&lrugen->anon_guard_age_jiffies, (s64)get_jiffies_64());
+ 	/* make sure preceding modifications appear */
+ 	smp_store_release(&lrugen->max_seq, lrugen->max_seq + 1);
+ unlock:
+@@ -4084,8 +4088,8 @@ unlock:
+ 	return success;
+ }
+ 
+-static bool try_to_inc_max_seq(struct lruvec *lruvec, unsigned long seq,
+-			       int swappiness, bool force_scan)
++static bool __try_to_inc_max_seq(struct lruvec *lruvec, unsigned long seq,
++				 int swappiness, bool force_scan, bool guard_age)
+ {
+ 	bool success;
+ 	struct lru_gen_mm_walk *walk;
+@@ -4096,7 +4100,7 @@ static bool try_to_inc_max_seq(struct lr
+ 	VM_WARN_ON_ONCE(seq > READ_ONCE(lrugen->max_seq));
+ 
+ 	if (!mm_state)
+-		return inc_max_seq(lruvec, seq, swappiness);
++		return inc_max_seq(lruvec, seq, swappiness, guard_age);
+ 
+ 	/* see the comment in iterate_mm_list() */
+ 	if (seq <= READ_ONCE(mm_state->seq))
+@@ -4131,13 +4135,19 @@ static bool try_to_inc_max_seq(struct lr
+ 	} while (mm);
+ done:
+ 	if (success) {
+-		success = inc_max_seq(lruvec, seq, swappiness);
++		success = inc_max_seq(lruvec, seq, swappiness, guard_age);
+ 		WARN_ON_ONCE(!success);
+ 	}
+ 
+ 	return success;
+ }
+ 
++static bool try_to_inc_max_seq(struct lruvec *lruvec, unsigned long seq,
++			       int swappiness, bool force_scan)
++{
++	return __try_to_inc_max_seq(lruvec, seq, swappiness, force_scan, false);
++}
++
+ /******************************************************************************
+  *                          working set protection
+  ******************************************************************************/
+@@ -4706,6 +4716,226 @@ static int get_tier_idx(struct lruvec *l
+ 	return tier - 1;
+ }
+ 
++static bool lru_gen_anon_guard __read_mostly;
++
++static unsigned long lru_gen_sum_pages(struct lruvec *lruvec, int type,
++				       unsigned long first, unsigned long last)
++{
++	int zone;
++	unsigned long seq, total = 0;
++	struct lru_gen_folio *lrugen = &lruvec->lrugen;
++
++	for (seq = first; seq <= last; seq++) {
++		int gen = lru_gen_from_seq(seq);
++
++		for (zone = 0; zone < MAX_NR_ZONES; zone++)
++			total += max(READ_ONCE(lrugen->nr_pages[gen][type][zone]), 0L);
++	}
++
++	return total;
++}
++
++/*
++ * anon_guard: scale the anon gain by the share of anon pages outside the
++ * MIN_NR_GENS youngest generations, and drop it to 1 within one second of an
++ * anon refault while the anon refault rate or the refaults in the last two
++ * 1s windows are high, provided at least half of all anon refaults in those
++ * windows passed the filter in lru_gen_refault(). Only applies when file has enough clean pages to give
++ * back; pv->gain is never changed. The windows are advanced here under
++ * lru_lock; anon_guard_seq lets lockless readers see them consistently.
++ */
++static void lru_gen_apply_anon_guard(struct lruvec *lruvec, struct ctrl_pos *sp)
++{
++	struct lru_gen_folio *lrugen = &lruvec->lrugen;
++	unsigned long max_seq = READ_ONCE(lrugen->max_seq);
++	unsigned long min_anon = READ_ONCE(lrugen->min_seq[LRU_GEN_ANON]);
++	unsigned long min_file = READ_ONCE(lrugen->min_seq[LRU_GEN_FILE]);
++	unsigned long total_anon, inactive_anon = 0, total_file, oldest_file = 0;
++	unsigned long eff_gain;
++	u64 now = get_jiffies_64();
++	unsigned long cur = (unsigned long)atomic_long_read(&lrugen->anon_refault_pages);
++	unsigned long cur_all, delta, all_delta;
++	unsigned long win, all_win;
++	u64 win_jiffies;
++
++	lockdep_assert_held(&lruvec->lru_lock);
++
++	/* pairs with smp_wmb() in lru_gen_refault() */
++	smp_rmb();
++	cur_all = (unsigned long)atomic_long_read(&lrugen->anon_refault_all_pages);
++	delta = cur - lrugen->anon_guard_prev_refaults;
++	all_delta = cur_all - lrugen->anon_guard_prev_all_refaults;
++	win_jiffies = lrugen->anon_guard_window_jiffies;
++	/* when skipped, prev_*refaults already equal cur and cur_all */
++	if (delta || all_delta || time_after_eq64(now, win_jiffies + HZ)) {
++		write_seqcount_begin(&lrugen->anon_guard_seq);
++		lrugen->anon_guard_prev_refaults = cur;
++		lrugen->anon_guard_prev_all_refaults = cur_all;
++		if (time_after_eq64(now, win_jiffies + 2 * HZ)) {
++			/* discard unknown-age backlog across idle/disabled gaps */
++			lrugen->anon_guard_prev_win = 0;
++			lrugen->anon_guard_cur_win = 0;
++			lrugen->anon_guard_prev_all_win = 0;
++			lrugen->anon_guard_cur_all_win = 0;
++			lrugen->anon_guard_window_jiffies = now;
++		} else if (time_after_eq64(now, win_jiffies + HZ)) {
++			lrugen->anon_guard_prev_win = lrugen->anon_guard_cur_win;
++			lrugen->anon_guard_cur_win = delta;
++			lrugen->anon_guard_prev_all_win = lrugen->anon_guard_cur_all_win;
++			lrugen->anon_guard_cur_all_win = all_delta;
++			lrugen->anon_guard_window_jiffies = win_jiffies + HZ;
++		} else {
++			lrugen->anon_guard_cur_win += delta;
++			lrugen->anon_guard_cur_all_win += all_delta;
++		}
++		write_seqcount_end(&lrugen->anon_guard_seq);
++	}
++	win = lrugen->anon_guard_prev_win + lrugen->anon_guard_cur_win;
++	all_win = lrugen->anon_guard_prev_all_win + lrugen->anon_guard_cur_all_win;
++
++	total_anon = lru_gen_sum_pages(lruvec, LRU_GEN_ANON, min_anon, max_seq);
++	if (get_nr_gens(lruvec, LRU_GEN_ANON) > MIN_NR_GENS)
++		inactive_anon = lru_gen_sum_pages(lruvec, LRU_GEN_ANON, min_anon,
++						  max_seq - MIN_NR_GENS);
++	total_file = lru_gen_sum_pages(lruvec, LRU_GEN_FILE, min_file, max_seq);
++	if (get_nr_gens(lruvec, LRU_GEN_FILE) > MIN_NR_GENS)
++		oldest_file = lru_gen_sum_pages(lruvec, LRU_GEN_FILE, min_file, min_file);
++
++	if (!total_anon || !oldest_file ||
++	    total_file < (total_anon + total_file) / 8 ||
++	    total_file <= lruvec_page_state(lruvec, NR_FILE_DIRTY) +
++			  lruvec_page_state(lruvec, NR_WRITEBACK) + MIN_LRU_BATCH)
++		return;
++
++	eff_gain = clamp_t(unsigned long,
++			   div64_ul((u64)sp->gain * inactive_anon, total_anon),
++			   1UL, (unsigned long)sp->gain);
++
++	if (time_before64(now, (u64)atomic64_read(&lrugen->anon_refault_jiffies) + HZ) &&
++	    win > 0 && win >= all_win / 2 &&
++	    ((sp->refaulted >= MIN_LRU_BATCH / 4 &&
++	      sp->refaulted * 16 >= sp->total + MIN_LRU_BATCH) ||
++	     win >= 4 * MIN_LRU_BATCH)) {
++		eff_gain = 1UL;
++		sp->refaulted = max(sp->refaulted,
++				    min(win, sp->total + MIN_LRU_BATCH - 1));
++	}
++
++	sp->gain = eff_gain;
++}
++
++/*
++ * anon_guard: once every evictable file generation but the MIN_NR_GENS
++ * youngest is empty while anon is refaulting heavily, ask for a new generation
++ * so that file has something to give back. Pure lockless predicate:
++ * - Tier 1 (clean-file candidate heuristic: max_seq - 1 has at least dirty_wb
++ *   plus max(4 * MIN_LRU_BATCH, dirty_wb / 4) file pages, sampled before
++ *   aging): 8ms cooldown on anon_guard_age_jiffies and 1-jiffy gap on
++ *   timestamps[max_seq].
++ * - Tier 2 (otherwise): conservative 100ms cooldown on both timestamps.
++ */
++static bool lru_gen_anon_guard_should_age_file(struct lruvec *lruvec, int swappiness,
++					       unsigned long *max_seq_out)
++{
++	struct lru_gen_folio *lrugen = &lruvec->lrugen;
++	unsigned long max_seq, min_file, min_anon, total_anon, total_file;
++	unsigned long dirty_wb, next_file, prev_win, cur_win, win;
++	unsigned long prev_all_win, cur_all_win, all_win;
++	unsigned long prev_refaults, prev_all_refaults;
++	unsigned long age_cd, ts_cd;
++	unsigned int seq;
++	u64 now, win_jiffies, last_age;
++
++	if (!READ_ONCE(lru_gen_anon_guard) ||
++	    swappiness <= MIN_SWAPPINESS + 1 || swappiness >= MAX_SWAPPINESS ||
++	    !mem_cgroup_online(lruvec_memcg(lruvec)))
++		return false;
++
++	/* max_seq first: min_seq can only move forward afterwards */
++	max_seq = smp_load_acquire(&lrugen->max_seq);
++	min_file = READ_ONCE(lrugen->min_seq[LRU_GEN_FILE]);
++	min_anon = READ_ONCE(lrugen->min_seq[LRU_GEN_ANON]);
++	if (min_file > max_seq || min_anon > max_seq)
++		return false;
++
++	if (min_file + MIN_NR_GENS <= max_seq &&
++	    lru_gen_sum_pages(lruvec, LRU_GEN_FILE, min_file, max_seq - MIN_NR_GENS))
++		return false;
++
++	total_anon = lru_gen_sum_pages(lruvec, LRU_GEN_ANON, min_anon, max_seq);
++	total_file = lru_gen_sum_pages(lruvec, LRU_GEN_FILE, min_file, max_seq);
++	dirty_wb = lruvec_page_state(lruvec, NR_FILE_DIRTY) +
++		   lruvec_page_state(lruvec, NR_WRITEBACK);
++	if (!total_anon || total_file < (total_anon + total_file) / 8 ||
++	    total_file <= dirty_wb + MIN_LRU_BATCH)
++		return false;
++
++	next_file = min_file < max_seq ?
++		    lru_gen_sum_pages(lruvec, LRU_GEN_FILE, max_seq - 1, max_seq - 1) : 0;
++	if (next_file >= dirty_wb + max_t(unsigned long, 4 * MIN_LRU_BATCH, dirty_wb / 4)) {
++		age_cd = max(HZ / 125, 1);
++		ts_cd = 1;
++	} else {
++		age_cd = max(HZ / 10, 1);
++		ts_cd = max(HZ / 10, 1);
++	}
++
++	if (time_before(jiffies,
++			READ_ONCE(lrugen->timestamps[lru_gen_from_seq(max_seq)]) + ts_cd))
++		return false;
++
++	now = get_jiffies_64();
++	last_age = (u64)atomic64_read(&lrugen->anon_guard_age_jiffies);
++	if (time_before64(now, last_age + age_cd))
++		return false;
++
++	if (!time_before64(now, (u64)atomic64_read(&lrugen->anon_refault_jiffies) + HZ))
++		return false;
++
++	do {
++		seq = read_seqcount_begin(&lrugen->anon_guard_seq);
++		win_jiffies = lrugen->anon_guard_window_jiffies;
++		prev_win = lrugen->anon_guard_prev_win;
++		cur_win = lrugen->anon_guard_cur_win;
++		prev_all_win = lrugen->anon_guard_prev_all_win;
++		cur_all_win = lrugen->anon_guard_cur_all_win;
++		prev_refaults = lrugen->anon_guard_prev_refaults;
++		prev_all_refaults = lrugen->anon_guard_prev_all_refaults;
++	} while (read_seqcount_retry(&lrugen->anon_guard_seq, seq));
++
++	if (time_after_eq64(now, win_jiffies + 2 * HZ)) {
++		win = 0;
++		all_win = 0;
++	} else {
++		/* include refaults not yet folded in by lru_gen_apply_anon_guard() */
++		unsigned long cur = (unsigned long)atomic_long_read(&lrugen->anon_refault_pages);
++		unsigned long cur_all;
++		long pending, pending_all;
++
++		/* pairs with smp_wmb() in lru_gen_refault() */
++		smp_rmb();
++		cur_all = (unsigned long)atomic_long_read(&lrugen->anon_refault_all_pages);
++		pending = (long)(cur - prev_refaults);
++		pending_all = (long)(cur_all - prev_all_refaults);
++		if (time_after_eq64(now, win_jiffies + HZ)) {
++			win = cur_win;
++			all_win = cur_all_win;
++		} else {
++			win = prev_win + cur_win;
++			all_win = prev_all_win + cur_all_win;
++		}
++		if (pending > 0)
++			win += (unsigned long)pending;
++		if (pending_all > 0)
++			all_win += (unsigned long)pending_all;
++	}
++	if (win < 4 * MIN_LRU_BATCH || win < all_win / 2)
++		return false;
++
++	*max_seq_out = max_seq;
++	return true;
++}
++
+ static int get_type_to_scan(struct lruvec *lruvec, int swappiness)
+ {
+ 	struct ctrl_pos sp, pv;
+@@ -4722,19 +4952,44 @@ static int get_type_to_scan(struct lruve
+ 	read_ctrl_pos(lruvec, LRU_GEN_ANON, MAX_NR_TIERS, swappiness, &sp);
+ 	read_ctrl_pos(lruvec, LRU_GEN_FILE, MAX_NR_TIERS, MAX_SWAPPINESS - swappiness, &pv);
+ 
++	if (READ_ONCE(lru_gen_anon_guard))
++		lru_gen_apply_anon_guard(lruvec, &sp);
++
+ 	return positive_ctrl_err(&sp, &pv);
+ }
+ 
++static bool lru_gen_seq_empty(struct lruvec *lruvec, int type, unsigned long seq)
++{
++	int gen = lru_gen_from_seq(seq);
++	int zone;
++
++	lockdep_assert_held(&lruvec->lru_lock);
++
++	for (zone = 0; zone < MAX_NR_ZONES; zone++) {
++		if (!list_empty(&lruvec->lrugen.folios[gen][type][zone]))
++			return false;
++	}
++	return true;
++}
++
+ static int isolate_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
+ 			  struct scan_control *sc, int swappiness,
+ 			  int *type_scanned, struct list_head *list)
+ {
+ 	int i;
++	bool first = true;
+ 	int type = get_type_to_scan(lruvec, swappiness);
+ 
+ 	for_each_evictable_type(i, swappiness) {
+ 		int scanned;
+ 		int tier = get_tier_idx(lruvec, type);
++		unsigned long min_file = 0;
++		bool had_file = false;
++
++		if (first && READ_ONCE(lru_gen_anon_guard) && type == LRU_GEN_FILE) {
++			min_file = lruvec->lrugen.min_seq[LRU_GEN_FILE];
++			had_file = !lru_gen_seq_empty(lruvec, LRU_GEN_FILE, min_file);
++		}
+ 
+ 		*type_scanned = type;
+ 
+@@ -4742,6 +4997,24 @@ static int isolate_folios(unsigned long
+ 		if (scanned)
+ 			return scanned;
+ 
++		if (had_file && lru_gen_seq_empty(lruvec, LRU_GEN_FILE, min_file)) {
++			if (try_to_inc_min_seq(lruvec, swappiness)) {
++				tier = get_tier_idx(lruvec, LRU_GEN_FILE);
++				scanned = scan_folios(nr_to_scan, lruvec, sc,
++						      LRU_GEN_FILE, tier, list);
++				if (scanned)
++					return scanned;
++			}
++			/*
++			 * Emptied min_seq[FILE] via sorting/promotion (even if
++			 * try_to_inc_min_seq clamped min_seq[FILE] while anon
++			 * lags behind). Return 1 with empty list so
++			 * try_to_shrink_lruvec() can age file before anon fallback.
++			 */
++			return 1;
++		}
++
++		first = false;
+ 		type = !type;
+ 	}
+ 
+@@ -4768,9 +5041,13 @@ static int evict_folios(unsigned long nr
+ 
+ 	spin_lock_irq(&lruvec->lru_lock);
+ 
++	/* anon_guard: skip empty oldest generations before picking a type */
++	int advanced = READ_ONCE(lru_gen_anon_guard) ?
++		       try_to_inc_min_seq(lruvec, swappiness) : 0;
++
+ 	scanned = isolate_folios(nr_to_scan, lruvec, sc, swappiness, &type, &list);
+ 
+-	scanned += try_to_inc_min_seq(lruvec, swappiness);
++	scanned += advanced + try_to_inc_min_seq(lruvec, swappiness);
+ 
+ 	if (evictable_min_seq(lrugen->min_seq, swappiness) + MIN_NR_GENS > lrugen->max_seq)
+ 		scanned = 0;
+@@ -4935,6 +5212,7 @@ static bool try_to_shrink_lruvec(struct
+ 	long nr_to_scan;
+ 	unsigned long scanned = 0;
+ 	int swappiness = get_swappiness(lruvec, sc);
++	bool aged_extra = false;
+ 
+ 	while (true) {
+ 		int delta;
+@@ -4943,6 +5221,15 @@ static bool try_to_shrink_lruvec(struct
+ 		if (nr_to_scan <= 0)
+ 			break;
+ 
++		if (!aged_extra) {
++			unsigned long age_seq;
++
++			if (lru_gen_anon_guard_should_age_file(lruvec, swappiness, &age_seq)) {
++				aged_extra = true;
++				__try_to_inc_max_seq(lruvec, age_seq, swappiness, false, true);
++			}
++		}
++
+ 		delta = evict_folios(nr_to_scan, lruvec, sc, swappiness);
+ 		if (!delta)
+ 			break;
+@@ -6162,6 +6449,26 @@ static ssize_t min_ttl_ms_store(struct k
+ 
+ static struct kobj_attribute lru_gen_min_ttl_attr = __ATTR_RW(min_ttl_ms);
+ 
++static ssize_t anon_guard_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%u\n", READ_ONCE(lru_gen_anon_guard));
++}
++
++static ssize_t anon_guard_store(struct kobject *kobj, struct kobj_attribute *attr,
++				const char *buf, size_t len)
++{
++	unsigned int on;
++
++	if (kstrtouint(buf, 0, &on) || on > 1)
++		return -EINVAL;
++
++	WRITE_ONCE(lru_gen_anon_guard, on);
++
++	return len;
++}
++
++static struct kobj_attribute lru_gen_anon_guard_attr = __ATTR_RW(anon_guard);
++
+ static ssize_t enabled_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
+ {
+ 	unsigned int caps = 0;
+@@ -6220,6 +6527,7 @@ static struct attribute *lru_gen_attrs[]
+ 	&lru_gen_bip_eps_mmap_attr.attr,
+ 	&lru_gen_bip_stats_attr.attr,
+ 	&lru_gen_refault_dist_stats_attr.attr,
++	&lru_gen_anon_guard_attr.attr,
+ 	NULL
+ };
+ 
+@@ -6613,6 +6921,7 @@ void lru_gen_init_lruvec(struct lruvec *
+ 	int gen, type, zone;
+ 	struct lru_gen_folio *lrugen = &lruvec->lrugen;
+ 	struct lru_gen_mm_state *mm_state = get_mm_state(lruvec);
++	u64 now = get_jiffies_64();
+ 
+ 	lrugen->max_seq = MIN_NR_GENS + 1;
+ 	lrugen->enabled = lru_gen_enabled();
+@@ -6629,6 +6938,18 @@ void lru_gen_init_lruvec(struct lruvec *
+ 	lrugen->bip_lru = false;
+ 	atomic_long_set(&lrugen->nonresident_age[LRU_GEN_ANON], 0);
+ 	atomic_long_set(&lrugen->nonresident_age[LRU_GEN_FILE], 0);
++	atomic64_set(&lrugen->anon_refault_jiffies, (s64)(now - HZ));
++	atomic_long_set(&lrugen->anon_refault_pages, 0);
++	atomic_long_set(&lrugen->anon_refault_all_pages, 0);
++	seqcount_spinlock_init(&lrugen->anon_guard_seq, &lruvec->lru_lock);
++	lrugen->anon_guard_window_jiffies = now;
++	lrugen->anon_guard_prev_refaults = 0;
++	lrugen->anon_guard_prev_win = 0;
++	lrugen->anon_guard_cur_win = 0;
++	lrugen->anon_guard_prev_all_refaults = 0;
++	lrugen->anon_guard_prev_all_win = 0;
++	lrugen->anon_guard_cur_all_win = 0;
++	atomic64_set(&lrugen->anon_guard_age_jiffies, (s64)(now - HZ));
+ 
+ 	for (i = 0; i <= MIN_NR_GENS + 1; i++)
+ 		lrugen->timestamps[i] = jiffies;

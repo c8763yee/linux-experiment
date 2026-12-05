@@ -621,7 +621,7 @@ def main(argv=None):
     if not set(cases) <= set(CASES):
         p.error("bad --cases")
     if any(m.endswith("_p3") for m in modes) and not GUARD.is_file():
-        p.error(f"*_p3 modes need {GUARD} (kernel 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag, 6.17-p3v3, 6.17-p3v4, 6.17-p3v4-diag or 6.17-p3v5)")
+        p.error(f"*_p3 modes need {GUARD} (kernel 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag, 6.17-p3v3, 6.17-p3v4, 6.17-p3v4-diag, 6.17-p3v5 or 6.17-p3v5b)")
     sc.prepare(args)
     failed = 0
     for case in cases:
