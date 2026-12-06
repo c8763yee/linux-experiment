@@ -18,6 +18,7 @@ ZIPF_SRC=$REPO/tools/zipf_anon_steady.c
 ZIPF_BIN=/var/tmp/exp5-zipf_anon_steady
 GRUB_CFG=/boot/efi/grub/grub.cfg
 GRUB_ENV=/boot/grub/grubenv
+WEBHOOK_FILE=/etc/exp5-baremetal-webhook.url
 REL_ARCH=7.3.6-arch1-2
 REL_MGLRU5=6.17.0-mglru5
 REL_P3V5B=6.17.0-mglru8-p3v5b
@@ -127,6 +128,160 @@ set_next_boot() {
 
 unset_next_boot() {
     grub-editenv "$GRUB_ENV" unset next_entry 2>/dev/null || true
+}
+
+wait_for_network() {
+    local i
+    for (( i = 1; i <= 30; i++ )); do
+        if python3 -c 'import socket; socket.getaddrinfo("discord.com", 443)' >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 3
+    done
+    return 1
+}
+
+send_discord_notify() {
+    local status_phase=$1
+    if [[ ! -s $WEBHOOK_FILE ]]; then
+        log_msg "discord notify skipped (no webhook file)"
+        return 0
+    fi
+    wait_for_network || log_msg "WARN: network/DNS wait timed out before discord notify"
+    local rc=0
+    WEBHOOK_FILE_PATH="$WEBHOOK_FILE" \
+    NOTIFY_PHASE="$status_phase" \
+    NOTIFY_PROFILE="${PROFILE:-mixed_clean}" \
+    NOTIFY_KERNEL="$(uname -r)" \
+    RESULTS_BASE="$REPO/results/exp5_llamacpp" \
+    STATUS_LOG_PATH="$STATUS_LOG" \
+    python3 - <<'PY' || rc=$?
+import csv
+import datetime
+import json
+import os
+import statistics
+import time
+import urllib.error
+import urllib.request
+from collections import defaultdict
+from pathlib import Path
+
+webhook_path = Path(os.environ["WEBHOOK_FILE_PATH"])
+url = webhook_path.read_text(encoding="utf-8").strip()
+if not url.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
+    print("INVALID_WEBHOOK_PREFIX", flush=True)
+    raise SystemExit(2)
+
+phase = os.environ["NOTIFY_PHASE"]
+profile = os.environ["NOTIFY_PROFILE"]
+kernel = os.environ["NOTIFY_KERNEL"]
+results_base = Path(os.environ["RESULTS_BASE"])
+status_log_path = Path(os.environ["STATUS_LOG_PATH"])
+
+batch_tag = "bm_mixed_clean_v1" if profile == "mixed_clean" else "bm_main_v1"
+csv_path = results_base / batch_tag / "runs.csv"
+
+MODE_LABELS = {
+    "classic_lru": "傳統 LRU",
+    "base": "原版 MGLRU",
+    "0006": "感測修復",
+    "split_0006": "檔案分流",
+    "0006_p3": "控制保護",
+    "split_0006_p3": "正交雙機制",
+}
+WORKLOAD_LABELS = {
+    "llama_solo": "單獨推論",
+    "llama_mixed_anon": "混載干擾",
+}
+
+title_map = {
+    "notify_done": "✅ Exp 5 實體機實驗完成",
+    "notify_done_with_errors": "⚠️ Exp 5 實體機實驗完成（含部分錯誤）",
+    "notify_failed": "❌ Exp 5 實體機實驗失敗或異常中止",
+}
+now_str = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+lines = [
+    f"**{title_map.get(phase, f'Exp 5 狀態：{phase}')}**",
+    f"- 時間：`{now_str}`｜目前系統：`{kernel}`｜設定檔：`{profile}` (`{batch_tag}`)",
+]
+
+if csv_path.is_file():
+    with csv_path.open(encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    ok_rows = [r for r in rows if r.get("status") == "ok"]
+    oom_cnt = sum(1 for r in rows if int(r.get("oom") or 0) > 0 or r.get("status") == "oom")
+    lines.append(f"- 總筆數：{len(rows)}｜成功：{len(ok_rows)}｜OOM：{oom_cnt}")
+    grp = defaultdict(list)
+    for r in ok_rows:
+        tg = float(r["llama_tg_ts"]) if r.get("llama_tg_ts") else None
+        anon = float(r["anon_accesses_s"]) if r.get("anon_accesses_s") else None
+        swp = float(r["pswpin"]) if r.get("pswpin") else 0.0
+        grp[(r["workload"], r["mode"])].append((tg, anon, swp))
+    for wl in ("llama_solo", "llama_mixed_anon"):
+        wl_rows = []
+        for mode in ("classic_lru", "base", "0006", "0006_p3", "split_0006", "split_0006_p3"):
+            vals = grp.get((wl, mode))
+            if not vals:
+                continue
+            tgs = [v[0] for v in vals if v[0] is not None]
+            tg_str = f"{statistics.median(tgs):.2f} t/s" if tgs else "n/a"
+            anons = [v[1] for v in vals if v[1] is not None]
+            swps = [v[2] for v in vals]
+            extra = ""
+            if anons:
+                extra = f", anon {statistics.median(anons) / 1e6:.2f}M/s, pswpin {statistics.median(swps):,.0f}"
+            wl_rows.append(f"  - {MODE_LABELS.get(mode, mode)}：{tg_str}{extra} (n={len(vals)})")
+        if wl_rows:
+            lines.append(f"**{WORKLOAD_LABELS.get(wl, wl)}（中位數）**")
+            lines.extend(wl_rows)
+else:
+    lines.append(f"- 尚未產生批次結果檔 (`{csv_path.name}`)")
+
+if phase != "notify_done" and status_log_path.is_file():
+    tail = status_log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-5:]
+    if tail:
+        lines.append("**最近紀錄**")
+        lines.extend(f"`{ln[:160]}`" for ln in tail)
+
+msg = "\n".join(lines)
+if len(msg) > 1900:
+    msg = msg[:1890] + "\n…(truncated)"
+
+payload = json.dumps({"content": msg}, ensure_ascii=False).encode("utf-8")
+headers = {
+    "Content-Type": "application/json",
+    "User-Agent": "dynamic-reclaim-exp5/1.0",
+}
+
+last_err = "unknown"
+for attempt in range(1, 6):
+    req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            code = getattr(resp, "status", 200)
+            if 200 <= code < 300:
+                print(f"DISCORD_NOTIFY_OK http={code} attempt={attempt}", flush=True)
+                raise SystemExit(0)
+            last_err = f"http={code}"
+    except urllib.error.HTTPError as e:
+        last_err = f"http={e.code}"
+        if e.code not in (429, 500, 502, 503, 504):
+            break
+    except Exception as e:
+        last_err = f"{type(e).__name__}"
+    if attempt < 5:
+        time.sleep(5)
+
+print(f"DISCORD_NOTIFY_FAILED err={last_err}", flush=True)
+raise SystemExit(1)
+PY
+    if (( rc == 0 )); then
+        log_msg "discord notify sent ($status_phase)"
+    else
+        log_msg "WARN: discord notify failed ($status_phase rc=$rc)"
+    fi
+    return "$rc"
 }
 
 check_profile() {
@@ -408,6 +563,7 @@ done
 echo "QUIET_READY now=$(date +%s) target=$target_epoch"
 ' _ "$target_epoch" "$deadline" | tee -a "$STATUS_LOG" || {
         log_msg "WAIT_FAILED for '$target' ($profile); marking failed, staying on Arch"
+        send_discord_notify notify_failed || true
         write_state failed 0
         disable_runner
         exit 1
@@ -424,12 +580,14 @@ echo "QUIET_READY now=$(date +%s) target=$target_epoch"
     fi
     if vm_is_running; then
         log_msg "WAIT_FAILED: VM appeared active right before handoff; staying on Arch"
+        send_discord_notify notify_failed || true
         write_state failed 0
         disable_runner
         exit 1
     fi
     if ! set_next_boot "$REL_MGLRU5"; then
         unset_next_boot
+        send_discord_notify notify_failed || true
         write_state failed 0
         disable_runner
         exit 1
@@ -439,6 +597,7 @@ echo "QUIET_READY now=$(date +%s) target=$target_epoch"
     log_msg "Rebooting into $REL_MGLRU5 now (profile=$profile, target='$target')"
     if ! systemctl reboot; then
         unset_next_boot
+        send_discord_notify notify_failed || true
         write_state failed 0
         disable_runner
         exit 1
@@ -461,9 +620,27 @@ cmd_boot_step() {
     log_msg "boot-step entered: kernel=$rel PHASE=$PHASE BOOTS=$BOOTS PROFILE=$PROFILE TARGET_TIME=$TARGET_TIME"
 
     case $PHASE in
-        done|failed)
+        done|failed|done_with_errors)
             disable_runner
             unset_next_boot
+            exit 0
+            ;;
+        notify_done|notify_done_with_errors|notify_failed)
+            local terminal_state=failed
+            case $PHASE in
+                notify_done) terminal_state=done ;;
+                notify_done_with_errors) terminal_state=done_with_errors ;;
+                notify_failed) terminal_state=failed ;;
+            esac
+            unset_next_boot
+            if [[ $rel == "$REL_ARCH" ]]; then
+                send_discord_notify "$PHASE" || log_msg "WARN: discord notify failed"
+                write_state "$terminal_state" "$BOOTS"
+            else
+                log_msg "WARN: PHASE=$PHASE on non-Arch $rel; disabling without reboot loop"
+                write_state failed "$BOOTS"
+            fi
+            disable_runner
             exit 0
             ;;
         waiting_win11|waiting_schedule)
@@ -475,19 +652,19 @@ cmd_boot_step() {
     esac
 
     if [[ $rel == "$REL_ARCH" ]]; then
-        log_msg "FALLBACK_TO_ARCH detected while PHASE=$PHASE; marking failed and staying on Arch"
+        log_msg "FALLBACK_TO_ARCH detected while PHASE=$PHASE; sending notify and staying on Arch"
+        unset_next_boot
+        send_discord_notify notify_failed || log_msg "WARN: discord notify failed"
         write_state failed "$BOOTS"
         disable_runner
-        unset_next_boot
         exit 0
     fi
 
     BOOTS=$((BOOTS + 1))
     write_state "$PHASE" "$BOOTS"
     if (( BOOTS > 3 )); then
-        log_msg "MAX_BOOTS_EXCEEDED ($BOOTS); aborting back to Arch"
-        write_state failed "$BOOTS"
-        disable_runner
+        log_msg "MAX_BOOTS_EXCEEDED ($BOOTS); returning to Arch to send failure notify"
+        write_state notify_failed "$BOOTS"
         unset_next_boot
         sync
         systemctl reboot
@@ -511,9 +688,8 @@ cmd_boot_step() {
         teardown_swapfile
         chown -R c8763yee:c8763yee "$REPO/results/exp5_llamacpp" 2>/dev/null || true
         if (( CLEAN_REBOOT != 1 )); then
-            log_msg "ABNORMAL_EXIT rc=$rc on $rel (PHASE=$PHASE); recovering back to Arch"
-            write_state failed "$BOOTS"
-            disable_runner
+            log_msg "ABNORMAL_EXIT rc=$rc on $rel (PHASE=$PHASE); returning to Arch to send notify"
+            write_state notify_failed "$BOOTS"
             unset_next_boot
             sync
             systemctl --no-block reboot
@@ -570,17 +746,16 @@ cmd_boot_step() {
         log_msg "Phase 1 complete; rebooting into $REL_P3V5B"
         systemctl reboot
     else
-        local final_state=done
+        local notify_state=notify_done
         if (( ANY_BATCH_RC != 0 )); then
-            final_state=done_with_errors
+            notify_state=notify_done_with_errors
             log_msg "WARN: Phase 2 completed with batch rc=$ANY_BATCH_RC"
         fi
-        write_state "$final_state" "$BOOTS"
-        disable_runner
+        write_state "$notify_state" "$BOOTS"
         unset_next_boot
         CLEAN_REBOOT=1
         sync
-        log_msg "Phase 2 complete ($final_state); returning to default Arch ($REL_ARCH)"
+        log_msg "Phase 2 complete ($notify_state); returning to Arch ($REL_ARCH) to send notification"
         systemctl reboot
     fi
 }
@@ -618,6 +793,24 @@ cmd_dry_run() {
     [[ -d $tmp/out/raw/r1 && -d $tmp/out/raw/r2 ]]
     rm -rf "$tmp"
     echo "merge_batch (including non-ok rc=1 row preservation) ok"
+
+    if [[ -f $WEBHOOK_FILE ]]; then
+        WEBHOOK_FILE_PATH="$WEBHOOK_FILE" python3 - <<'PY'
+import os, urllib.request
+from pathlib import Path
+url = Path(os.environ["WEBHOOK_FILE_PATH"]).read_text(encoding="utf-8").strip()
+if not url.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
+    raise SystemExit("bad webhook URL prefix")
+req = urllib.request.Request(url, headers={"User-Agent": "dynamic-reclaim-exp5/1.0"}, method="GET")
+with urllib.request.urlopen(req, timeout=15) as resp:
+    code = getattr(resp, "status", 0)
+    if code != 200:
+        raise SystemExit(f"unexpected webhook GET status={code}")
+    print(f"webhook check ok (http={code})")
+PY
+    else
+        echo "webhook check skipped (no $WEBHOOK_FILE)"
+    fi
     echo "DRY_RUN_PASS"
 }
 

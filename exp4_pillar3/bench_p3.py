@@ -65,6 +65,9 @@ def main():
     if "--regress" in sys.argv[1:]:
         import regress_cases
         return regress_cases.main([a for a in sys.argv[1:] if a != "--regress"])
+    if "--lru-friendly" in sys.argv[1:]:
+        import lru_friendly_cases
+        return lru_friendly_cases.main([a for a in sys.argv[1:] if a != "--lru-friendly"])
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sc.common_args(p)
     p.add_argument("--modes", default="0006,0006_p3", help="comma list of " + ",".join(MODES))

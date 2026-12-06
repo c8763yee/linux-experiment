@@ -1,0 +1,851 @@
+#!/usr/bin/env python3
+"""Generate theme-aware SVG performance comparison charts from Exp 1–Exp 5 CSVs."""
+from __future__ import annotations
+
+import csv
+import html
+import math
+import statistics
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_CHARTS_DIR = ROOT / "docs" / "site" / "charts"
+
+PALETTE = {
+    "classic_lru": "#334155",
+    "base": "#64748b",
+    "0006": "#d97706",
+    "0006_p3": "#0284c7",
+    "split_0006": "#7c3aed",
+    "split_0006_p3": "#059669",
+    "alert": "#e11d48",
+}
+
+SVG_STYLE = """
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+"""
+
+
+def esc(text: object) -> str:
+    return html.escape(str(text), quote=True)
+
+
+def load_ok_rows(rel_path: str) -> list[dict[str, str]]:
+    path = ROOT / rel_path
+    with path.open(encoding="utf-8") as f:
+        return [r for r in csv.DictReader(f) if r.get("status", "ok") == "ok"]
+
+
+def stats_summary(vals: list[float]) -> tuple[float, float, float]:
+    """Return (median, min, max)."""
+    return statistics.median(vals), min(vals), max(vals)
+
+
+def fmt_rate(val: float) -> str:
+    if val >= 10_000_000:
+        return f"{val / 1e6:.1f}M"
+    if val >= 1_000_000:
+        return f"{val / 1e6:.2f}M"
+    if val >= 10_000:
+        return f"{val / 1e3:.1f}k"
+    if val >= 1_000:
+        return f"{val / 1e3:.2f}k"
+    return f"{val:.0f}"
+
+
+def fmt_pct(val: float) -> str:
+    if val >= 1000:
+        return f"{val:,.0f}%"
+    if val >= 100:
+        return f"{val:.0f}%"
+    if val >= 10:
+        return f"{val:.1f}%"
+    return f"{val:.1f}%"
+
+
+def log_y(val: float, y_min_exp: float, y_max_exp: float, top: float, bottom: float) -> float:
+    lo = 10.0 ** y_min_exp
+    hi = 10.0 ** y_max_exp
+    clamped = max(lo, min(hi, val))
+    frac = (math.log10(clamped) - y_min_exp) / (y_max_exp - y_min_exp)
+    return bottom - frac * (bottom - top)
+
+
+def lin_y(val: float, y_min: float, y_max: float, top: float, bottom: float) -> float:
+    clamped = max(y_min, min(y_max, val))
+    frac = (clamped - y_min) / (y_max - y_min)
+    return bottom - frac * (bottom - top)
+
+
+def render_whisker(cx: float, y_lo: float, y_hi: float, cap_w: float = 4.0) -> str:
+    top_y = min(y_lo, y_hi)
+    bot_y = max(y_lo, y_hi)
+    if bot_y - top_y < 1.5:
+        return ""
+    return (
+        f'<line class="c-whisker" x1="{cx:.1f}" y1="{top_y:.1f}" x2="{cx:.1f}" y2="{bot_y:.1f}"/>'
+        f'<line class="c-whisker" x1="{cx - cap_w:.1f}" y1="{top_y:.1f}" x2="{cx + cap_w:.1f}" y2="{top_y:.1f}"/>'
+        f'<line class="c-whisker" x1="{cx - cap_w:.1f}" y1="{bot_y:.1f}" x2="{cx + cap_w:.1f}" y2="{bot_y:.1f}"/>'
+    )
+
+
+def render_legend(items: list[tuple[str, str]], x: float, y: float, step: float = 148.0) -> str:
+    parts = []
+    cur_x = x
+    for label, color in items:
+        parts.append(
+            f'<rect x="{cur_x:.1f}" y="{y - 9:.1f}" width="11" height="11" rx="2.5" fill="{color}"/>'
+            f'<text class="c-axis-lbl" x="{cur_x + 15:.1f}" y="{y:.1f}">{esc(label)}</text>'
+        )
+        cur_x += step
+    return "".join(parts)
+
+
+def wrap_svg(width: int, height: int, title: str, body: str) -> str:
+    return (
+        f'<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" '
+        f'viewBox="0 0 {width} {height}" role="img" aria-label="{esc(title)}">\n'
+        f"  <title>{esc(title)}</title>\n"
+        f"{SVG_STYLE}\n"
+        f'  <rect class="c-bg" x="0" y="0" width="{width}" height="{height}" rx="10"/>\n'
+        f"{body}\n"
+        f"</svg>\n"
+    )
+
+
+def build_exp1_chart() -> dict:
+    """Exp 1: Cold-start (prewarm=0s) vs 30s Steady State across 6.17 & 7.4."""
+    rows_617 = load_ok_rows("results/exp1_steady/v617/runs.csv")
+    rows_74 = load_ok_rows("results/exp1_steady/v74/runs.csv")
+    rows_oracle = load_ok_rows("results/exp3_oracle/stage2/runs.csv")
+
+    oracle_vals = [
+        float(r["anon_accesses_s"])
+        for r in rows_oracle
+        if r["mode"] == "oracle_64m" and float(r["ratio_r"]) == 1.25 and int(r["swappiness"]) == 60
+    ]
+    oracle_med = statistics.median(oracle_vals)
+
+    groups: dict[tuple[str, str], list[float]] = defaultdict(list)
+    for r in rows_617 + rows_74:
+        if r["observer"] == "stock":
+            groups[(r["kernel_label"], r["prewarm_s"])].append(float(r["anon_accesses_s"]))
+
+    kernels = [
+        ("6.17-base", "Linux 6.17 原版", "n=20"),
+        ("6.17-0006", "6.17 感測修復", "n=20"),
+        ("7.4-base", "7.4-rc3 原版", "n=10"),
+        ("7.4-fg", "7.4-rc3 細粒度", "n=10"),
+    ]
+    kernel_display = {k_id: k_lbl for k_id, k_lbl, _ in kernels}
+    w, h = 880, 380
+    pl, pt, pr, pb = 78, 84, 848, 305
+    y_min_e, y_max_e = 4.0, 8.0  # 10k .. 100M
+
+    els: list[str] = [
+        f'<text class="c-title" x="28" y="30">{esc("Exp 1｜冷啟動（未預熱 0s）與 30 秒穩態跨版本對比（純量測組，對數尺度）")}</text>',
+        f'<text class="c-sub" x="28" y="49">{esc("未預熱（0s）曾誤導為「修復退步」，預熱 3s 進入 30s 穩態後四個核心全數崩潰至 28.1k–32.0k /s（Oracle 45.4M /s）")}</text>',
+        render_legend([
+            ("冷啟動（未預熱 0s）", PALETTE["0006"]),
+            ("30 秒穩態（預熱 3s）", PALETTE["alert"]),
+        ], 28, 70, step=205),
+        f'<rect class="c-panel" x="{pl}" y="{pt}" width="{pr - pl}" height="{pb - pt}" rx="4"/>',
+    ]
+
+    for exp in range(4, 9):
+        y = log_y(10.0 ** exp, y_min_e, y_max_e, pt, pb)
+        lbl = {4: "10k", 5: "100k", 6: "1M", 7: "10M", 8: "100M"}[exp]
+        els.append(f'<line class="c-grid" x1="{pl}" y1="{y:.1f}" x2="{pr}" y2="{y:.1f}"/>')
+        els.append(f'<text class="c-tick" x="{pl - 8}" y="{y + 3.5:.1f}" text-anchor="end">{lbl}</text>')
+
+    oy = log_y(oracle_med, y_min_e, y_max_e, pt, pb)
+    els.append(f'<line class="c-ref" x1="{pl}" y1="{oy:.1f}" x2="{pr}" y2="{oy:.1f}"/>')
+    els.append(f'<text class="c-ref-lbl" x="{pr - 6}" y="{oy - 5:.1f}" text-anchor="end">Oracle ({fmt_rate(oracle_med)} /s)</text>')
+    els.append(f'<text class="c-axis-lbl" transform="rotate(-90 22 {(pt + pb) / 2:.1f})" x="22" y="{(pt + pb) / 2:.1f}" text-anchor="middle">匿名工作集吞吐量 (accesses/s, log10)</text>')
+
+    slot_w = (pr - pl) / len(kernels)
+    bar_w = 42.0
+    gap = 12.0
+    summary_lines = ["Exp 1 (無期間 stat 幹擾對照組):"]
+    for idx, (k_id, k_lbl, n_lbl) in enumerate(kernels):
+        gx = pl + (idx + 0.5) * slot_w
+        els.append(f'<text class="c-axis-lbl" x="{gx:.1f}" y="{pb + 18}" text-anchor="middle">{esc(k_lbl)}</text>')
+        els.append(f'<text class="c-val-muted" x="{gx:.1f}" y="{pb + 32}" text-anchor="middle">{esc(n_lbl)}</text>')
+        for j, (pw, color) in enumerate([("0.0", PALETTE["0006"]), ("3.0", PALETTE["alert"])]):
+            med, lo, hi = stats_summary(groups[(k_id, pw)])
+            summary_lines.append(f"  {kernel_display[k_id]} prewarm={pw}s: med={med:.1f} min={lo:.1f} max={hi:.1f}")
+            cx = gx + (j - 0.5) * (bar_w + gap)
+            bx = cx - bar_w / 2
+            by = log_y(med, y_min_e, y_max_e, pt, pb)
+            bh = max(1.0, pb - by)
+            els.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bar_w:.1f}" height="{bh:.1f}" rx="3" fill="{color}" fill-opacity="0.88"/>')
+            y_lo = log_y(lo, y_min_e, y_max_e, pt, pb)
+            y_hi = log_y(hi, y_min_e, y_max_e, pt, pb)
+            els.append(render_whisker(cx, y_lo, y_hi))
+            lbl_y = min(y_hi, by) - 5.0
+            els.append(f'<text class="c-val" x="{cx:.1f}" y="{max(pt + 11, lbl_y):.1f}" text-anchor="middle">{fmt_rate(med)}</text>')
+
+    els.append(f'<text class="c-note" x="28" y="362">資料來源：results/exp1_steady/v617/runs.csv、v74/runs.csv；誤差線顯示 min–max 範圍。冷啟動為短測暫態，穩態下全數出現 >1,400× 崩潰。</text>')
+    return {
+        "id": "exp1_coldstart_vs_steady",
+        "title": "Exp 1｜冷啟動與 30 秒穩態跨版本對比",
+        "caption": "在未預熱（0s）冷啟動時，Linux 6.17 原版與 7.4-rc3 看似保留較多匿名效能；進入預熱 3s 後的 30 秒穩態後，四個核心中位數全數跌至 28.1k–32.0k accesses/s，證實早期差異屬於冷啟動假象。",
+        "caveat": "誤差線代表各組完整 min–max 實測區間（6.17 每組 n=20、7.4-rc3 每組 n=10）；Oracle 參考線取自 Exp 3 r=1.25 @ sw=60（45.4M /s）。",
+        "pages": ["charts", "outline", "proposal", "checkpoint1"],
+        "svg": wrap_svg(w, h, "Exp 1 冷啟動與 30 秒穩態跨版本對比", "\n".join(els)),
+        "raw_summary": "\n".join(summary_lines),
+    }
+
+
+def build_exp2_chart() -> dict:
+    """Exp 2: Bidirectional 3-arm causal shielding across (sw, rs)."""
+    rows_s2 = load_ok_rows("results/exp2_pid_diag/stage2/runs.csv")
+    rows_ai = load_ok_rows("results/exp2_pid_diag/anon_ignore/runs.csv")
+    groups: dict[tuple[int, int, str], list[float]] = defaultdict(list)
+    for r in rows_s2:
+        arm = "pi_file" if r["pid_ignore_file_type_ctrl"] == "1" else "both"
+        groups[(int(r["swappiness"]), int(r["recheck_shadow"]), arm)].append(float(r["anon_accesses_s"]))
+    for r in rows_ai:
+        if r["pid_ignore_anon_type_ctrl"] == "1":
+            groups[(int(r["swappiness"]), int(r["recheck_shadow"]), "pi_anon")].append(float(r["anon_accesses_s"]))
+
+    combos = [(sw, rs) for sw in (30, 60, 100, 150) for rs in (0, 1)]
+    w, h = 920, 400
+    pl, pt, pr, pb = 76, 86, 892, 320
+    y_min_e, y_max_e = 4.0, 8.0
+
+    els: list[str] = [
+        f'<text class="c-title" x="28" y="30">{esc("Exp 2｜雙向三臂訊號封鎖因果驗證（診斷儀表核心，120 筆，n=5／柱，對數尺度）")}</text>',
+        f'<text class="c-sub" x="28" y="49">{esc("封鎖檔案重讀訊號使 8/8 組全數恢復 42.2M–43.5M /s；反向封鎖匿名訊號使 8/8 組全面崩潰至 24.1k–27.4k /s")}</text>',
+        render_legend([
+            ("原始雙向回饋", PALETTE["base"]),
+            ("封鎖檔案訊號（僅留匿名）", PALETTE["0006_p3"]),
+            ("封鎖匿名訊號（僅留檔案）", PALETTE["alert"]),
+        ], 28, 71, step=240),
+        f'<rect class="c-panel" x="{pl}" y="{pt}" width="{pr - pl}" height="{pb - pt}" rx="4"/>',
+    ]
+
+    for exp in range(4, 9):
+        y = log_y(10.0 ** exp, y_min_e, y_max_e, pt, pb)
+        lbl = {4: "10k", 5: "100k", 6: "1M", 7: "10M", 8: "100M"}[exp]
+        els.append(f'<line class="c-grid" x1="{pl}" y1="{y:.1f}" x2="{pr}" y2="{y:.1f}"/>')
+        els.append(f'<text class="c-tick" x="{pl - 8}" y="{y + 3.5:.1f}" text-anchor="end">{lbl}</text>')
+    els.append(f'<text class="c-axis-lbl" transform="rotate(-90 22 {(pt + pb) / 2:.1f})" x="22" y="{(pt + pb) / 2:.1f}" text-anchor="middle">匿名工作集吞吐量 (accesses/s, log10)</text>')
+
+    slot_w = (pr - pl) / len(combos)
+    bar_w = 21.0
+    gap = 4.0
+    arm_display = {
+        "both": "原始雙向回饋",
+        "pi_file": "封鎖檔案訊號",
+        "pi_anon": "封鎖匿名訊號",
+    }
+    summary_lines = ["Exp 2 (120 runs, n=5/cell):"]
+    for idx, (sw, rs) in enumerate(combos):
+        rs_lbl = "含修復" if rs == 1 else "原感測"
+        gx = pl + (idx + 0.5) * slot_w
+        els.append(f'<text class="c-axis-lbl" x="{gx:.1f}" y="{pb + 18}" text-anchor="middle">sw={sw}</text>')
+        els.append(f'<text class="c-val-muted" x="{gx:.1f}" y="{pb + 31}" text-anchor="middle">{rs_lbl}</text>')
+        for j, (arm, color) in enumerate([("both", PALETTE["base"]), ("pi_file", PALETTE["0006_p3"]), ("pi_anon", PALETTE["alert"])]):
+            med, lo, hi = stats_summary(groups[(sw, rs, arm)])
+            summary_lines.append(f"  sw={sw} {rs_lbl} {arm_display[arm]}: med={med:.1f} min={lo:.1f} max={hi:.1f}")
+            cx = gx + (j - 1) * (bar_w + gap)
+            bx = cx - bar_w / 2
+            by = log_y(med, y_min_e, y_max_e, pt, pb)
+            bh = max(1.0, pb - by)
+            els.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bar_w:.1f}" height="{bh:.1f}" rx="2.5" fill="{color}" fill-opacity="0.88"/>')
+            # Stagger value labels slightly vertically on dense bars so arms never collide
+            y_off = -4.0
+            if j == 0 and med > 1e6:
+                lbl_y = max(pt + 11, by - 5.0)
+            else:
+                lbl_y = max(pt + 11, by + y_off)
+            if j == 1:
+                lbl_y = pt + 14 if by < pt + 22 else by - 5.0
+            els.append(f'<text class="c-val" x="{cx:.1f}" y="{lbl_y:.1f}" text-anchor="middle">{fmt_rate(med)}</text>')
+
+    els.append(f'<text class="c-note" x="28" y="382">資料來源：results/exp2_pid_diag/stage2/runs.csv（80 筆）與 anon_ignore/runs.csv（40 筆）。各柱顯示中位數（n=5）。</text>')
+    return {
+        "id": "exp2_symmetric_causality",
+        "title": "Exp 2｜雙向三臂訊號封鎖因果驗證",
+        "caption": "正向封鎖檔案重讀訊號後，8/8 組測試設定立即恢復 42.2M–43.5M /s（最高 1,551×）；反向封鎖匿名重讀訊號則連原本撐在高模式的低交換權重（sw=30/60）組別也全數崩至 24.1k–27.4k /s。",
+        "caveat": "使用診斷儀表核心實測。正式否證閘門判定類型選擇具雙向因果效應，但拒絕將「比例控制器對容量斷崖失明」視為唯一普遍機制。",
+        "pages": ["charts", "proposal", "checkpoint2"],
+        "svg": wrap_svg(w, h, "Exp 2 雙向三臂訊號封鎖因果驗證", "\n".join(els)),
+        "raw_summary": "\n".join(summary_lines),
+    }
+
+
+def build_exp3_chart() -> dict:
+    """Exp 3: Complementary failure across file ratios r in [0.9, 2.0] at sw=60."""
+    rows = [r for r in load_ok_rows("results/exp3_oracle/stage2/runs.csv") if int(r["swappiness"]) == 60]
+    g: dict[tuple[str, float], list[tuple[float, float]]] = defaultdict(list)
+    for r in rows:
+        g[(r["mode"], float(r["ratio_r"]))].append((float(r["anon_accesses_s"]), float(r["file_mib_s"])))
+
+    ratios = [0.9, 1.05, 1.25, 1.5, 2.0]
+    modes = [("default", "原版 MGLRU", PALETTE["base"]), ("0006", "感測對帳修復", PALETTE["0006"]), ("split_0006", "檔案放置分流", PALETTE["split_0006"])]
+    anon_pct: dict[tuple[str, float], float] = {}
+    file_pct: dict[tuple[str, float], float] = {}
+    summary_lines = ["Exp 3 (sw=60, % of Oracle):"]
+    for rv in ratios:
+        oa = statistics.median(v[0] for v in g[("oracle_64m", rv)])
+        of = statistics.median(v[1] for v in g[("oracle_64m", rv)])
+        for m, lbl, _ in modes:
+            a = statistics.median(v[0] for v in g[(m, rv)]) / oa * 100.0
+            f_ = statistics.median(v[1] for v in g[(m, rv)]) / of * 100.0
+            anon_pct[(m, rv)] = a
+            file_pct[(m, rv)] = f_
+            summary_lines.append(f"  r={rv} {lbl}: anon={a:.2f}% file={f_:.2f}%")
+
+    w, h = 920, 405
+    pl1, pr1 = 64, 444
+    pl2, pr2 = 514, 894
+    pt, pb = 92, 326
+
+    els: list[str] = [
+        f'<text class="c-title" x="28" y="30">{esc("Exp 3｜跨檔案倍率 r ∈ [0.9, 2.0] 之「互補性失效」（相對 Oracle %，sw=60）")}</text>',
+        f'<text class="c-sub" x="28" y="49">{esc("沒有現成單一策略能同時在整個掃描範圍通過雙 90% 門檻：原版與感測修復在 r ≤ 1.25 殺死匿名；檔案放置分流則在 r ≥ 1.5 翻船")}</text>',
+        render_legend([(lbl, col) for _, lbl, col in modes], 28, 72, step=165),
+        f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
+        f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
+        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">匿名運算工作集吞吐量（% of Oracle）</text>',
+        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">檔案快取循序吞吐量（% of Oracle，上方截斷標註溢位）</text>',
+    ]
+
+    # Left panel: 0..120%
+    for tick in (0, 30, 60, 90, 120):
+        y = lin_y(tick, 0, 120, pt, pb)
+        els.append(f'<line class="c-grid" x1="{pl1}" y1="{y:.1f}" x2="{pr1}" y2="{y:.1f}"/>')
+        els.append(f'<text class="c-tick" x="{pl1 - 6}" y="{y + 3.5:.1f}" text-anchor="end">{tick}%</text>')
+    y90_1 = lin_y(90, 0, 120, pt, pb)
+    els.append(f'<line class="c-ref" x1="{pl1}" y1="{y90_1:.1f}" x2="{pr1}" y2="{y90_1:.1f}"/>')
+    els.append(f'<text class="c-ref-lbl" x="{pl1 + 6}" y="{y90_1 - 4:.1f}">90% 達標線</text>')
+
+    # Right panel: 0..230%
+    for tick in (0, 50, 100, 150, 200):
+        y = lin_y(tick, 0, 230, pt, pb)
+        els.append(f'<line class="c-grid" x1="{pl2}" y1="{y:.1f}" x2="{pr2}" y2="{y:.1f}"/>')
+        els.append(f'<text class="c-tick" x="{pl2 - 6}" y="{y + 3.5:.1f}" text-anchor="end">{tick}%</text>')
+    y90_2 = lin_y(90, 0, 230, pt, pb)
+    els.append(f'<line class="c-ref" x1="{pl2}" y1="{y90_2:.1f}" x2="{pr2}" y2="{y90_2:.1f}"/>')
+    els.append(f'<text class="c-ref-lbl" x="{pr2 - 6}" y="{y90_2 - 4:.1f}" text-anchor="end">90% 達標線</text>')
+
+    slot1 = (pr1 - pl1) / len(ratios)
+    slot2 = (pr2 - pl2) / len(ratios)
+    bw = 19.0
+    gap = 3.0
+    for idx, rv in enumerate(ratios):
+        r_lbl = f"r={rv}"
+        gx1 = pl1 + (idx + 0.5) * slot1
+        gx2 = pl2 + (idx + 0.5) * slot2
+        els.append(f'<text class="c-axis-lbl" x="{gx1:.1f}" y="{pb + 18}" text-anchor="middle">{r_lbl}</text>')
+        els.append(f'<text class="c-axis-lbl" x="{gx2:.1f}" y="{pb + 18}" text-anchor="middle">{r_lbl}</text>')
+        for j, (m, _, col) in enumerate(modes):
+            cx1 = gx1 + (j - 1) * (bw + gap)
+            val1 = anon_pct[(m, rv)]
+            y1 = lin_y(val1, 0, 120, pt, pb)
+            bh1 = max(1.0, pb - y1)
+            els.append(f'<rect x="{cx1 - bw / 2:.1f}" y="{y1:.1f}" width="{bw:.1f}" height="{bh1:.1f}" rx="2" fill="{col}" fill-opacity="0.88"/>')
+            els.append(f'<text class="c-val" x="{cx1:.1f}" y="{max(pt + 10, y1 - 4):.1f}" text-anchor="middle">{val1:.0f}%</text>')
+
+            cx2 = gx2 + (j - 1) * (bw + gap)
+            val2 = file_pct[(m, rv)]
+            capped = min(val2, 218.0)
+            y2 = lin_y(capped, 0, 230, pt, pb)
+            bh2 = max(1.0, pb - y2)
+            els.append(f'<rect x="{cx2 - bw / 2:.1f}" y="{y2:.1f}" width="{bw:.1f}" height="{bh2:.1f}" rx="2" fill="{col}" fill-opacity="0.88"/>')
+            if val2 > 230:
+                els.append(f'<text class="c-badge-txt" x="{cx2:.1f}" y="{y2 - 4:.1f}" text-anchor="middle">~{val2 / 1000:.0f}k%</text>')
+            else:
+                els.append(f'<text class="c-val" x="{cx2:.1f}" y="{max(pt + 10, y2 - 4):.1f}" text-anchor="middle">{val2:.0f}%</text>')
+
+    els.append(f'<text class="c-note" x="28" y="384">資料來源：results/exp3_oracle/stage2/runs.csv（n=5／格）。註：r=0.9 時原版與感測修復皆踢出匿名頁留住整檔（26,006% / 25,980%），匿名僅 0.17% 不及格。</text>')
+    return {
+        "id": "exp3_complementary_failure",
+        "title": "Exp 3｜跨檔案倍率之互補性失效",
+        "caption": "原版 MGLRU 與感測對帳修復在 r ≤ 1.25 時犧牲熱匿名工作集（0.06%–0.17% Oracle，僅原版 r=1.25 不穩）；檔案放置分流雖在 r ≤ 1.25 雙贏，卻於 r ≥ 1.5 使匿名崩至 0.16% / 0.13%；r=2.0 三者皆未同時過 90%。",
+        "caveat": "右圖在 r=0.9 對超出 230% 的原版（26,006%）與感測對帳修復（25,980%）以截斷標註處理，以便其餘 r=1.05–2.0 的 83%–200% 差異清楚可讀。",
+        "pages": ["charts", "outline", "proposal", "checkpoint2"],
+        "svg": wrap_svg(w, h, "Exp 3 跨檔案倍率互補性失效", "\n".join(els)),
+        "raw_summary": "\n".join(summary_lines),
+    }
+
+
+def build_exp4_stage3_chart() -> dict:
+    """Exp 4 Stage 3 (v3, 175 runs): 2x2 ablation across r (sw=60) and sw (r=1.25)."""
+    rows4 = load_ok_rows("results/exp4_pillar3/stage3_v3/runs.csv")
+    rows3 = load_ok_rows("results/exp3_oracle/stage2/runs.csv")
+    g: dict[tuple[str, float, int], list[tuple[float, float]]] = defaultdict(list)
+    for r in rows3:
+        if r["mode"] == "oracle_64m":
+            g[(r["mode"], float(r["ratio_r"]), int(r["swappiness"]))].append((float(r["anon_accesses_s"]), float(r["file_mib_s"])))
+    for r in rows4:
+        g[(r["mode"], float(r["ratio_r"]), int(r["swappiness"]))].append((float(r["anon_accesses_s"]), float(r["file_mib_s"])))
+
+    modes = [
+        ("0006", "感測對帳修復", PALETTE["0006"]),
+        ("0006_p3", "控制層保護", PALETTE["0006_p3"]),
+        ("split_0006", "檔案放置分流", PALETTE["split_0006"]),
+        ("split_0006_p3", "正交雙機制（分流＋控制）", PALETTE["split_0006_p3"]),
+    ]
+
+    w, h = 920, 410
+    pl1, pr1 = 62, 536
+    pl2, pr2 = 594, 896
+    pt, pb = 94, 332
+
+    els: list[str] = [
+        f'<text class="c-title" x="28" y="30">{esc("Exp 4｜2×2 正交消融（第 3 版消融核心 Stage 3，175 筆）：檔案倍率與高 swappiness 協同")}</text>',
+        f'<text class="c-sub" x="28" y="49">{esc("控制層匿名保護與檔案放置分流正交結合後，於 r=1.25 × sw=150 達成 613× 超加性協同（95.2% / 109.5% Oracle）")}</text>',
+        render_legend([(lbl, col) for _, lbl, col in modes], 28, 72, step=182),
+        f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
+        f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
+        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">sw=60 跨檔案倍率（匿名 % of Oracle）</text>',
+        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">r=1.25 高 swappiness 協同（匿名 % of Oracle）</text>',
+    ]
+
+    for pl, pr, is_left in [(pl1, pr1, True), (pl2, pr2, False)]:
+        for tick in (0, 25, 50, 75, 100):
+            y = lin_y(tick, 0, 115, pt, pb)
+            els.append(f'<line class="c-grid" x1="{pl}" y1="{y:.1f}" x2="{pr}" y2="{y:.1f}"/>')
+            if is_left or tick in (0, 50, 100):
+                els.append(f'<text class="c-tick" x="{pl - 6}" y="{y + 3.5:.1f}" text-anchor="end">{tick}%</text>')
+        y90 = lin_y(90, 0, 115, pt, pb)
+        els.append(f'<line class="c-ref" x1="{pl}" y1="{y90:.1f}" x2="{pr}" y2="{y90:.1f}"/>')
+        if is_left:
+            els.append(f'<text class="c-ref-lbl" x="{pl + 6}" y="{y90 - 4:.1f}">90% 達標線</text>')
+
+    ratios = [0.9, 1.05, 1.25, 1.5, 2.0]
+    slot1 = (pr1 - pl1) / len(ratios)
+    bw1 = 16.5
+    gap1 = 2.5
+    summary_lines = ["Exp 4 Stage 3 (第 3 版消融核心, anon % of Oracle):"]
+    for idx, rv in enumerate(ratios):
+        oa = statistics.median(v[0] for v in g[("oracle_64m", rv, 60)])
+        gx = pl1 + (idx + 0.5) * slot1
+        els.append(f'<text class="c-axis-lbl" x="{gx:.1f}" y="{pb + 18}" text-anchor="middle">r={rv}</text>')
+        for j, (m, lbl, col) in enumerate(modes):
+            val = statistics.median(v[0] for v in g[(m, rv, 60)]) / oa * 100.0
+            summary_lines.append(f"  sw=60 r={rv} {lbl}: anon={val:.2f}%")
+            cx = gx + (j - 1.5) * (bw1 + gap1)
+            y = lin_y(val, 0, 115, pt, pb)
+            els.append(f'<rect x="{cx - bw1 / 2:.1f}" y="{y:.1f}" width="{bw1:.1f}" height="{max(1.0, pb - y):.1f}" rx="2" fill="{col}" fill-opacity="0.88"/>')
+            els.append(f'<text class="c-val" x="{cx:.1f}" y="{max(pt + 10, y - 4):.1f}" text-anchor="middle">{val:.0f}</text>')
+
+    sws = [60, 100, 150]
+    slot2 = (pr2 - pl2) / len(sws)
+    bw2 = 17.5
+    gap2 = 2.5
+    for idx, sw in enumerate(sws):
+        oa = statistics.median(v[0] for v in g[("oracle_64m", 1.25, sw)])
+        gx = pl2 + (idx + 0.5) * slot2
+        els.append(f'<text class="c-axis-lbl" x="{gx:.1f}" y="{pb + 18}" text-anchor="middle">sw={sw}</text>')
+        for j, (m, lbl, col) in enumerate(modes):
+            val = statistics.median(v[0] for v in g[(m, 1.25, sw)]) / oa * 100.0
+            summary_lines.append(f"  r=1.25 sw={sw} {lbl}: anon={val:.2f}%")
+            cx = gx + (j - 1.5) * (bw2 + gap2)
+            y = lin_y(val, 0, 115, pt, pb)
+            els.append(f'<rect x="{cx - bw2 / 2:.1f}" y="{y:.1f}" width="{bw2:.1f}" height="{max(1.0, pb - y):.1f}" rx="2" fill="{col}" fill-opacity="0.88"/>')
+            els.append(f'<text class="c-val" x="{cx:.1f}" y="{max(pt + 10, y - 4):.1f}" text-anchor="middle">{val:.0f}</text>')
+
+    els.append(f'<text class="c-note" x="28" y="388">資料來源：results/exp4_pillar3/stage3_v3/runs.csv（n=5／格）。誠實範圍：此圖為第 3 版消融核心（r=2.0 @ sw=60 為 74.7%/80.6%）；凍結版完整矩陣尚未重跑。</text>')
+    return {
+        "id": "exp4_stage3_ablation",
+        "title": "Exp 4｜2×2 正交消融（第 3 版消融核心 Stage 3）",
+        "caption": "2×2 消融驗證檔案放置分流與控制層匿名保護的互補協同：在高交換傾向 r=1.25 @ sw=150 下，單獨控制層保護為 32.4%、單獨檔案放置分流為 0.2%，正交雙機制躍升至 95.2% Oracle。",
+        "caveat": "對應第 3 版消融核心（初期控制層保護搭配初版老化解鎖），當時 160 MiB 大熱集保護亦受限，促成後續 v4→凍結版迭代；凍結版尚未執行完整 175 筆 Stage 3 矩陣。",
+        "pages": ["charts", "checkpoint3"],
+        "svg": wrap_svg(w, h, "Exp 4 2x2 正交消融 Stage 3", "\n".join(els)),
+        "raw_summary": "\n".join(summary_lines),
+    }
+
+
+def build_exp4_evolution_chart() -> dict:
+    """Exp 4 evolution v3 -> v4 -> v5 -> v5b on 160m & r=1.25."""
+    def load_anon(path: str, case_filter: str | None = None) -> dict[tuple[str, int], list[float]]:
+        g: dict[tuple[str, int], list[float]] = defaultdict(list)
+        for r in load_ok_rows(path):
+            if case_filter and r.get("case") != case_filter:
+                continue
+            g[(r["mode"], int(r["swappiness"]))].append(float(r["anon_accesses_s"]))
+        return g
+
+    d_160m = {
+        "v3": load_anon("results/exp4_pillar3/regress_v3/runs.csv", "large_hot_anon_160m"),
+        "v4": load_anon("results/exp4_pillar3/v4_eval_160m/runs.csv"),
+        "v5": load_anon("results/exp4_pillar3/v5_eval_160m/runs.csv"),
+        "v5b": load_anon("results/exp4_pillar3/v5b_eval_160m/runs.csv"),
+    }
+    d_r125 = {
+        "v4": load_anon("results/exp4_pillar3/v4_eval_r125/runs.csv"),
+        "v5": load_anon("results/exp4_pillar3/v5_eval_r125/runs.csv"),
+        "v5b": load_anon("results/exp4_pillar3/v5b_eval_r125/runs.csv"),
+    }
+
+    w, h = 920, 405
+    pl1, pr1 = 72, 434
+    pl2, pr2 = 504, 896
+    pt, pb = 92, 328
+    y_min_e, y_max_e = 4.0, 8.0
+
+    els: list[str] = [
+        f'<text class="c-title" x="28" y="30">{esc("Exp 4｜機制演進（v3 → v4 → v5 → 凍結版）：160 MiB 大熱集突破與 r=1.25 針對性驗證")}</text>',
+        f'<text class="c-sub" x="28" y="49">{esc("v5 加入兩階段保護與雙重不變數消除 160 MiB 鎖死（跳升 ~800×），凍結版補上 seqcount 與記憶體屏障修正後維持零崩潰（42/42 通過，不含 r=2.0）")}</text>',
+        render_legend([
+            ("僅控制層保護", PALETTE["0006_p3"]),
+            ("正交雙機制（分流＋控制）", PALETTE["split_0006_p3"]),
+        ], 28, 72, step=215),
+        f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
+        f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
+        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">160 MiB 大熱集對抗護欄（對數尺度，n=3 / 凍結版 n=5）</text>',
+        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">r=1.25 針對性效能驗證（線性 0–50 M/s，n=3）</text>',
+    ]
+
+    for exp in range(4, 9):
+        y = log_y(10.0 ** exp, y_min_e, y_max_e, pt, pb)
+        lbl = {4: "10k", 5: "100k", 6: "1M", 7: "10M", 8: "100M"}[exp]
+        els.append(f'<line class="c-grid" x1="{pl1}" y1="{y:.1f}" x2="{pr1}" y2="{y:.1f}"/>')
+        els.append(f'<text class="c-tick" x="{pl1 - 6}" y="{y + 3.5:.1f}" text-anchor="end">{lbl}</text>')
+
+    for tick in (0, 10, 20, 30, 40, 50):
+        y = lin_y(tick, 0, 50, pt, pb)
+        els.append(f'<line class="c-grid" x1="{pl2}" y1="{y:.1f}" x2="{pr2}" y2="{y:.1f}"/>')
+        els.append(f'<text class="c-tick" x="{pl2 - 6}" y="{y + 3.5:.1f}" text-anchor="end">{tick}M</text>')
+
+    ver_display = {"v3": "v3", "v4": "v4", "v5": "v5", "v5b": "凍結版"}
+    mode_display = {"0006_p3": "僅控制層保護", "split_0006_p3": "正交雙機制"}
+    vers1 = ["v3", "v4", "v5", "v5b"]
+    slot1 = (pr1 - pl1) / len(vers1)
+    bw1 = 26.0
+    gap1 = 6.0
+    summary_lines = ["Exp 4 機制演進 (v3 -> v4 -> v5 -> 凍結版):"]
+    for idx, ver in enumerate(vers1):
+        gx = pl1 + (idx + 0.5) * slot1
+        els.append(f'<text class="c-axis-lbl" x="{gx:.1f}" y="{pb + 18}" text-anchor="middle">{ver_display[ver]}</text>')
+        for j, (m, col) in enumerate([("0006_p3", PALETTE["0006_p3"]), ("split_0006_p3", PALETTE["split_0006_p3"])]):
+            med, lo, hi = stats_summary(d_160m[ver][(m, 60)])
+            summary_lines.append(f"  160m {ver_display[ver]} {mode_display[m]}: med={med:.1f} min={lo:.1f} max={hi:.1f}")
+            cx = gx + (j - 0.5) * (bw1 + gap1)
+            by = log_y(med, y_min_e, y_max_e, pt, pb)
+            els.append(f'<rect x="{cx - bw1 / 2:.1f}" y="{by:.1f}" width="{bw1:.1f}" height="{max(1.0, pb - by):.1f}" rx="2.5" fill="{col}" fill-opacity="0.88"/>')
+            y_lo = log_y(lo, y_min_e, y_max_e, pt, pb)
+            y_hi = log_y(hi, y_min_e, y_max_e, pt, pb)
+            els.append(render_whisker(cx, y_lo, y_hi))
+            lbl_y = max(pt + 11, min(y_hi, by) - 5.0)
+            els.append(f'<text class="c-val" x="{cx:.1f}" y="{lbl_y:.1f}" text-anchor="middle">{fmt_rate(med)}</text>')
+
+    r125_groups = [("v4", 60), ("v5", 60), ("v5b", 60), ("v4", 150), ("v5", 150), ("v5b", 150)]
+    slot2 = (pr2 - pl2) / len(r125_groups)
+    bw2 = 20.0
+    gap2 = 4.0
+    for idx, (ver, sw) in enumerate(r125_groups):
+        gx = pl2 + (idx + 0.5) * slot2
+        els.append(f'<text class="c-axis-lbl" x="{gx:.1f}" y="{pb + 17}" text-anchor="middle">{ver_display[ver]}</text>')
+        els.append(f'<text class="c-val-muted" x="{gx:.1f}" y="{pb + 30}" text-anchor="middle">sw={sw}</text>')
+        for j, (m, col) in enumerate([("0006_p3", PALETTE["0006_p3"]), ("split_0006_p3", PALETTE["split_0006_p3"])]):
+            med, lo, hi = stats_summary(d_r125[ver][(m, sw)])
+            summary_lines.append(f"  r1.25 sw={sw} {ver_display[ver]} {mode_display[m]}: med={med / 1e6:.2f}M min={lo / 1e6:.2f}M max={hi / 1e6:.2f}M")
+            cx = gx + (j - 0.5) * (bw2 + gap2)
+            by = lin_y(med / 1e6, 0, 50, pt, pb)
+            els.append(f'<rect x="{cx - bw2 / 2:.1f}" y="{by:.1f}" width="{bw2:.1f}" height="{max(1.0, pb - by):.1f}" rx="2.5" fill="{col}" fill-opacity="0.88"/>')
+            y_lo = lin_y(lo / 1e6, 0, 50, pt, pb)
+            y_hi = lin_y(hi / 1e6, 0, 50, pt, pb)
+            els.append(render_whisker(cx, y_lo, y_hi, cap_w=3.0))
+            lbl_y = max(pt + 11, min(y_hi, by) - 4.0)
+            els.append(f'<text class="c-val" x="{cx:.1f}" y="{lbl_y:.1f}" text-anchor="middle">{med / 1e6:.1f}M</text>')
+
+    els.append(f'<text class="c-note" x="28" y="386">資料來源：results/exp4_pillar3/{{regress_v3,v4_eval_*,v5_eval_*,v5b_eval_*}}/runs.csv。凍結版 42 筆針對性驗證全通過（另含 20 筆五類護欄），不含 r=2.0。</text>')
+    return {
+        "id": "exp4_v3_to_v5b_evolution",
+        "title": "Exp 4｜機制演進（v3 → v4 → v5 → 凍結版）",
+        "caption": "針對大熱工作集（160 MiB / 256 MiB），v3 與 v4 因動態配額誤判而鎖死在 0.03–0.57M /s；v5 改為兩階段保護後跳升至 27.3–28.6M /s，凍結版補上 seqcount 與記憶體屏障修補後維持 25.0–25.2M /s 且 r=1.25 達 37.6–43.6M /s。",
+        "caveat": "右側 r=1.25 為線性 M/s；凍結版針對性驗證共 42 筆（大熱集 10 筆、五類對抗護欄 20 筆、r=1.25 12 筆），全數 zero crash / zero OOM。",
+        "pages": ["charts", "outline", "design0008", "checkpoint3"],
+        "svg": wrap_svg(w, h, "Exp 4 機制演進 v3 至凍結版", "\n".join(els)),
+        "raw_summary": "\n".join(summary_lines),
+    }
+
+
+def build_exp5_chart() -> dict:
+    """Exp 5: Bare-metal llama.cpp 6+1+1 isolated 6-arm benchmark (bm_mixed_clean_v1)."""
+    rows = load_ok_rows("results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv")
+    g: dict[tuple[str, str], list[tuple[float, float | None, float, float]]] = defaultdict(list)
+    for r in rows:
+        anon = float(r["anon_accesses_s"]) if r["anon_accesses_s"] not in ("", None) else None
+        g[(r["workload"], r["mode"])].append((float(r["llama_tg_ts"]), anon, float(r["pgmajfault"]), float(r["pswpin"])))
+
+    modes = [
+        ("classic_lru", "傳統 LRU", PALETTE["classic_lru"]),
+        ("base", "原版", PALETTE["base"]),
+        ("0006", "感測修復", PALETTE["0006"]),
+        ("0006_p3", "控制保護", PALETTE["0006_p3"]),
+        ("split_0006", "檔案分流", PALETTE["split_0006"]),
+        ("split_0006_p3", "正交雙機制", PALETTE["split_0006_p3"]),
+    ]
+
+    w, h = 920, 415
+    pl1, pr1 = 62, 434
+    pl2, pr2 = 504, 896
+    pt, pb = 94, 326
+
+    els: list[str] = [
+        f'<text class="c-title" x="28" y="30">{esc("Exp 5｜真實世界 llama.cpp 實測（實體機 6+1+1 隔離 6 臂對照，60 筆，n=5／組）")}</text>',
+        f'<text class="c-sub" x="28" y="49">{esc("正交雙機制於單獨（1.575 t/s，2.68×）與混載（1.459 t/s＋21.74M/s，2.12×／30.2×）雙雙領先，並消除檔案分流尾端抖動")}</text>',
+        render_legend([(lbl, col) for _, lbl, col in modes], 28, 72, step=142),
+        f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
+        f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
+        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">單獨推論生成速率（tokens/s，線性）</text>',
+        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">混載干擾下匿名熱集與推論速率（M/s ＋ tg）</text>',
+    ]
+
+    for tick in (0.0, 0.5, 1.0, 1.5, 2.0):
+        y = lin_y(tick, 0.0, 2.0, pt, pb)
+        els.append(f'<line class="c-grid" x1="{pl1}" y1="{y:.1f}" x2="{pr1}" y2="{y:.1f}"/>')
+        els.append(f'<text class="c-tick" x="{pl1 - 6}" y="{y + 3.5:.1f}" text-anchor="end">{tick:.1f}</text>')
+
+    for tick in (0, 10, 20, 30):
+        y = lin_y(tick, 0, 30, pt, pb)
+        els.append(f'<line class="c-grid" x1="{pl2}" y1="{y:.1f}" x2="{pr2}" y2="{y:.1f}"/>')
+        els.append(f'<text class="c-tick" x="{pl2 - 6}" y="{y + 3.5:.1f}" text-anchor="end">{tick}M</text>')
+
+    slot1 = (pr1 - pl1) / len(modes)
+    slot2 = (pr2 - pl2) / len(modes)
+    bw = 36.0
+    summary_lines = ["Exp 5 實體機 6+1+1 隔離實測 (60 runs, n=5/arm):"]
+    for idx, (m, lbl, col) in enumerate(modes):
+        solo_tgs = [v[0] for v in g[("llama_solo", m)]]
+        solo_maj = statistics.median(v[2] for v in g[("llama_solo", m)])
+        med_tg, lo_tg, hi_tg = stats_summary(solo_tgs)
+        summary_lines.append(f"  單獨推論 {lbl}: tg_med={med_tg:.3f} (min={lo_tg:.3f}, max={hi_tg:.3f}) majflt={solo_maj:.0f}")
+        cx1 = pl1 + (idx + 0.5) * slot1
+        by1 = lin_y(med_tg, 0.0, 2.0, pt, pb)
+        els.append(f'<rect x="{cx1 - bw / 2:.1f}" y="{by1:.1f}" width="{bw:.1f}" height="{max(1.0, pb - by1):.1f}" rx="3" fill="{col}" fill-opacity="0.88"/>')
+        y_lo1 = lin_y(lo_tg, 0.0, 2.0, pt, pb)
+        y_hi1 = lin_y(hi_tg, 0.0, 2.0, pt, pb)
+        els.append(render_whisker(cx1, y_lo1, y_hi1))
+        els.append(f'<text class="c-val" x="{cx1:.1f}" y="{max(pt + 11, min(y_hi1, by1) - 5):.1f}" text-anchor="middle">{med_tg:.2f}</text>')
+        els.append(f'<text class="c-axis-lbl" x="{cx1:.1f}" y="{pb + 17}" text-anchor="middle">{esc(lbl)}</text>')
+        els.append(f'<text class="c-val-muted" x="{cx1:.1f}" y="{pb + 30}" text-anchor="middle">maj:{solo_maj / 1e6:.2f}M</text>')
+
+        mix_anons = [v[1] for v in g[("llama_mixed_anon", m)] if v[1] is not None]
+        mix_tgs = [v[0] for v in g[("llama_mixed_anon", m)]]
+        mix_swp = statistics.median(v[3] for v in g[("llama_mixed_anon", m)])
+        med_a, lo_a, hi_a = stats_summary(mix_anons)
+        med_mtg = statistics.median(mix_tgs)
+        summary_lines.append(f"  混載干擾 {lbl}: anon_med={med_a / 1e6:.2f}M (min={lo_a / 1e6:.2f}M, max={hi_a / 1e6:.2f}M) tg={med_mtg:.3f} pswpin={mix_swp:.0f}")
+        cx2 = pl2 + (idx + 0.5) * slot2
+        by2 = lin_y(med_a / 1e6, 0, 30, pt, pb)
+        els.append(f'<rect x="{cx2 - bw / 2:.1f}" y="{by2:.1f}" width="{bw:.1f}" height="{max(1.0, pb - by2):.1f}" rx="3" fill="{col}" fill-opacity="0.88"/>')
+        y_lo2 = lin_y(lo_a / 1e6, 0, 30, pt, pb)
+        y_hi2 = lin_y(hi_a / 1e6, 0, 30, pt, pb)
+        els.append(render_whisker(cx2, y_lo2, y_hi2))
+        els.append(f'<text class="c-val" x="{cx2:.1f}" y="{max(pt + 11, min(y_hi2, by2) - 5):.1f}" text-anchor="middle">{med_a / 1e6:.1f}M</text>')
+        els.append(f'<text class="c-axis-lbl" x="{cx2:.1f}" y="{pb + 17}" text-anchor="middle">{esc(lbl)}</text>')
+        els.append(f'<text class="c-val-muted" x="{cx2:.1f}" y="{pb + 30}" text-anchor="middle">tg:{med_mtg:.2f}</text>')
+
+    els.append(f'<text class="c-note" x="28" y="382">資料來源：results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv（60 筆 ok，0 OOM，Qwen3-8B Q8_0，6+1+1 CPU 隔離）。</text>')
+    els.append(f'<text class="c-note" x="28" y="398">重點對照：檔案分流混載匿名最小值跌至 16.01M/s（pswpin 243.6k）；正交雙機制 5/5 輪皆穩守 20.89–22.60M/s（最大 pswpin 62.4k）＋ 1.46 tok/s。</text>')
+    return {
+        "id": "exp5_llamacpp_summary",
+        "title": "Exp 5｜真實世界 llama.cpp 實測（實體機 6+1+1 隔離 6 臂對照）",
+        "caption": "排除首輪 CPU 超額干擾並補齊傳統 LRU 對照後，正交雙機制在單獨推論達 1.575 tok/s（原版 MGLRU 2.68×、傳統 LRU 3.77×），在混載下同步達成 1.459 tok/s 與 21.74 M/s（2.12× 與 30.2×，pswpin 降 98.7%），且消除了僅檔案分流在混載下的匿名尾端抖動。",
+        "caveat": "實體機 8 核心（nosmt）將推論 6 執行緒綁定 CPU 0–5、匿名工作集綁定 CPU 6、CPU 7 留空（未另外手動綁定 NVMe IRQ）；誤差線為 5 輪完整 min–max 區間。",
+        "pages": ["charts", "outline", "checkpoint4"],
+        "svg": wrap_svg(w, h, "Exp 5 真實世界 llama.cpp 實測", "\n".join(els)),
+        "raw_summary": "\n".join(summary_lines),
+    }
+
+
+def build_lru_friendly_chart() -> dict:
+    """LRU-friendly workload regression suite (90 KVM runs): % file ops delta & mixed hot anon."""
+    rows = load_ok_rows("results/exp4_pillar3/lru_friendly_v1/runs.csv")
+    g: dict[tuple[str, str], list[tuple[float, float | None, float]]] = defaultdict(list)
+    for r in rows:
+        anon = float(r["anon_accesses_s"]) if r["anon_accesses_s"] not in ("", None) else None
+        g[(r["case"], r["mode"])].append((float(r["file_ops_s"]), anon, float(r["cg_read_mib"])))
+
+    cases = [
+        ("zipf_file_solo_mmap", "Zipf mmap"),
+        ("zipf_file_solo_pread", "Zipf pread"),
+        ("file_phase_shift_lru", "相變切換"),
+        ("zipf_file_plus_hot_anon", "Zipf+熱匿名"),
+        ("zipf_file_plus_idle_anon", "Zipf+閒置"),
+    ]
+    left_modes = [
+        ("classic_lru", "傳統 LRU", PALETTE["classic_lru"]),
+        ("0006_p3", "控制保護", PALETTE["0006_p3"]),
+        ("split_0006", "檔案分流", PALETTE["split_0006"]),
+        ("split_0006_p3", "正交雙機制", PALETTE["split_0006_p3"]),
+    ]
+    right_modes = [
+        ("classic_lru", "傳統 LRU", PALETTE["classic_lru"]),
+        ("base", "原版", PALETTE["base"]),
+        ("0006", "感測修復", PALETTE["0006"]),
+        ("0006_p3", "控制保護", PALETTE["0006_p3"]),
+        ("split_0006", "檔案分流", PALETTE["split_0006"]),
+        ("split_0006_p3", "正交雙機制", PALETTE["split_0006_p3"]),
+    ]
+
+    w, h = 920, 425
+    pl1, pr1 = 58, 496
+    pl2, pr2 = 556, 896
+    pt, pb = 94, 326
+
+    els: list[str] = [
+        f'<text class="c-title" x="28" y="30">{esc("Exp 4｜LRU-Friendly 工作負載回歸評估（KVM，90 筆，n=3／組）")}</text>',
+        f'<text class="c-sub" x="28" y="49">{esc("控制保護於純檔案／閒置匿名全程零回歸（-0.4%..+0.3%）；檔案分流在純 pread Zipf 現 -13.2% 局部回歸，mmap 與混載則大勝")}</text>',
+        render_legend([(lbl, col) for _, lbl, col in right_modes], 28, 72, step=142),
+        f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
+        f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
+        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">檔案吞吐相對原版 MGLRU 變化（%，5 類工作負載）</text>',
+        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">雙熱集混載（384M 檔＋64M 匿名）匿名吞吐與檔速</text>',
+    ]
+
+    # Left panel: diverging -60% .. +65%
+    for tick in (-50, -25, 0, 25, 50):
+        y = lin_y(tick, -60.0, 65.0, pt, pb)
+        cls = "c-axis" if tick == 0 else "c-grid"
+        els.append(f'<line class="{cls}" x1="{pl1}" y1="{y:.1f}" x2="{pr1}" y2="{y:.1f}"/>')
+        els.append(f'<text class="c-tick" x="{pl1 - 6}" y="{y + 3.5:.1f}" text-anchor="end">{tick:+d}%</text>')
+
+    y_zero = lin_y(0.0, -60.0, 65.0, pt, pb)
+    slot1 = (pr1 - pl1) / len(cases)
+    bw1 = 16.0
+    gap1 = 3.0
+    summary_lines = ["Exp 4 LRU-friendly 回歸評估 (90 runs, n=3/cell):"]
+    for idx, (cid, clbl) in enumerate(cases):
+        base_ops = statistics.median(v[0] for v in g[(cid, "base")])
+        gx = pl1 + (idx + 0.5) * slot1
+        els.append(f'<text class="c-axis-lbl" x="{gx:.1f}" y="{pb + 18}" text-anchor="middle">{esc(clbl)}</text>')
+        for j, (m, mlbl, col) in enumerate(left_modes):
+            med_ops = statistics.median(v[0] for v in g[(cid, m)])
+            pct = (med_ops / base_ops - 1.0) * 100.0
+            summary_lines.append(f"  {clbl} {mlbl}: ops={med_ops:.1f} ({pct:+.1f}% vs 原版)")
+            cx = gx + (j - 1.5) * (bw1 + gap1)
+            bx = cx - bw1 / 2
+            y_val = lin_y(pct, -60.0, 65.0, pt, pb)
+            if pct >= 0:
+                ry = y_val
+                rh = max(1.0, y_zero - y_val)
+                lbl_y = max(pt + 11, y_val - 4.0)
+            else:
+                ry = y_zero
+                rh = max(1.0, y_val - y_zero)
+                lbl_y = min(pb - 3.0, y_val + 10.0)
+            els.append(f'<rect x="{bx:.1f}" y="{ry:.1f}" width="{bw1:.1f}" height="{rh:.1f}" rx="2" fill="{col}" fill-opacity="0.88"/>')
+            els.append(f'<text class="c-val" x="{cx:.1f}" y="{lbl_y:.1f}" text-anchor="middle">{pct:+.0f}</text>')
+
+    # Right panel: zipf_file_plus_hot_anon anon M/s (0..55 M/s) + file ops sublabel
+    for tick in (0, 15, 30, 45):
+        y = lin_y(tick, 0.0, 55.0, pt, pb)
+        els.append(f'<line class="c-grid" x1="{pl2}" y1="{y:.1f}" x2="{pr2}" y2="{y:.1f}"/>')
+        els.append(f'<text class="c-tick" x="{pl2 - 6}" y="{y + 3.5:.1f}" text-anchor="end">{tick}M</text>')
+
+    slot2 = (pr2 - pl2) / len(right_modes)
+    bw2 = 34.0
+    for idx, (m, mlbl, col) in enumerate(right_modes):
+        anons = [v[1] for v in g[("zipf_file_plus_hot_anon", m)] if v[1] is not None]
+        fops = [v[0] for v in g[("zipf_file_plus_hot_anon", m)]]
+        med_a, lo_a, hi_a = stats_summary(anons)
+        med_f = statistics.median(fops)
+        summary_lines.append(f"  雙熱集混載 {mlbl}: anon={med_a / 1e6:.2f}M (min={lo_a / 1e6:.2f}M, max={hi_a / 1e6:.2f}M), file_ops={med_f:.0f}")
+        cx = pl2 + (idx + 0.5) * slot2
+        by = lin_y(med_a / 1e6, 0.0, 55.0, pt, pb)
+        els.append(f'<rect x="{cx - bw2 / 2:.1f}" y="{by:.1f}" width="{bw2:.1f}" height="{max(1.0, pb - by):.1f}" rx="2.5" fill="{col}" fill-opacity="0.88"/>')
+        y_lo = lin_y(lo_a / 1e6, 0.0, 55.0, pt, pb)
+        y_hi = lin_y(hi_a / 1e6, 0.0, 55.0, pt, pb)
+        els.append(render_whisker(cx, y_lo, y_hi, cap_w=3.5))
+        els.append(f'<text class="c-val" x="{cx:.1f}" y="{max(pt + 11, min(y_hi, by) - 5.0):.1f}" text-anchor="middle">{med_a / 1e6:.1f}M</text>')
+        els.append(f'<text class="c-axis-lbl" x="{cx:.1f}" y="{pb + 17}" text-anchor="middle">{esc(mlbl)}</text>')
+        els.append(f'<text class="c-val-muted" x="{cx:.1f}" y="{pb + 30}" text-anchor="middle">{med_f / 1e3:.0f}k/s</text>')
+
+    els.append(f'<text class="c-note" x="28" y="384">資料來源：results/exp4_pillar3/lru_friendly_v1/runs.csv（90 筆 ok，0 OOM，256 MiB memcg，sw=60，3 種子）。</text>')
+    els.append(f'<text class="c-note" x="28" y="401">結論：控制保護全程無回歸（-0.4%..+0.3%）；檔案分流在純 pread Zipf 現 -13.2% 局部回歸（mmap 反而 +52.8%）；相變切換尾端讀同為 0.00 MiB。</text>')
+    return {
+        "id": "exp4_lru_friendly_regression",
+        "title": "Exp 4｜LRU-Friendly 工作負載回歸評估（90 筆 KVM）",
+        "caption": "針對 5 類經典 LRU-friendly 工作負載，控制保護在純檔案／閒置匿名情境完全零回歸（-0.4%..+0.3%）；檔案分流與正交雙機制僅在純 pread Zipf 出現局部 -13.2% 回歸（因低保留插入過早逐出中溫 Zipf 頁），在 mmap Zipf 反因過濾冷預讀而提升 +51.3%–+52.8%，於雙熱集混載更保住 584× 熱匿名並降低 6.6% 總磁碟讀。",
+        "caveat": "右圖下排數字（k/s）為該組中位數檔案存取速率，誤差線為 3 顆種子完整 min–max 區間；雙熱集混載中原版 MGLRU 與感測修復係犧牲全部匿名頁（0.08–2.66 M/s）換取較高檔案分數。",
+        "pages": ["charts", "outline", "checkpoint4"],
+        "svg": wrap_svg(w, h, "Exp 4 LRU-Friendly 工作負載回歸評估", "\n".join(els)),
+        "raw_summary": "\n".join(summary_lines),
+    }
+
+
+def generate_all_charts(charts_dir: Path = DEFAULT_CHARTS_DIR) -> list[dict]:
+    charts = [
+        build_exp1_chart(),
+        build_exp2_chart(),
+        build_exp3_chart(),
+        build_exp4_stage3_chart(),
+        build_exp4_evolution_chart(),
+        build_exp5_chart(),
+        build_lru_friendly_chart(),
+    ]
+    charts_dir.mkdir(parents=True, exist_ok=True)
+    expected_svgs = {f"{c['id']}.svg" for c in charts}
+    for stale in charts_dir.glob("*.svg"):
+        if stale.name not in expected_svgs:
+            stale.unlink()
+    for c in charts:
+        out_path = charts_dir / f"{c['id']}.svg"
+        out_path.write_text(c["svg"], encoding="utf-8")
+    return charts
+
+
+def main() -> None:
+    charts = generate_all_charts(DEFAULT_CHARTS_DIR)
+    for c in charts:
+        p = DEFAULT_CHARTS_DIR / f"{c['id']}.svg"
+        print(f"Generated {p} ({p.stat().st_size} bytes)")
+
+
+if __name__ == "__main__":
+    main()

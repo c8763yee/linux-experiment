@@ -1,0 +1,2718 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>論文大綱 — Linux MGLRU 論文與實證文件 (dynamic-reclaim)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b5bdb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='15' font-family='monospace' fill='white'%3EM%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-2: #f1f4f9;
+      --text: #1b2230;
+      --text-muted: #596579;
+      --border: #dfe4ec;
+      --accent: #3b5bdb;
+      --accent-soft: rgba(59, 91, 219, 0.10);
+      --outline: #e11d48;
+      --outline-soft: rgba(225, 29, 72, 0.11);
+      --proposal: #3b5bdb;
+      --proposal-soft: rgba(59, 91, 219, 0.12);
+      --charts: #db2777;
+      --charts-soft: rgba(219, 39, 119, 0.11);
+      --architecture: #0ca678;
+      --architecture-soft: rgba(12, 166, 120, 0.12);
+      --design0008: #0284c7;
+      --design0008-soft: rgba(2, 132, 199, 0.12);
+      --checkpoint1: #d97706;
+      --checkpoint1-soft: rgba(217, 119, 6, 0.12);
+      --checkpoint2: #7c3aed;
+      --checkpoint2-soft: rgba(124, 58, 237, 0.12);
+      --checkpoint3: #059669;
+      --checkpoint3-soft: rgba(5, 150, 105, 0.12);
+      --checkpoint4: #0891b2;
+      --checkpoint4-soft: rgba(8, 145, 178, 0.12);
+      --code-bg: #eef2f7;
+      --blockquote-bg: #f3f6fc;
+      --shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      --base-size: 16px;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0e1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --text: #e6edf3;
+      --text-muted: #9ba7b4;
+      --border: #2c3543;
+      --accent: #748ffc;
+      --accent-soft: rgba(116, 143, 252, 0.14);
+      --outline: #fb7185;
+      --outline-soft: rgba(251, 113, 133, 0.16);
+      --proposal: #748ffc;
+      --proposal-soft: rgba(116, 143, 252, 0.16);
+      --charts: #f472b6;
+      --charts-soft: rgba(244, 114, 182, 0.15);
+      --architecture: #38d9a9;
+      --architecture-soft: rgba(56, 217, 169, 0.14);
+      --design0008: #38bdf8;
+      --design0008-soft: rgba(56, 189, 248, 0.15);
+      --checkpoint1: #fbbf24;
+      --checkpoint1-soft: rgba(251, 191, 36, 0.14);
+      --checkpoint2: #c084fc;
+      --checkpoint2-soft: rgba(192, 132, 252, 0.14);
+      --checkpoint3: #34d399;
+      --checkpoint3-soft: rgba(52, 211, 153, 0.15);
+      --checkpoint4: #22d3ee;
+      --checkpoint4-soft: rgba(34, 211, 238, 0.15);
+      --code-bg: #222a36;
+      --blockquote-bg: #1a2232;
+      --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: var(--base-size); scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      line-height: 1.75;
+      padding-bottom: 4.5rem;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.95rem 1.2rem;
+    }
+    .topbar-inner {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .title-block h1 { margin: 0; font-size: 1.22rem; line-height: 1.35; }
+    .meta-line { margin-top: 0.25rem; font-size: 0.8rem; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.38rem 0.68rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 36px;
+    }
+    .ctrl-btn[aria-pressed="true"] {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .tabs-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 0.48rem 1rem;
+    }
+    .tabs {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      gap: 0.48rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      appearance: none;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 0.42rem 0.9rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+    }
+    .tab-btn:hover { border-color: var(--accent); color: var(--text); }
+    .tab-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: 0.8; }
+    .tab-btn[aria-current="page"] { color: var(--text); background: var(--accent-soft); border-color: var(--accent); }
+    .tab-btn[data-tab="outline"][aria-current="page"] { color: var(--outline); background: var(--outline-soft); border-color: var(--outline); }
+    .tab-btn[data-tab="proposal"][aria-current="page"] { color: var(--proposal); background: var(--proposal-soft); border-color: var(--proposal); }
+    .tab-btn[data-tab="charts"][aria-current="page"] { color: var(--charts); background: var(--charts-soft); border-color: var(--charts); }
+    .tab-btn[data-tab="architecture"][aria-current="page"] { color: var(--architecture); background: var(--architecture-soft); border-color: var(--architecture); }
+    .tab-btn[data-tab="design0008"][aria-current="page"] { color: var(--design0008); background: var(--design0008-soft); border-color: var(--design0008); }
+    .tab-btn[data-tab="checkpoint1"][aria-current="page"] { color: var(--checkpoint1); background: var(--checkpoint1-soft); border-color: var(--checkpoint1); }
+    .tab-btn[data-tab="checkpoint2"][aria-current="page"] { color: var(--checkpoint2); background: var(--checkpoint2-soft); border-color: var(--checkpoint2); }
+    .tab-btn[data-tab="checkpoint3"][aria-current="page"] { color: var(--checkpoint3); background: var(--checkpoint3-soft); border-color: var(--checkpoint3); }
+    .tab-btn[data-tab="checkpoint4"][aria-current="page"] { color: var(--checkpoint4); background: var(--checkpoint4-soft); border-color: var(--checkpoint4); }
+
+    main { max-width: 980px; margin: 0 auto; padding: 1.15rem 1rem; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem 1.6rem;
+      margin-bottom: 1.25rem;
+      box-shadow: var(--shadow);
+    }
+    .panel[hidden] { display: none; }
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding-bottom: 0.75rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .badge { font-size: 0.82rem; font-weight: 700; padding: 0.24rem 0.7rem; border-radius: 999px; }
+    .badge-outline { color: var(--outline); background: var(--outline-soft); }
+    .badge-proposal { color: var(--proposal); background: var(--proposal-soft); }
+    .badge-charts { color: var(--charts); background: var(--charts-soft); }
+    .badge-architecture { color: var(--architecture); background: var(--architecture-soft); }
+    .badge-design0008 { color: var(--design0008); background: var(--design0008-soft); }
+    .badge-checkpoint1 { color: var(--checkpoint1); background: var(--checkpoint1-soft); }
+    .badge-checkpoint2 { color: var(--checkpoint2); background: var(--checkpoint2-soft); }
+    .badge-checkpoint3 { color: var(--checkpoint3); background: var(--checkpoint3-soft); }
+    .badge-checkpoint4 { color: var(--checkpoint4); background: var(--checkpoint4-soft); }
+    .panel-sub { font-size: 0.78rem; color: var(--text-muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+    .toc-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
+      margin-bottom: 1.2rem;
+      font-size: 0.88rem;
+    }
+    .toc-box summary { font-weight: 700; cursor: pointer; color: var(--text); }
+    .toc-box ul { margin: 0.45rem 0 0.2rem; padding-left: 1.25rem; }
+    .toc-box li { margin: 0.2rem 0; }
+    .toc-box a { text-decoration: none; }
+
+    .rendered-md h1 { font-size: 1.45rem; margin: 0.4rem 0 0.8rem; line-height: 1.35; }
+    .rendered-md h2 {
+      font-size: 1.18rem;
+      margin: 1.6rem 0 0.65rem;
+      padding-left: 0.6rem;
+      border-left: 3px solid var(--accent);
+    }
+    .panel[data-page="outline"] .rendered-md h2 { border-left-color: var(--outline); }
+    .panel[data-page="proposal"] .rendered-md h2 { border-left-color: var(--proposal); }
+    .panel[data-page="charts"] .rendered-md h2 { border-left-color: var(--charts); }
+    .panel[data-page="architecture"] .rendered-md h2 { border-left-color: var(--architecture); }
+    .panel[data-page="design0008"] .rendered-md h2 { border-left-color: var(--design0008); }
+    .panel[data-page="checkpoint1"] .rendered-md h2 { border-left-color: var(--checkpoint1); }
+    .panel[data-page="checkpoint2"] .rendered-md h2 { border-left-color: var(--checkpoint2); }
+    .panel[data-page="checkpoint3"] .rendered-md h2 { border-left-color: var(--checkpoint3); }
+    .panel[data-page="checkpoint4"] .rendered-md h2 { border-left-color: var(--checkpoint4); }
+    .rendered-md h3 { font-size: 1.03rem; margin: 1.2rem 0 0.45rem; }
+    .headerlink { opacity: 0; margin-left: 0.4rem; text-decoration: none; font-size: 0.85em; color: var(--text-muted); }
+    h1:hover .headerlink, h2:hover .headerlink, h3:hover .headerlink { opacity: 0.75; }
+
+    p { margin: 0.6rem 0; }
+    ul, ol { margin: 0.5rem 0 0.85rem; padding-left: 1.4rem; }
+    li { margin: 0.38rem 0; }
+    blockquote {
+      margin: 0.9rem 0;
+      padding: 0.75rem 1rem;
+      background: var(--blockquote-bg);
+      border-left: 4px solid var(--accent);
+      border-radius: 0 10px 10px 0;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.87em;
+      background: var(--code-bg);
+      padding: 0.12em 0.38em;
+      border-radius: 5px;
+    }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+    pre code { background: transparent; padding: 0; }
+    .raw-md { font-size: 0.84rem; white-space: pre-wrap; word-break: break-word; }
+    a { color: var(--accent); text-underline-offset: 2px; word-break: break-word; }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 0.85rem 0 1.1rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; line-height: 1.55; min-width: 520px; }
+    th, td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { background: var(--surface-2); font-weight: 700; }
+    tr:last-child td { border-bottom: none; }
+
+    .mermaid-wrap {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      margin: 1rem 0;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .mermaid { min-width: 320px; }
+    .math-block { margin: 0.9rem 0; overflow-x: auto; text-align: center; }
+
+    .charts-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.75rem 1rem 1rem;
+      margin-bottom: 1.35rem;
+    }
+    .charts-box > summary {
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--text);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .charts-all-link { font-size: 0.84rem; font-weight: 600; text-decoration: none; }
+    .charts-grid { display: flex; flex-direction: column; gap: 1rem; margin-top: 0.85rem; }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1rem;
+    }
+    .chart-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.65rem;
+    }
+    .chart-card-title { margin: 0; font-size: 1rem; color: var(--text); }
+    .chart-dl {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 0.22rem 0.6rem;
+      border-radius: 7px;
+    }
+    .chart-dl:hover { border-color: var(--accent); color: var(--accent); }
+    .chart-frame { width: 100%; overflow-x: auto; }
+    .chart-svg { width: 100%; height: auto; min-width: 560px; display: block; }
+    html[data-theme="light"] .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+    }
+    html[data-theme="dark"] .chart-svg {
+      --c-bg: #161b22;
+      --c-surface: #1f2630;
+      --c-text: #e6edf3;
+      --c-muted: #9ba7b4;
+      --c-grid: #2c3543;
+      --c-axis: #64748b;
+      --c-border: #303a49;
+      --c-badge-bg: #3b121f;
+      --c-badge-fg: #fda4af;
+    }
+    .chart-caption { margin: 0.65rem 0 0.25rem; font-size: 0.9rem; color: var(--text); }
+    .chart-caveat { margin: 0; font-size: 0.82rem; color: var(--text-muted); }
+
+    .back-top {
+      position: fixed;
+      right: 1rem;
+      bottom: 1rem;
+      z-index: 40;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 0.55rem 0.9rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .back-top.visible { opacity: 1; pointer-events: auto; }
+
+    @media (max-width: 640px) {
+      .panel { padding: 1rem 0.95rem; }
+    }
+    @media print {
+      .topbar .controls, .tabs-wrap, .back-top, .toc-box { display: none !important; }
+      .panel { display: block !important; box-shadow: none; border: none; padding: 0; page-break-after: always; }
+      body { background: #fff; color: #000; padding-bottom: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="title-block">
+        <h1>Linux MGLRU 碩士論文大綱、企劃書與系統架構</h1>
+        <div class="meta-line">
+          <span>專案：<code>dynamic-reclaim</code></span>
+          <span>·</span>
+          <span>2026-12-06（各分頁獨立 HTML 版）</span>
+        </div>
+      </div>
+      <div class="controls" aria-label="閱讀設定">
+        <button class="ctrl-btn" id="rawToggle" type="button" aria-pressed="false" title="切換渲染檢視或原始 Markdown 語法">原始 MD</button>
+        <button class="ctrl-btn" id="fontDec" type="button" title="縮小字體">A-</button>
+        <button class="ctrl-btn" id="fontInc" type="button" title="放大字體">A+</button>
+        <button class="ctrl-btn" id="themeToggle" type="button" title="切換深色／淺色模式">主題</button>
+        <button class="ctrl-btn" id="printBtn" type="button" title="列印或存成 PDF">列印</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs-wrap" aria-label="文件切換">
+    <div class="tabs">
+      <a class="tab-btn" href="outline.html" data-tab="outline" aria-current="page">
+        <span class="tab-dot"></span>論文大綱
+      </a>
+      <a class="tab-btn" href="proposal.html" data-tab="proposal">
+        <span class="tab-dot"></span>論文企劃書
+      </a>
+      <a class="tab-btn" href="charts.html" data-tab="charts">
+        <span class="tab-dot"></span>效能圖表
+      </a>
+      <a class="tab-btn" href="architecture.html" data-tab="architecture">
+        <span class="tab-dot"></span>系統架構設計
+      </a>
+      <a class="tab-btn" href="design0008.html" data-tab="design0008">
+        <span class="tab-dot"></span>支柱三設計
+      </a>
+      <a class="tab-btn" href="checkpoint1.html" data-tab="checkpoint1">
+        <span class="tab-dot"></span>Checkpoint 1 實證
+      </a>
+      <a class="tab-btn" href="checkpoint2.html" data-tab="checkpoint2">
+        <span class="tab-dot"></span>Checkpoint 2 實證
+      </a>
+      <a class="tab-btn" href="checkpoint3.html" data-tab="checkpoint3">
+        <span class="tab-dot"></span>Checkpoint 3 實證
+      </a>
+      <a class="tab-btn" href="checkpoint4.html" data-tab="checkpoint4">
+        <span class="tab-dot"></span>Checkpoint 4 實證
+      </a>
+    </div>
+  </nav>
+
+  <main>
+    <section class="panel" id="panel-outline" data-page="outline">
+      <div class="panel-header">
+        <span class="badge badge-outline">最新架構</span>
+        <span class="panel-sub">docs/THESIS_OUTLINE.md · 2026-12-06 完整故事線、Exp1–Exp5 實證與 Codex 核實版</span>
+      </div>
+      <details class="toc-box" open>
+        <summary>目錄導覽</summary>
+        <div class="toc">
+<ul>
+<li><a href="#one-sentence-thesis">第一部分 論文定位、題目、One-Sentence Thesis 與研究貢獻</a><ul>
+<li><a href="#11">1.1 論文定位</a></li>
+<li><a href="#12">1.2 候選題目</a></li>
+<li><a href="#13-one-sentence-thesis">1.3 One-Sentence Thesis</a></li>
+<li><a href="#14">1.4 三項研究貢獻（抽象層級）</a></li>
+</ul>
+</li>
+<li><a href="#_1">第二部分 學術定位與相關研究反駁框架</a><ul>
+<li><a href="#21">2.1 核心論點</a></li>
+<li><a href="#22">2.2 六篇對照文獻</a></li>
+<li><a href="#221">2.2.1 動態快取分割、統一緩衝管理與循序感知替換（逐篇區分，不合併處理）</a></li>
+<li><a href="#23">2.3 預期審查質疑與反駁框架</a></li>
+</ul>
+</li>
+<li><a href="#_2">第三部分 完整章節大綱</a><ul>
+<li><a href="#_3">第一章 緒論與動機</a></li>
+<li><a href="#_4">第二章 背景與相關研究</a></li>
+<li><a href="#_5">第三章 病態定位與因果剖析</a></li>
+<li><a href="#_6">第四章 正交雙機制系統設計與併發不變數</a></li>
+<li><a href="#_7">第五章 實驗設計與綜合評估</a></li>
+<li><a href="#_8">第六章 討論、威脅效度與未來工作</a></li>
+<li><a href="#_9">附錄</a></li>
+</ul>
+</li>
+<li><a href="#_10">第四部分 圖表與證據對應總表</a><ul>
+<li><a href="#41-verified">4.1 已驗證且已提交（✅ VERIFIED）</a></li>
+<li><a href="#41a-verified">4.1a 僅本地、未提交（不屬 ✅ VERIFIED）</a></li>
+<li><a href="#42-41">4.2 先前排程項目狀態（均已結案轉入 4.1）</a></li>
+<li><a href="#43-not-run">4.3 尚未執行（⛔ NOT RUN）</a></li>
+</ul>
+</li>
+</ul>
+</div>
+
+      </details>
+      <details class="charts-box" open>
+        <summary><span>相關效能比較圖表（5 張）</span><a class="charts-all-link" href="charts.html">檢視全部 7 張效能圖表 →</a></summary>
+        <div class="charts-grid">
+        <article class="chart-card" id="chart-exp1_coldstart_vs_steady">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Exp 1｜冷啟動與 30 秒穩態跨版本對比</h3>
+            <a class="chart-dl" href="charts/exp1_coldstart_vs_steady.svg" download="exp1_coldstart_vs_steady.svg">下載 SVG</a>
+          </div>
+          <div class="chart-frame">
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 380" role="img" aria-label="Exp 1 冷啟動與 30 秒穩態跨版本對比">
+  <title>Exp 1 冷啟動與 30 秒穩態跨版本對比</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="880" height="380" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 1｜冷啟動（未預熱 0s）與 30 秒穩態跨版本對比（純量測組，對數尺度）</text>
+<text class="c-sub" x="28" y="49">未預熱（0s）曾誤導為「修復退步」，預熱 3s 進入 30s 穩態後四個核心全數崩潰至 28.1k–32.0k /s（Oracle 45.4M /s）</text>
+<rect x="28.0" y="61.0" width="11" height="11" rx="2.5" fill="#d97706"/><text class="c-axis-lbl" x="43.0" y="70.0">冷啟動（未預熱 0s）</text><rect x="233.0" y="61.0" width="11" height="11" rx="2.5" fill="#e11d48"/><text class="c-axis-lbl" x="248.0" y="70.0">30 秒穩態（預熱 3s）</text>
+<rect class="c-panel" x="78" y="84" width="770" height="221" rx="4"/>
+<line class="c-grid" x1="78" y1="305.0" x2="848" y2="305.0"/>
+<text class="c-tick" x="70" y="308.5" text-anchor="end">10k</text>
+<line class="c-grid" x1="78" y1="249.8" x2="848" y2="249.8"/>
+<text class="c-tick" x="70" y="253.2" text-anchor="end">100k</text>
+<line class="c-grid" x1="78" y1="194.5" x2="848" y2="194.5"/>
+<text class="c-tick" x="70" y="198.0" text-anchor="end">1M</text>
+<line class="c-grid" x1="78" y1="139.2" x2="848" y2="139.2"/>
+<text class="c-tick" x="70" y="142.8" text-anchor="end">10M</text>
+<line class="c-grid" x1="78" y1="84.0" x2="848" y2="84.0"/>
+<text class="c-tick" x="70" y="87.5" text-anchor="end">100M</text>
+<line class="c-ref" x1="78" y1="102.9" x2="848" y2="102.9"/>
+<text class="c-ref-lbl" x="842" y="97.9" text-anchor="end">Oracle (45.4M /s)</text>
+<text class="c-axis-lbl" transform="rotate(-90 22 194.5)" x="22" y="194.5" text-anchor="middle">匿名工作集吞吐量 (accesses/s, log10)</text>
+<text class="c-axis-lbl" x="174.2" y="323" text-anchor="middle">Linux 6.17 原版</text>
+<text class="c-val-muted" x="174.2" y="337" text-anchor="middle">n=20</text>
+<rect x="126.2" y="162.6" width="42.0" height="142.4" rx="3" fill="#d97706" fill-opacity="0.88"/>
+<line class="c-whisker" x1="147.2" y1="104.0" x2="147.2" y2="221.6"/><line class="c-whisker" x1="143.2" y1="104.0" x2="151.2" y2="104.0"/><line class="c-whisker" x1="143.2" y1="221.6" x2="151.2" y2="221.6"/>
+<text class="c-val" x="147.2" y="99.0" text-anchor="middle">3.78M</text>
+<rect x="180.2" y="277.1" width="42.0" height="27.9" rx="3" fill="#e11d48" fill-opacity="0.88"/>
+<line class="c-whisker" x1="201.2" y1="104.1" x2="201.2" y2="279.5"/><line class="c-whisker" x1="197.2" y1="104.1" x2="205.2" y2="104.1"/><line class="c-whisker" x1="197.2" y1="279.5" x2="205.2" y2="279.5"/>
+<text class="c-val" x="201.2" y="99.1" text-anchor="middle">32.0k</text>
+<text class="c-axis-lbl" x="366.8" y="323" text-anchor="middle">6.17 感測修復</text>
+<text class="c-val-muted" x="366.8" y="337" text-anchor="middle">n=20</text>
+<rect x="318.8" y="228.6" width="42.0" height="76.4" rx="3" fill="#d97706" fill-opacity="0.88"/>
+<line class="c-whisker" x1="339.8" y1="104.8" x2="339.8" y2="242.4"/><line class="c-whisker" x1="335.8" y1="104.8" x2="343.8" y2="104.8"/><line class="c-whisker" x1="335.8" y1="242.4" x2="343.8" y2="242.4"/>
+<text class="c-val" x="339.8" y="99.8" text-anchor="middle">241.8k</text>
+<rect x="372.8" y="279.0" width="42.0" height="26.0" rx="3" fill="#e11d48" fill-opacity="0.88"/>
+<line class="c-whisker" x1="393.8" y1="168.7" x2="393.8" y2="279.8"/><line class="c-whisker" x1="389.8" y1="168.7" x2="397.8" y2="168.7"/><line class="c-whisker" x1="389.8" y1="279.8" x2="397.8" y2="279.8"/>
+<text class="c-val" x="393.8" y="163.7" text-anchor="middle">29.5k</text>
+<text class="c-axis-lbl" x="559.2" y="323" text-anchor="middle">7.4-rc3 原版</text>
+<text class="c-val-muted" x="559.2" y="337" text-anchor="middle">n=10</text>
+<rect x="511.2" y="194.1" width="42.0" height="110.9" rx="3" fill="#d97706" fill-opacity="0.88"/>
+<line class="c-whisker" x1="532.2" y1="156.1" x2="532.2" y2="227.2"/><line class="c-whisker" x1="528.2" y1="156.1" x2="536.2" y2="156.1"/><line class="c-whisker" x1="528.2" y1="227.2" x2="536.2" y2="227.2"/>
+<text class="c-val" x="532.2" y="151.1" text-anchor="middle">1.02M</text>
+<rect x="565.2" y="278.3" width="42.0" height="26.7" rx="3" fill="#e11d48" fill-opacity="0.88"/>
+<line class="c-whisker" x1="586.2" y1="278.0" x2="586.2" y2="283.0"/><line class="c-whisker" x1="582.2" y1="278.0" x2="590.2" y2="278.0"/><line class="c-whisker" x1="582.2" y1="283.0" x2="590.2" y2="283.0"/>
+<text class="c-val" x="586.2" y="273.0" text-anchor="middle">30.4k</text>
+<text class="c-axis-lbl" x="751.8" y="323" text-anchor="middle">7.4-rc3 細粒度</text>
+<text class="c-val-muted" x="751.8" y="337" text-anchor="middle">n=10</text>
+<rect x="703.8" y="184.5" width="42.0" height="120.5" rx="3" fill="#d97706" fill-opacity="0.88"/>
+<line class="c-whisker" x1="724.8" y1="160.9" x2="724.8" y2="218.0"/><line class="c-whisker" x1="720.8" y1="160.9" x2="728.8" y2="160.9"/><line class="c-whisker" x1="720.8" y1="218.0" x2="728.8" y2="218.0"/>
+<text class="c-val" x="724.8" y="155.9" text-anchor="middle">1.52M</text>
+<rect x="757.8" y="280.2" width="42.0" height="24.8" rx="3" fill="#e11d48" fill-opacity="0.88"/>
+<line class="c-whisker" x1="778.8" y1="188.4" x2="778.8" y2="280.6"/><line class="c-whisker" x1="774.8" y1="188.4" x2="782.8" y2="188.4"/><line class="c-whisker" x1="774.8" y1="280.6" x2="782.8" y2="280.6"/>
+<text class="c-val" x="778.8" y="183.4" text-anchor="middle">28.1k</text>
+<text class="c-note" x="28" y="362">資料來源：results/exp1_steady/v617/runs.csv、v74/runs.csv；誤差線顯示 min–max 範圍。冷啟動為短測暫態，穩態下全數出現 >1,400× 崩潰。</text>
+</svg>
+
+          </div>
+          <p class="chart-caption">在未預熱（0s）冷啟動時，Linux 6.17 原版與 7.4-rc3 看似保留較多匿名效能；進入預熱 3s 後的 30 秒穩態後，四個核心中位數全數跌至 28.1k–32.0k accesses/s，證實早期差異屬於冷啟動假象。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>誤差線代表各組完整 min–max 實測區間（6.17 每組 n=20、7.4-rc3 每組 n=10）；Oracle 參考線取自 Exp 3 r=1.25 @ sw=60（45.4M /s）。</p>
+        </article>
+        <article class="chart-card" id="chart-exp3_complementary_failure">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Exp 3｜跨檔案倍率之互補性失效</h3>
+            <a class="chart-dl" href="charts/exp3_complementary_failure.svg" download="exp3_complementary_failure.svg">下載 SVG</a>
+          </div>
+          <div class="chart-frame">
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 405" role="img" aria-label="Exp 3 跨檔案倍率互補性失效">
+  <title>Exp 3 跨檔案倍率互補性失效</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="920" height="405" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 3｜跨檔案倍率 r ∈ [0.9, 2.0] 之「互補性失效」（相對 Oracle %，sw=60）</text>
+<text class="c-sub" x="28" y="49">沒有現成單一策略能同時在整個掃描範圍通過雙 90% 門檻：原版與感測修復在 r ≤ 1.25 殺死匿名；檔案放置分流則在 r ≥ 1.5 翻船</text>
+<rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#64748b"/><text class="c-axis-lbl" x="43.0" y="72.0">原版 MGLRU</text><rect x="193.0" y="63.0" width="11" height="11" rx="2.5" fill="#d97706"/><text class="c-axis-lbl" x="208.0" y="72.0">感測對帳修復</text><rect x="358.0" y="63.0" width="11" height="11" rx="2.5" fill="#7c3aed"/><text class="c-axis-lbl" x="373.0" y="72.0">檔案放置分流</text>
+<rect class="c-panel" x="64" y="92" width="380" height="234" rx="4"/>
+<rect class="c-panel" x="514" y="92" width="380" height="234" rx="4"/>
+<text class="c-panel-title" x="254.0" y="82" text-anchor="middle">匿名運算工作集吞吐量（% of Oracle）</text>
+<text class="c-panel-title" x="704.0" y="82" text-anchor="middle">檔案快取循序吞吐量（% of Oracle，上方截斷標註溢位）</text>
+<line class="c-grid" x1="64" y1="326.0" x2="444" y2="326.0"/>
+<text class="c-tick" x="58" y="329.5" text-anchor="end">0%</text>
+<line class="c-grid" x1="64" y1="267.5" x2="444" y2="267.5"/>
+<text class="c-tick" x="58" y="271.0" text-anchor="end">30%</text>
+<line class="c-grid" x1="64" y1="209.0" x2="444" y2="209.0"/>
+<text class="c-tick" x="58" y="212.5" text-anchor="end">60%</text>
+<line class="c-grid" x1="64" y1="150.5" x2="444" y2="150.5"/>
+<text class="c-tick" x="58" y="154.0" text-anchor="end">90%</text>
+<line class="c-grid" x1="64" y1="92.0" x2="444" y2="92.0"/>
+<text class="c-tick" x="58" y="95.5" text-anchor="end">120%</text>
+<line class="c-ref" x1="64" y1="150.5" x2="444" y2="150.5"/>
+<text class="c-ref-lbl" x="70" y="146.5">90% 達標線</text>
+<line class="c-grid" x1="514" y1="326.0" x2="894" y2="326.0"/>
+<text class="c-tick" x="508" y="329.5" text-anchor="end">0%</text>
+<line class="c-grid" x1="514" y1="275.1" x2="894" y2="275.1"/>
+<text class="c-tick" x="508" y="278.6" text-anchor="end">50%</text>
+<line class="c-grid" x1="514" y1="224.3" x2="894" y2="224.3"/>
+<text class="c-tick" x="508" y="227.8" text-anchor="end">100%</text>
+<line class="c-grid" x1="514" y1="173.4" x2="894" y2="173.4"/>
+<text class="c-tick" x="508" y="176.9" text-anchor="end">150%</text>
+<line class="c-grid" x1="514" y1="122.5" x2="894" y2="122.5"/>
+<text class="c-tick" x="508" y="126.0" text-anchor="end">200%</text>
+<line class="c-ref" x1="514" y1="234.4" x2="894" y2="234.4"/>
+<text class="c-ref-lbl" x="888" y="230.4" text-anchor="end">90% 達標線</text>
+<text class="c-axis-lbl" x="102.0" y="344" text-anchor="middle">r=0.9</text>
+<text class="c-axis-lbl" x="552.0" y="344" text-anchor="middle">r=0.9</text>
+<rect x="70.5" y="325.7" width="19.0" height="1.0" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="80.0" y="321.7" text-anchor="middle">0%</text>
+<rect x="520.5" y="104.2" width="19.0" height="221.8" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-badge-txt" x="530.0" y="100.2" text-anchor="middle">~26k%</text>
+<rect x="92.5" y="325.7" width="19.0" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="102.0" y="321.7" text-anchor="middle">0%</text>
+<rect x="542.5" y="104.2" width="19.0" height="221.8" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-badge-txt" x="552.0" y="100.2" text-anchor="middle">~26k%</text>
+<rect x="114.5" y="122.2" width="19.0" height="203.8" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="124.0" y="118.2" text-anchor="middle">105%</text>
+<rect x="564.5" y="122.9" width="19.0" height="203.1" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="574.0" y="118.9" text-anchor="middle">200%</text>
+<text class="c-axis-lbl" x="178.0" y="344" text-anchor="middle">r=1.05</text>
+<text class="c-axis-lbl" x="628.0" y="344" text-anchor="middle">r=1.05</text>
+<rect x="146.5" y="325.9" width="19.0" height="1.0" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="156.0" y="321.9" text-anchor="middle">0%</text>
+<rect x="596.5" y="126.1" width="19.0" height="199.9" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="606.0" y="122.1" text-anchor="middle">196%</text>
+<rect x="168.5" y="325.9" width="19.0" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="178.0" y="321.9" text-anchor="middle">0%</text>
+<rect x="618.5" y="128.5" width="19.0" height="197.5" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="628.0" y="124.5" text-anchor="middle">194%</text>
+<rect x="190.5" y="124.4" width="19.0" height="201.6" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="200.0" y="120.4" text-anchor="middle">103%</text>
+<rect x="640.5" y="163.9" width="19.0" height="162.1" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="650.0" y="159.9" text-anchor="middle">159%</text>
+<text class="c-axis-lbl" x="254.0" y="344" text-anchor="middle">r=1.25</text>
+<text class="c-axis-lbl" x="704.0" y="344" text-anchor="middle">r=1.25</text>
+<rect x="222.5" y="145.5" width="19.0" height="180.5" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="232.0" y="141.5" text-anchor="middle">93%</text>
+<rect x="672.5" y="216.1" width="19.0" height="109.9" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="682.0" y="212.1" text-anchor="middle">108%</text>
+<rect x="244.5" y="325.9" width="19.0" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="254.0" y="321.9" text-anchor="middle">0%</text>
+<rect x="694.5" y="206.5" width="19.0" height="119.5" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="704.0" y="202.5" text-anchor="middle">117%</text>
+<rect x="266.5" y="122.5" width="19.0" height="203.5" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="276.0" y="118.5" text-anchor="middle">104%</text>
+<rect x="716.5" y="210.1" width="19.0" height="115.9" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="726.0" y="206.1" text-anchor="middle">114%</text>
+<text class="c-axis-lbl" x="330.0" y="344" text-anchor="middle">r=1.5</text>
+<text class="c-axis-lbl" x="780.0" y="344" text-anchor="middle">r=1.5</text>
+<rect x="298.5" y="140.0" width="19.0" height="186.0" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="308.0" y="136.0" text-anchor="middle">95%</text>
+<rect x="748.5" y="226.7" width="19.0" height="99.3" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="758.0" y="222.7" text-anchor="middle">98%</text>
+<rect x="320.5" y="142.2" width="19.0" height="183.8" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="330.0" y="138.2" text-anchor="middle">94%</text>
+<rect x="770.5" y="226.7" width="19.0" height="99.3" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="780.0" y="222.7" text-anchor="middle">98%</text>
+<rect x="342.5" y="325.7" width="19.0" height="1.0" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="352.0" y="321.7" text-anchor="middle">0%</text>
+<rect x="792.5" y="218.5" width="19.0" height="107.5" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="802.0" y="214.5" text-anchor="middle">106%</text>
+<text class="c-axis-lbl" x="406.0" y="344" text-anchor="middle">r=2.0</text>
+<text class="c-axis-lbl" x="856.0" y="344" text-anchor="middle">r=2.0</text>
+<rect x="374.5" y="144.1" width="19.0" height="181.9" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="384.0" y="140.1" text-anchor="middle">93%</text>
+<rect x="824.5" y="239.5" width="19.0" height="86.5" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="834.0" y="235.5" text-anchor="middle">85%</text>
+<rect x="396.5" y="147.1" width="19.0" height="178.9" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="406.0" y="143.1" text-anchor="middle">92%</text>
+<rect x="846.5" y="239.4" width="19.0" height="86.6" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="856.0" y="235.4" text-anchor="middle">85%</text>
+<rect x="418.5" y="325.8" width="19.0" height="1.0" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="428.0" y="321.8" text-anchor="middle">0%</text>
+<rect x="868.5" y="241.1" width="19.0" height="84.9" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="878.0" y="237.1" text-anchor="middle">83%</text>
+<text class="c-note" x="28" y="384">資料來源：results/exp3_oracle/stage2/runs.csv（n=5／格）。註：r=0.9 時原版與感測修復皆踢出匿名頁留住整檔（26,006% / 25,980%），匿名僅 0.17% 不及格。</text>
+</svg>
+
+          </div>
+          <p class="chart-caption">原版 MGLRU 與感測對帳修復在 r ≤ 1.25 時犧牲熱匿名工作集（0.06%–0.17% Oracle，僅原版 r=1.25 不穩）；檔案放置分流雖在 r ≤ 1.25 雙贏，卻於 r ≥ 1.5 使匿名崩至 0.16% / 0.13%；r=2.0 三者皆未同時過 90%。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>右圖在 r=0.9 對超出 230% 的原版（26,006%）與感測對帳修復（25,980%）以截斷標註處理，以便其餘 r=1.05–2.0 的 83%–200% 差異清楚可讀。</p>
+        </article>
+        <article class="chart-card" id="chart-exp4_v3_to_v5b_evolution">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Exp 4｜機制演進（v3 → v4 → v5 → 凍結版）</h3>
+            <a class="chart-dl" href="charts/exp4_v3_to_v5b_evolution.svg" download="exp4_v3_to_v5b_evolution.svg">下載 SVG</a>
+          </div>
+          <div class="chart-frame">
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 405" role="img" aria-label="Exp 4 機制演進 v3 至凍結版">
+  <title>Exp 4 機制演進 v3 至凍結版</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="920" height="405" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 4｜機制演進（v3 → v4 → v5 → 凍結版）：160 MiB 大熱集突破與 r=1.25 針對性驗證</text>
+<text class="c-sub" x="28" y="49">v5 加入兩階段保護與雙重不變數消除 160 MiB 鎖死（跳升 ~800×），凍結版補上 seqcount 與記憶體屏障修正後維持零崩潰（42/42 通過，不含 r=2.0）</text>
+<rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#0284c7"/><text class="c-axis-lbl" x="43.0" y="72.0">僅控制層保護</text><rect x="243.0" y="63.0" width="11" height="11" rx="2.5" fill="#059669"/><text class="c-axis-lbl" x="258.0" y="72.0">正交雙機制（分流＋控制）</text>
+<rect class="c-panel" x="72" y="92" width="362" height="236" rx="4"/>
+<rect class="c-panel" x="504" y="92" width="392" height="236" rx="4"/>
+<text class="c-panel-title" x="253.0" y="82" text-anchor="middle">160 MiB 大熱集對抗護欄（對數尺度，n=3 / 凍結版 n=5）</text>
+<text class="c-panel-title" x="700.0" y="82" text-anchor="middle">r=1.25 針對性效能驗證（線性 0–50 M/s，n=3）</text>
+<line class="c-grid" x1="72" y1="328.0" x2="434" y2="328.0"/>
+<text class="c-tick" x="66" y="331.5" text-anchor="end">10k</text>
+<line class="c-grid" x1="72" y1="269.0" x2="434" y2="269.0"/>
+<text class="c-tick" x="66" y="272.5" text-anchor="end">100k</text>
+<line class="c-grid" x1="72" y1="210.0" x2="434" y2="210.0"/>
+<text class="c-tick" x="66" y="213.5" text-anchor="end">1M</text>
+<line class="c-grid" x1="72" y1="151.0" x2="434" y2="151.0"/>
+<text class="c-tick" x="66" y="154.5" text-anchor="end">10M</text>
+<line class="c-grid" x1="72" y1="92.0" x2="434" y2="92.0"/>
+<text class="c-tick" x="66" y="95.5" text-anchor="end">100M</text>
+<line class="c-grid" x1="504" y1="328.0" x2="896" y2="328.0"/>
+<text class="c-tick" x="498" y="331.5" text-anchor="end">0M</text>
+<line class="c-grid" x1="504" y1="280.8" x2="896" y2="280.8"/>
+<text class="c-tick" x="498" y="284.3" text-anchor="end">10M</text>
+<line class="c-grid" x1="504" y1="233.6" x2="896" y2="233.6"/>
+<text class="c-tick" x="498" y="237.1" text-anchor="end">20M</text>
+<line class="c-grid" x1="504" y1="186.4" x2="896" y2="186.4"/>
+<text class="c-tick" x="498" y="189.9" text-anchor="end">30M</text>
+<line class="c-grid" x1="504" y1="139.2" x2="896" y2="139.2"/>
+<text class="c-tick" x="498" y="142.7" text-anchor="end">40M</text>
+<line class="c-grid" x1="504" y1="92.0" x2="896" y2="92.0"/>
+<text class="c-tick" x="498" y="95.5" text-anchor="end">50M</text>
+<text class="c-axis-lbl" x="117.2" y="346" text-anchor="middle">v3</text>
+<rect x="88.2" y="301.9" width="26.0" height="26.1" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="101.2" y1="300.9" x2="101.2" y2="302.9"/><line class="c-whisker" x1="97.2" y1="300.9" x2="105.2" y2="300.9"/><line class="c-whisker" x1="97.2" y1="302.9" x2="105.2" y2="302.9"/>
+<text class="c-val" x="101.2" y="295.9" text-anchor="middle">27.7k</text>
+<rect x="120.2" y="259.9" width="26.0" height="68.1" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+
+<text class="c-val" x="133.2" y="254.6" text-anchor="middle">142.5k</text>
+<text class="c-axis-lbl" x="207.8" y="346" text-anchor="middle">v4</text>
+<rect x="178.8" y="296.9" width="26.0" height="31.1" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+
+<text class="c-val" x="191.8" y="291.9" text-anchor="middle">33.6k</text>
+<rect x="210.8" y="224.5" width="26.0" height="103.5" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="223.8" y1="220.4" x2="223.8" y2="226.3"/><line class="c-whisker" x1="219.8" y1="220.4" x2="227.8" y2="220.4"/><line class="c-whisker" x1="219.8" y1="226.3" x2="227.8" y2="226.3"/>
+<text class="c-val" x="223.8" y="215.4" text-anchor="middle">567.9k</text>
+<text class="c-axis-lbl" x="298.2" y="346" text-anchor="middle">v5</text>
+<rect x="269.2" y="124.1" width="26.0" height="203.9" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="282.2" y1="121.8" x2="282.2" y2="124.7"/><line class="c-whisker" x1="278.2" y1="121.8" x2="286.2" y2="121.8"/><line class="c-whisker" x1="278.2" y1="124.7" x2="286.2" y2="124.7"/>
+<text class="c-val" x="282.2" y="116.8" text-anchor="middle">28.6M</text>
+<rect x="301.2" y="125.3" width="26.0" height="202.7" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="314.2" y1="124.7" x2="314.2" y2="144.0"/><line class="c-whisker" x1="310.2" y1="124.7" x2="318.2" y2="124.7"/><line class="c-whisker" x1="310.2" y1="144.0" x2="318.2" y2="144.0"/>
+<text class="c-val" x="314.2" y="119.7" text-anchor="middle">27.3M</text>
+<text class="c-axis-lbl" x="388.8" y="346" text-anchor="middle">凍結版</text>
+<rect x="359.8" y="127.3" width="26.0" height="200.7" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="372.8" y1="125.6" x2="372.8" y2="128.5"/><line class="c-whisker" x1="368.8" y1="125.6" x2="376.8" y2="125.6"/><line class="c-whisker" x1="368.8" y1="128.5" x2="376.8" y2="128.5"/>
+<text class="c-val" x="372.8" y="120.6" text-anchor="middle">25.2M</text>
+<rect x="391.8" y="127.5" width="26.0" height="200.5" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="404.8" y1="125.8" x2="404.8" y2="134.2"/><line class="c-whisker" x1="400.8" y1="125.8" x2="408.8" y2="125.8"/><line class="c-whisker" x1="400.8" y1="134.2" x2="408.8" y2="134.2"/>
+<text class="c-val" x="404.8" y="120.8" text-anchor="middle">25.0M</text>
+<text class="c-axis-lbl" x="536.7" y="345" text-anchor="middle">v4</text>
+<text class="c-val-muted" x="536.7" y="358" text-anchor="middle">sw=60</text>
+<rect x="514.7" y="156.7" width="20.0" height="171.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="524.7" y1="156.4" x2="524.7" y2="163.7"/><line class="c-whisker" x1="521.7" y1="156.4" x2="527.7" y2="156.4"/><line class="c-whisker" x1="521.7" y1="163.7" x2="527.7" y2="163.7"/>
+<text class="c-val" x="524.7" y="152.4" text-anchor="middle">36.3M</text>
+<rect x="538.7" y="143.3" width="20.0" height="184.7" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="548.7" y1="141.5" x2="548.7" y2="147.9"/><line class="c-whisker" x1="545.7" y1="141.5" x2="551.7" y2="141.5"/><line class="c-whisker" x1="545.7" y1="147.9" x2="551.7" y2="147.9"/>
+<text class="c-val" x="548.7" y="137.5" text-anchor="middle">39.1M</text>
+<text class="c-axis-lbl" x="602.0" y="345" text-anchor="middle">v5</text>
+<text class="c-val-muted" x="602.0" y="358" text-anchor="middle">sw=60</text>
+<rect x="580.0" y="125.7" width="20.0" height="202.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="590.0" y1="120.2" x2="590.0" y2="128.0"/><line class="c-whisker" x1="587.0" y1="120.2" x2="593.0" y2="120.2"/><line class="c-whisker" x1="587.0" y1="128.0" x2="593.0" y2="128.0"/>
+<text class="c-val" x="590.0" y="116.2" text-anchor="middle">42.9M</text>
+<rect x="604.0" y="111.5" width="20.0" height="216.5" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="614.0" y1="109.2" x2="614.0" y2="114.8"/><line class="c-whisker" x1="611.0" y1="109.2" x2="617.0" y2="109.2"/><line class="c-whisker" x1="611.0" y1="114.8" x2="617.0" y2="114.8"/>
+<text class="c-val" x="614.0" y="105.2" text-anchor="middle">45.9M</text>
+<text class="c-axis-lbl" x="667.3" y="345" text-anchor="middle">凍結版</text>
+<text class="c-val-muted" x="667.3" y="358" text-anchor="middle">sw=60</text>
+<rect x="645.3" y="150.3" width="20.0" height="177.7" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="655.3" y1="135.3" x2="655.3" y2="157.8"/><line class="c-whisker" x1="652.3" y1="135.3" x2="658.3" y2="135.3"/><line class="c-whisker" x1="652.3" y1="157.8" x2="658.3" y2="157.8"/>
+<text class="c-val" x="655.3" y="131.3" text-anchor="middle">37.6M</text>
+<rect x="669.3" y="138.4" width="20.0" height="189.6" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="679.3" y1="131.0" x2="679.3" y2="141.0"/><line class="c-whisker" x1="676.3" y1="131.0" x2="682.3" y2="131.0"/><line class="c-whisker" x1="676.3" y1="141.0" x2="682.3" y2="141.0"/>
+<text class="c-val" x="679.3" y="127.0" text-anchor="middle">40.2M</text>
+<text class="c-axis-lbl" x="732.7" y="345" text-anchor="middle">v4</text>
+<text class="c-val-muted" x="732.7" y="358" text-anchor="middle">sw=150</text>
+<rect x="710.7" y="167.0" width="20.0" height="161.0" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="720.7" y1="162.1" x2="720.7" y2="169.2"/><line class="c-whisker" x1="717.7" y1="162.1" x2="723.7" y2="162.1"/><line class="c-whisker" x1="717.7" y1="169.2" x2="723.7" y2="169.2"/>
+<text class="c-val" x="720.7" y="158.1" text-anchor="middle">34.1M</text>
+<rect x="734.7" y="151.6" width="20.0" height="176.4" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="744.7" y1="143.7" x2="744.7" y2="151.7"/><line class="c-whisker" x1="741.7" y1="143.7" x2="747.7" y2="143.7"/><line class="c-whisker" x1="741.7" y1="151.7" x2="747.7" y2="151.7"/>
+<text class="c-val" x="744.7" y="139.7" text-anchor="middle">37.4M</text>
+<text class="c-axis-lbl" x="798.0" y="345" text-anchor="middle">v5</text>
+<text class="c-val-muted" x="798.0" y="358" text-anchor="middle">sw=150</text>
+<rect x="776.0" y="131.7" width="20.0" height="196.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="786.0" y1="124.4" x2="786.0" y2="135.4"/><line class="c-whisker" x1="783.0" y1="124.4" x2="789.0" y2="124.4"/><line class="c-whisker" x1="783.0" y1="135.4" x2="789.0" y2="135.4"/>
+<text class="c-val" x="786.0" y="120.4" text-anchor="middle">41.6M</text>
+<rect x="800.0" y="126.2" width="20.0" height="201.8" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="810.0" y1="113.3" x2="810.0" y2="127.0"/><line class="c-whisker" x1="807.0" y1="113.3" x2="813.0" y2="113.3"/><line class="c-whisker" x1="807.0" y1="127.0" x2="813.0" y2="127.0"/>
+<text class="c-val" x="810.0" y="109.3" text-anchor="middle">42.8M</text>
+<text class="c-axis-lbl" x="863.3" y="345" text-anchor="middle">凍結版</text>
+<text class="c-val-muted" x="863.3" y="358" text-anchor="middle">sw=150</text>
+<rect x="841.3" y="147.7" width="20.0" height="180.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="851.3" y1="138.9" x2="851.3" y2="162.2"/><line class="c-whisker" x1="848.3" y1="138.9" x2="854.3" y2="138.9"/><line class="c-whisker" x1="848.3" y1="162.2" x2="854.3" y2="162.2"/>
+<text class="c-val" x="851.3" y="134.9" text-anchor="middle">38.2M</text>
+<rect x="865.3" y="122.2" width="20.0" height="205.8" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="875.3" y1="119.1" x2="875.3" y2="142.7"/><line class="c-whisker" x1="872.3" y1="119.1" x2="878.3" y2="119.1"/><line class="c-whisker" x1="872.3" y1="142.7" x2="878.3" y2="142.7"/>
+<text class="c-val" x="875.3" y="115.1" text-anchor="middle">43.6M</text>
+<text class="c-note" x="28" y="386">資料來源：results/exp4_pillar3/{regress_v3,v4_eval_*,v5_eval_*,v5b_eval_*}/runs.csv。凍結版 42 筆針對性驗證全通過（另含 20 筆五類護欄），不含 r=2.0。</text>
+</svg>
+
+          </div>
+          <p class="chart-caption">針對大熱工作集（160 MiB / 256 MiB），v3 與 v4 因動態配額誤判而鎖死在 0.03–0.57M /s；v5 改為兩階段保護後跳升至 27.3–28.6M /s，凍結版補上 seqcount 與記憶體屏障修補後維持 25.0–25.2M /s 且 r=1.25 達 37.6–43.6M /s。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>右側 r=1.25 為線性 M/s；凍結版針對性驗證共 42 筆（大熱集 10 筆、五類對抗護欄 20 筆、r=1.25 12 筆），全數 zero crash / zero OOM。</p>
+        </article>
+        <article class="chart-card" id="chart-exp5_llamacpp_summary">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Exp 5｜真實世界 llama.cpp 實測（實體機 6+1+1 隔離 6 臂對照）</h3>
+            <a class="chart-dl" href="charts/exp5_llamacpp_summary.svg" download="exp5_llamacpp_summary.svg">下載 SVG</a>
+          </div>
+          <div class="chart-frame">
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 415" role="img" aria-label="Exp 5 真實世界 llama.cpp 實測">
+  <title>Exp 5 真實世界 llama.cpp 實測</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="920" height="415" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 5｜真實世界 llama.cpp 實測（實體機 6+1+1 隔離 6 臂對照，60 筆，n=5／組）</text>
+<text class="c-sub" x="28" y="49">正交雙機制於單獨（1.575 t/s，2.68×）與混載（1.459 t/s＋21.74M/s，2.12×／30.2×）雙雙領先，並消除檔案分流尾端抖動</text>
+<rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#334155"/><text class="c-axis-lbl" x="43.0" y="72.0">傳統 LRU</text><rect x="170.0" y="63.0" width="11" height="11" rx="2.5" fill="#64748b"/><text class="c-axis-lbl" x="185.0" y="72.0">原版</text><rect x="312.0" y="63.0" width="11" height="11" rx="2.5" fill="#d97706"/><text class="c-axis-lbl" x="327.0" y="72.0">感測修復</text><rect x="454.0" y="63.0" width="11" height="11" rx="2.5" fill="#0284c7"/><text class="c-axis-lbl" x="469.0" y="72.0">控制保護</text><rect x="596.0" y="63.0" width="11" height="11" rx="2.5" fill="#7c3aed"/><text class="c-axis-lbl" x="611.0" y="72.0">檔案分流</text><rect x="738.0" y="63.0" width="11" height="11" rx="2.5" fill="#059669"/><text class="c-axis-lbl" x="753.0" y="72.0">正交雙機制</text>
+<rect class="c-panel" x="62" y="94" width="372" height="232" rx="4"/>
+<rect class="c-panel" x="504" y="94" width="392" height="232" rx="4"/>
+<text class="c-panel-title" x="248.0" y="84" text-anchor="middle">單獨推論生成速率（tokens/s，線性）</text>
+<text class="c-panel-title" x="700.0" y="84" text-anchor="middle">混載干擾下匿名熱集與推論速率（M/s ＋ tg）</text>
+<line class="c-grid" x1="62" y1="326.0" x2="434" y2="326.0"/>
+<text class="c-tick" x="56" y="329.5" text-anchor="end">0.0</text>
+<line class="c-grid" x1="62" y1="268.0" x2="434" y2="268.0"/>
+<text class="c-tick" x="56" y="271.5" text-anchor="end">0.5</text>
+<line class="c-grid" x1="62" y1="210.0" x2="434" y2="210.0"/>
+<text class="c-tick" x="56" y="213.5" text-anchor="end">1.0</text>
+<line class="c-grid" x1="62" y1="152.0" x2="434" y2="152.0"/>
+<text class="c-tick" x="56" y="155.5" text-anchor="end">1.5</text>
+<line class="c-grid" x1="62" y1="94.0" x2="434" y2="94.0"/>
+<text class="c-tick" x="56" y="97.5" text-anchor="end">2.0</text>
+<line class="c-grid" x1="504" y1="326.0" x2="896" y2="326.0"/>
+<text class="c-tick" x="498" y="329.5" text-anchor="end">0M</text>
+<line class="c-grid" x1="504" y1="248.7" x2="896" y2="248.7"/>
+<text class="c-tick" x="498" y="252.2" text-anchor="end">10M</text>
+<line class="c-grid" x1="504" y1="171.3" x2="896" y2="171.3"/>
+<text class="c-tick" x="498" y="174.8" text-anchor="end">20M</text>
+<line class="c-grid" x1="504" y1="94.0" x2="896" y2="94.0"/>
+<text class="c-tick" x="498" y="97.5" text-anchor="end">30M</text>
+<rect x="75.0" y="277.6" width="36.0" height="48.4" rx="3" fill="#334155" fill-opacity="0.88"/>
+<line class="c-whisker" x1="93.0" y1="276.6" x2="93.0" y2="294.2"/><line class="c-whisker" x1="89.0" y1="276.6" x2="97.0" y2="276.6"/><line class="c-whisker" x1="89.0" y1="294.2" x2="97.0" y2="294.2"/>
+<text class="c-val" x="93.0" y="271.6" text-anchor="middle">0.42</text>
+<text class="c-axis-lbl" x="93.0" y="343" text-anchor="middle">傳統 LRU</text>
+<text class="c-val-muted" x="93.0" y="356" text-anchor="middle">maj:2.61M</text>
+<rect x="518.7" y="318.0" width="36.0" height="8.0" rx="3" fill="#334155" fill-opacity="0.88"/>
+<line class="c-whisker" x1="536.7" y1="317.0" x2="536.7" y2="321.3"/><line class="c-whisker" x1="532.7" y1="317.0" x2="540.7" y2="317.0"/><line class="c-whisker" x1="532.7" y1="321.3" x2="540.7" y2="321.3"/>
+<text class="c-val" x="536.7" y="312.0" text-anchor="middle">1.0M</text>
+<text class="c-axis-lbl" x="536.7" y="343" text-anchor="middle">傳統 LRU</text>
+<text class="c-val-muted" x="536.7" y="356" text-anchor="middle">tg:0.77</text>
+<rect x="137.0" y="257.8" width="36.0" height="68.2" rx="3" fill="#64748b" fill-opacity="0.88"/>
+
+<text class="c-val" x="155.0" y="252.7" text-anchor="middle">0.59</text>
+<text class="c-axis-lbl" x="155.0" y="343" text-anchor="middle">原版</text>
+<text class="c-val-muted" x="155.0" y="356" text-anchor="middle">maj:2.55M</text>
+<rect x="584.0" y="320.5" width="36.0" height="5.5" rx="3" fill="#64748b" fill-opacity="0.88"/>
+
+<text class="c-val" x="602.0" y="315.1" text-anchor="middle">0.7M</text>
+<text class="c-axis-lbl" x="602.0" y="343" text-anchor="middle">原版</text>
+<text class="c-val-muted" x="602.0" y="356" text-anchor="middle">tg:0.69</text>
+<rect x="199.0" y="257.6" width="36.0" height="68.4" rx="3" fill="#d97706" fill-opacity="0.88"/>
+<line class="c-whisker" x1="217.0" y1="256.4" x2="217.0" y2="260.2"/><line class="c-whisker" x1="213.0" y1="256.4" x2="221.0" y2="256.4"/><line class="c-whisker" x1="213.0" y1="260.2" x2="221.0" y2="260.2"/>
+<text class="c-val" x="217.0" y="251.4" text-anchor="middle">0.59</text>
+<text class="c-axis-lbl" x="217.0" y="343" text-anchor="middle">感測修復</text>
+<text class="c-val-muted" x="217.0" y="356" text-anchor="middle">maj:2.58M</text>
+<rect x="649.3" y="320.5" width="36.0" height="5.5" rx="3" fill="#d97706" fill-opacity="0.88"/>
+
+<text class="c-val" x="667.3" y="315.4" text-anchor="middle">0.7M</text>
+<text class="c-axis-lbl" x="667.3" y="343" text-anchor="middle">感測修復</text>
+<text class="c-val-muted" x="667.3" y="356" text-anchor="middle">tg:0.67</text>
+<rect x="261.0" y="250.7" width="36.0" height="75.3" rx="3" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="279.0" y1="249.8" x2="279.0" y2="252.4"/><line class="c-whisker" x1="275.0" y1="249.8" x2="283.0" y2="249.8"/><line class="c-whisker" x1="275.0" y1="252.4" x2="283.0" y2="252.4"/>
+<text class="c-val" x="279.0" y="244.8" text-anchor="middle">0.65</text>
+<text class="c-axis-lbl" x="279.0" y="343" text-anchor="middle">控制保護</text>
+<text class="c-val-muted" x="279.0" y="356" text-anchor="middle">maj:2.48M</text>
+<rect x="714.7" y="158.9" width="36.0" height="167.1" rx="3" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="732.7" y1="152.3" x2="732.7" y2="160.9"/><line class="c-whisker" x1="728.7" y1="152.3" x2="736.7" y2="152.3"/><line class="c-whisker" x1="728.7" y1="160.9" x2="736.7" y2="160.9"/>
+<text class="c-val" x="732.7" y="147.3" text-anchor="middle">21.6M</text>
+<text class="c-axis-lbl" x="732.7" y="343" text-anchor="middle">控制保護</text>
+<text class="c-val-muted" x="732.7" y="356" text-anchor="middle">tg:0.66</text>
+<rect x="323.0" y="157.8" width="36.0" height="168.2" rx="3" fill="#7c3aed" fill-opacity="0.88"/>
+<line class="c-whisker" x1="341.0" y1="146.5" x2="341.0" y2="165.9"/><line class="c-whisker" x1="337.0" y1="146.5" x2="345.0" y2="146.5"/><line class="c-whisker" x1="337.0" y1="165.9" x2="345.0" y2="165.9"/>
+<text class="c-val" x="341.0" y="141.5" text-anchor="middle">1.45</text>
+<text class="c-axis-lbl" x="341.0" y="343" text-anchor="middle">檔案分流</text>
+<text class="c-val-muted" x="341.0" y="356" text-anchor="middle">maj:1.11M</text>
+<rect x="780.0" y="163.3" width="36.0" height="162.7" rx="3" fill="#7c3aed" fill-opacity="0.88"/>
+<line class="c-whisker" x1="798.0" y1="156.3" x2="798.0" y2="202.2"/><line class="c-whisker" x1="794.0" y1="156.3" x2="802.0" y2="156.3"/><line class="c-whisker" x1="794.0" y1="202.2" x2="802.0" y2="202.2"/>
+<text class="c-val" x="798.0" y="151.3" text-anchor="middle">21.0M</text>
+<text class="c-axis-lbl" x="798.0" y="343" text-anchor="middle">檔案分流</text>
+<text class="c-val-muted" x="798.0" y="356" text-anchor="middle">tg:1.48</text>
+<rect x="385.0" y="143.3" width="36.0" height="182.7" rx="3" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="403.0" y1="132.6" x2="403.0" y2="155.4"/><line class="c-whisker" x1="399.0" y1="132.6" x2="407.0" y2="132.6"/><line class="c-whisker" x1="399.0" y1="155.4" x2="407.0" y2="155.4"/>
+<text class="c-val" x="403.0" y="127.6" text-anchor="middle">1.57</text>
+<text class="c-axis-lbl" x="403.0" y="343" text-anchor="middle">正交雙機制</text>
+<text class="c-val-muted" x="403.0" y="356" text-anchor="middle">maj:0.88M</text>
+<rect x="845.3" y="157.9" width="36.0" height="168.1" rx="3" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="863.3" y1="151.2" x2="863.3" y2="164.5"/><line class="c-whisker" x1="859.3" y1="151.2" x2="867.3" y2="151.2"/><line class="c-whisker" x1="859.3" y1="164.5" x2="867.3" y2="164.5"/>
+<text class="c-val" x="863.3" y="146.2" text-anchor="middle">21.7M</text>
+<text class="c-axis-lbl" x="863.3" y="343" text-anchor="middle">正交雙機制</text>
+<text class="c-val-muted" x="863.3" y="356" text-anchor="middle">tg:1.46</text>
+<text class="c-note" x="28" y="382">資料來源：results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv（60 筆 ok，0 OOM，Qwen3-8B Q8_0，6+1+1 CPU 隔離）。</text>
+<text class="c-note" x="28" y="398">重點對照：檔案分流混載匿名最小值跌至 16.01M/s（pswpin 243.6k）；正交雙機制 5/5 輪皆穩守 20.89–22.60M/s（最大 pswpin 62.4k）＋ 1.46 tok/s。</text>
+</svg>
+
+          </div>
+          <p class="chart-caption">排除首輪 CPU 超額干擾並補齊傳統 LRU 對照後，正交雙機制在單獨推論達 1.575 tok/s（原版 MGLRU 2.68×、傳統 LRU 3.77×），在混載下同步達成 1.459 tok/s 與 21.74 M/s（2.12× 與 30.2×，pswpin 降 98.7%），且消除了僅檔案分流在混載下的匿名尾端抖動。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>實體機 8 核心（nosmt）將推論 6 執行緒綁定 CPU 0–5、匿名工作集綁定 CPU 6、CPU 7 留空（未另外手動綁定 NVMe IRQ）；誤差線為 5 輪完整 min–max 區間。</p>
+        </article>
+        <article class="chart-card" id="chart-exp4_lru_friendly_regression">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Exp 4｜LRU-Friendly 工作負載回歸評估（90 筆 KVM）</h3>
+            <a class="chart-dl" href="charts/exp4_lru_friendly_regression.svg" download="exp4_lru_friendly_regression.svg">下載 SVG</a>
+          </div>
+          <div class="chart-frame">
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 425" role="img" aria-label="Exp 4 LRU-Friendly 工作負載回歸評估">
+  <title>Exp 4 LRU-Friendly 工作負載回歸評估</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="920" height="425" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 4｜LRU-Friendly 工作負載回歸評估（KVM，90 筆，n=3／組）</text>
+<text class="c-sub" x="28" y="49">控制保護於純檔案／閒置匿名全程零回歸（-0.4%..+0.3%）；檔案分流在純 pread Zipf 現 -13.2% 局部回歸，mmap 與混載則大勝</text>
+<rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#334155"/><text class="c-axis-lbl" x="43.0" y="72.0">傳統 LRU</text><rect x="170.0" y="63.0" width="11" height="11" rx="2.5" fill="#64748b"/><text class="c-axis-lbl" x="185.0" y="72.0">原版</text><rect x="312.0" y="63.0" width="11" height="11" rx="2.5" fill="#d97706"/><text class="c-axis-lbl" x="327.0" y="72.0">感測修復</text><rect x="454.0" y="63.0" width="11" height="11" rx="2.5" fill="#0284c7"/><text class="c-axis-lbl" x="469.0" y="72.0">控制保護</text><rect x="596.0" y="63.0" width="11" height="11" rx="2.5" fill="#7c3aed"/><text class="c-axis-lbl" x="611.0" y="72.0">檔案分流</text><rect x="738.0" y="63.0" width="11" height="11" rx="2.5" fill="#059669"/><text class="c-axis-lbl" x="753.0" y="72.0">正交雙機制</text>
+<rect class="c-panel" x="58" y="94" width="438" height="232" rx="4"/>
+<rect class="c-panel" x="556" y="94" width="340" height="232" rx="4"/>
+<text class="c-panel-title" x="277.0" y="84" text-anchor="middle">檔案吞吐相對原版 MGLRU 變化（%，5 類工作負載）</text>
+<text class="c-panel-title" x="726.0" y="84" text-anchor="middle">雙熱集混載（384M 檔＋64M 匿名）匿名吞吐與檔速</text>
+<line class="c-grid" x1="58" y1="307.4" x2="496" y2="307.4"/>
+<text class="c-tick" x="52" y="310.9" text-anchor="end">-50%</text>
+<line class="c-grid" x1="58" y1="261.0" x2="496" y2="261.0"/>
+<text class="c-tick" x="52" y="264.5" text-anchor="end">-25%</text>
+<line class="c-axis" x1="58" y1="214.6" x2="496" y2="214.6"/>
+<text class="c-tick" x="52" y="218.1" text-anchor="end">+0%</text>
+<line class="c-grid" x1="58" y1="168.2" x2="496" y2="168.2"/>
+<text class="c-tick" x="52" y="171.7" text-anchor="end">+25%</text>
+<line class="c-grid" x1="58" y1="121.8" x2="496" y2="121.8"/>
+<text class="c-tick" x="52" y="125.3" text-anchor="end">+50%</text>
+<text class="c-axis-lbl" x="101.8" y="344" text-anchor="middle">Zipf mmap</text>
+<rect x="65.3" y="214.6" width="16.0" height="10.2" rx="2" fill="#334155" fill-opacity="0.88"/>
+<text class="c-val" x="73.3" y="234.9" text-anchor="middle">-6</text>
+<rect x="84.3" y="214.6" width="16.0" height="1.0" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="92.3" y="225.5" text-anchor="middle">-0</text>
+<rect x="103.3" y="119.5" width="16.0" height="95.1" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="111.3" y="115.5" text-anchor="middle">+51</text>
+<rect x="122.3" y="116.6" width="16.0" height="98.0" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="130.3" y="112.6" text-anchor="middle">+53</text>
+<text class="c-axis-lbl" x="189.4" y="344" text-anchor="middle">Zipf pread</text>
+<rect x="152.9" y="214.6" width="16.0" height="2.3" rx="2" fill="#334155" fill-opacity="0.88"/>
+<text class="c-val" x="160.9" y="226.9" text-anchor="middle">-1</text>
+<rect x="171.9" y="214.0" width="16.0" height="1.0" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="179.9" y="210.0" text-anchor="middle">+0</text>
+<rect x="190.9" y="214.6" width="16.0" height="24.6" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="198.9" y="249.2" text-anchor="middle">-13</text>
+<rect x="209.9" y="214.6" width="16.0" height="24.5" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="217.9" y="249.1" text-anchor="middle">-13</text>
+<text class="c-axis-lbl" x="277.0" y="344" text-anchor="middle">相變切換</text>
+<rect x="240.5" y="214.6" width="16.0" height="4.9" rx="2" fill="#334155" fill-opacity="0.88"/>
+<text class="c-val" x="248.5" y="229.5" text-anchor="middle">-3</text>
+<rect x="259.5" y="214.2" width="16.0" height="1.0" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="267.5" y="210.2" text-anchor="middle">+0</text>
+<rect x="278.5" y="214.6" width="16.0" height="3.3" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="286.5" y="228.0" text-anchor="middle">-2</text>
+<rect x="297.5" y="214.6" width="16.0" height="1.0" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="305.5" y="224.8" text-anchor="middle">-0</text>
+<text class="c-axis-lbl" x="364.6" y="344" text-anchor="middle">Zipf+熱匿名</text>
+<rect x="328.1" y="214.6" width="16.0" height="90.8" rx="2" fill="#334155" fill-opacity="0.88"/>
+<text class="c-val" x="336.1" y="315.4" text-anchor="middle">-49</text>
+<rect x="347.1" y="214.6" width="16.0" height="69.6" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="355.1" y="294.2" text-anchor="middle">-37</text>
+<rect x="366.1" y="214.6" width="16.0" height="19.8" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="374.1" y="244.4" text-anchor="middle">-11</text>
+<rect x="385.1" y="214.6" width="16.0" height="12.5" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="393.1" y="237.2" text-anchor="middle">-7</text>
+<text class="c-axis-lbl" x="452.2" y="344" text-anchor="middle">Zipf+閒置</text>
+<rect x="415.7" y="214.6" width="16.0" height="1.2" rx="2" fill="#334155" fill-opacity="0.88"/>
+<text class="c-val" x="423.7" y="225.8" text-anchor="middle">-1</text>
+<rect x="434.7" y="214.6" width="16.0" height="1.0" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="442.7" y="225.4" text-anchor="middle">-0</text>
+<rect x="453.7" y="214.6" width="16.0" height="2.0" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="461.7" y="226.7" text-anchor="middle">-1</text>
+<rect x="472.7" y="214.6" width="16.0" height="1.0" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="480.7" y="225.7" text-anchor="middle">-1</text>
+<line class="c-grid" x1="556" y1="326.0" x2="896" y2="326.0"/>
+<text class="c-tick" x="550" y="329.5" text-anchor="end">0M</text>
+<line class="c-grid" x1="556" y1="262.7" x2="896" y2="262.7"/>
+<text class="c-tick" x="550" y="266.2" text-anchor="end">15M</text>
+<line class="c-grid" x1="556" y1="199.5" x2="896" y2="199.5"/>
+<text class="c-tick" x="550" y="203.0" text-anchor="end">30M</text>
+<line class="c-grid" x1="556" y1="136.2" x2="896" y2="136.2"/>
+<text class="c-tick" x="550" y="139.7" text-anchor="end">45M</text>
+<rect x="567.3" y="143.0" width="34.0" height="183.0" rx="2.5" fill="#334155" fill-opacity="0.88"/>
+<line class="c-whisker" x1="584.3" y1="140.6" x2="584.3" y2="313.8"/><line class="c-whisker" x1="580.8" y1="140.6" x2="587.8" y2="140.6"/><line class="c-whisker" x1="580.8" y1="313.8" x2="587.8" y2="313.8"/>
+<text class="c-val" x="584.3" y="135.6" text-anchor="middle">43.4M</text>
+<text class="c-axis-lbl" x="584.3" y="343" text-anchor="middle">傳統 LRU</text>
+<text class="c-val-muted" x="584.3" y="356" text-anchor="middle">46k/s</text>
+<rect x="624.0" y="325.7" width="34.0" height="1.0" rx="2.5" fill="#64748b" fill-opacity="0.88"/>
+<line class="c-whisker" x1="641.0" y1="255.9" x2="641.0" y2="325.8"/><line class="c-whisker" x1="637.5" y1="255.9" x2="644.5" y2="255.9"/><line class="c-whisker" x1="637.5" y1="325.8" x2="644.5" y2="325.8"/>
+<text class="c-val" x="641.0" y="250.9" text-anchor="middle">0.1M</text>
+<text class="c-axis-lbl" x="641.0" y="343" text-anchor="middle">原版</text>
+<text class="c-val-muted" x="641.0" y="356" text-anchor="middle">90k/s</text>
+<rect x="680.7" y="314.8" width="34.0" height="11.2" rx="2.5" fill="#d97706" fill-opacity="0.88"/>
+<line class="c-whisker" x1="697.7" y1="229.4" x2="697.7" y2="325.7"/><line class="c-whisker" x1="694.2" y1="229.4" x2="701.2" y2="229.4"/><line class="c-whisker" x1="694.2" y1="325.7" x2="701.2" y2="325.7"/>
+<text class="c-val" x="697.7" y="224.4" text-anchor="middle">2.7M</text>
+<text class="c-axis-lbl" x="697.7" y="343" text-anchor="middle">感測修復</text>
+<text class="c-val-muted" x="697.7" y="356" text-anchor="middle">87k/s</text>
+<rect x="737.3" y="143.1" width="34.0" height="182.9" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="754.3" y1="141.7" x2="754.3" y2="145.3"/><line class="c-whisker" x1="750.8" y1="141.7" x2="757.8" y2="141.7"/><line class="c-whisker" x1="750.8" y1="145.3" x2="757.8" y2="145.3"/>
+<text class="c-val" x="754.3" y="136.7" text-anchor="middle">43.4M</text>
+<text class="c-axis-lbl" x="754.3" y="343" text-anchor="middle">控制保護</text>
+<text class="c-val-muted" x="754.3" y="356" text-anchor="middle">56k/s</text>
+<rect x="794.0" y="132.6" width="34.0" height="193.4" rx="2.5" fill="#7c3aed" fill-opacity="0.88"/>
+<line class="c-whisker" x1="811.0" y1="132.4" x2="811.0" y2="134.5"/><line class="c-whisker" x1="807.5" y1="132.4" x2="814.5" y2="132.4"/><line class="c-whisker" x1="807.5" y1="134.5" x2="814.5" y2="134.5"/>
+<text class="c-val" x="811.0" y="127.4" text-anchor="middle">45.9M</text>
+<text class="c-axis-lbl" x="811.0" y="343" text-anchor="middle">檔案分流</text>
+<text class="c-val-muted" x="811.0" y="356" text-anchor="middle">80k/s</text>
+<rect x="850.7" y="128.8" width="34.0" height="197.2" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="867.7" y1="126.8" x2="867.7" y2="130.2"/><line class="c-whisker" x1="864.2" y1="126.8" x2="871.2" y2="126.8"/><line class="c-whisker" x1="864.2" y1="130.2" x2="871.2" y2="130.2"/>
+<text class="c-val" x="867.7" y="121.8" text-anchor="middle">46.7M</text>
+<text class="c-axis-lbl" x="867.7" y="343" text-anchor="middle">正交雙機制</text>
+<text class="c-val-muted" x="867.7" y="356" text-anchor="middle">84k/s</text>
+<text class="c-note" x="28" y="384">資料來源：results/exp4_pillar3/lru_friendly_v1/runs.csv（90 筆 ok，0 OOM，256 MiB memcg，sw=60，3 種子）。</text>
+<text class="c-note" x="28" y="401">結論：控制保護全程無回歸（-0.4%..+0.3%）；檔案分流在純 pread Zipf 現 -13.2% 局部回歸（mmap 反而 +52.8%）；相變切換尾端讀同為 0.00 MiB。</text>
+</svg>
+
+          </div>
+          <p class="chart-caption">針對 5 類經典 LRU-friendly 工作負載，控制保護在純檔案／閒置匿名情境完全零回歸（-0.4%..+0.3%）；檔案分流與正交雙機制僅在純 pread Zipf 出現局部 -13.2% 回歸（因低保留插入過早逐出中溫 Zipf 頁），在 mmap Zipf 反因過濾冷預讀而提升 +51.3%–+52.8%，於雙熱集混載更保住 584× 熱匿名並降低 6.6% 總磁碟讀。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>右圖下排數字（k/s）為該組中位數檔案存取速率，誤差線為 3 顆種子完整 min–max 區間；雙熱集混載中原版 MGLRU 與感測修復係犧牲全部匿名頁（0.08–2.66 M/s）換取較高檔案分數。</p>
+        </article>
+        </div>
+      </details>
+      <div class="rendered-md">
+<h1 id="thesis-outline">碩士論文大綱（Thesis Outline）<a class="headerlink" href="#thesis-outline" title="Permanent link">#</a></h1>
+<ul>
+<li><strong>版本日期</strong>：2026-12-06</li>
+<li><strong>依據</strong>：本大綱所有數字只取自 repo 內已檢視的文件與 <code>runs.csv</code>（清單見<a href="#part4">第四部分</a>）。由 <code>runs.csv</code> 重新計算的中位數會標註「重算」。由未提交（<code>.gitignore</code> 排除的 <code>raw/</code>）原始檔推得的數字會標註「本地 raw」。</li>
+<li><strong>狀態標記</strong>：<code>✅ VERIFIED</code>＝已驗證且已提交；<code>⏳ PENDING</code>＝已寫入未提交的 harness／腳本，待 15:35 執行，尚無數據；<code>⛔ NOT RUN</code>＝尚未執行。</li>
+<li><strong>寫作原則</strong>：正文以「快取管理、工作集競爭、回饋控制」的作業系統語彙論述；補丁編號、核心函式與資料檔一律收進<a href="#appendix">附錄</a>，不當作貢獻賣點。</li>
+</ul>
+<blockquote>
+<p><strong>與研究者提供之提綱的兩處更正（依 repo 實際內容）</strong>
+1. 實驗二使用的診斷核心 <code>0007</code> 暴露的是 <strong>19 項</strong> per-CPU 計數器（<code>docs/ARCHITECTURE.md</code> 附錄、<code>docs/THESIS_PROPOSAL.md</code> 附錄）。<strong>32 項</strong>計數器屬於實驗四的 <code>0009-v2</code> 唯讀儀表（<code>docs/DESIGN_0008.md</code> 第七節、<code>docs/KERNELS.md</code>），用於 <code>v4</code> 歸因，不屬於 Exp2。下文第三章與第四章已據此分開。
+2. 在 <code>6.17-p3v3</code> 之後的核心上，<code>split_0006</code> 臂並非單純的 <code>0001–0004</code>：<code>0010</code> 系列老化解鎖「僅在 <code>bip_pt</code> 啟用時生效、不受 <code>anon_guard</code> 開關控制」（<code>docs/DESIGN_0008.md</code> 第六節）。因此在 <code>6.17-p3v5b</code> 上（含 Exp5），<code>split_0006</code> = File BIP ＋ <code>0010-v4</code>。這是消融設計的實際語意，第五章與威脅效度都必須講明。</p>
+</blockquote>
+<hr />
+<h2 id="one-sentence-thesis">第一部分　論文定位、題目、One-Sentence Thesis 與研究貢獻<a class="headerlink" href="#one-sentence-thesis" title="Permanent link">#</a></h2>
+<h3 id="11">1.1 論文定位<a class="headerlink" href="#11" title="Permanent link">#</a></h3>
+<p>本論文是一篇<strong>作業系統記憶體回收機制的系統研究</strong>，研究型態為「在既有的生產級回收器內部定位結構性病態，再做最小、可驗證的機制重設」。研究對象是 Linux 多世代頁回收（MGLRU）中，決定「下一步回收匿名頁還是檔案快取」的<strong>跨類別平衡控制迴路</strong>。</p>
+<p>本研究不提出新的替換演算法，也不以替換整個回收器為目標。核心主張是：在記憶體受限、匿名熱工作集與超出容量的循序檔案共存時，穩態顛簸來自控制結構本身，表現在三個彼此耦合的層面：</p>
+<ol>
+<li><strong>量測層</strong>：短時基準測試的冷啟動過渡期會掩蓋穩態行為，使「修好感測器反而變慢」的錯誤敘事得以成立。</li>
+<li><strong>控制層</strong>：以兩類 refault 比例互相比較的平衡控制器，無法區分「正在使用的熱匿名頁」與「真正閒置的冷匿名頁」。</li>
+<li><strong>放置層與控制層的耦合</strong>：檔案放置策略改變老化速度，讓原本落在世代視窗外的檔案 refault 重新可見，進而反向擾動平衡控制器。</li>
+</ol>
+<h3 id="12">1.2 候選題目<a class="headerlink" href="#12" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>中文題目</th>
+<th>English Title</th>
+<th>適用定位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A（推薦）</td>
+<td>《多世代頁回收中的回饋失真：跨類別平衡控制的病態診斷與正交機制重設》</td>
+<td><em>Feedback Distortion in Multi-Generational Page Reclaim: Diagnosing and Repairing Cross-Type Balance Control</em></td>
+<td>強調「診斷＋機制重設」，貼近系統會議主流論述</td>
+</tr>
+<tr>
+<td>B</td>
+<td>《訊號正確、決策錯誤：記憶體受限環境下匿名記憶體與檔案快取的穩態顛簸成因與防治》</td>
+<td><em>Correct Signals, Wrong Decisions: Causes and Remedies of Steady-State Thrashing between Anonymous Memory and the Page Cache under Memory Limits</em></td>
+<td>強調「修好感測仍崩潰」的反直覺發現</td>
+</tr>
+<tr>
+<td>C（企劃書原題）</td>
+<td>《記憶體受限環境下的回饋失真與顛簸防治：以現代多世代快取回收機制為例》</td>
+<td><em>Diagnosing and Resolving Closed-Loop Feedback Distortion and Steady-State Memory Thrashing in Modern Multi-Generational Page Reclaim</em></td>
+<td>與 <code>docs/THESIS_PROPOSAL.md</code> 一致</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="13-one-sentence-thesis">1.3 One-Sentence Thesis<a class="headerlink" href="#13-one-sentence-thesis" title="Permanent link">#</a></h3>
+<blockquote>
+<p><strong>在記憶體受限的混合工作負載中，現代多世代頁回收的穩態顛簸並非源自感測失準，而是源自「以跨類別 refault 比例做平衡決策」的控制結構：它無法區分熱與冷的匿名頁，且其輸入訊號會被檔案放置策略改變的老化速度重塑；在既有回收器內以世代年齡估計可挪用的冷匿名餘裕、加上短期換入煞車，並與檔案放置層正交組合後，凍結版在不使用靜態 <code>memory.min</code> 的前提下，於 42 筆針對性驗證的受測格點中保住了熱匿名工作集，且受測護欄中的冷匿名頁仍能正常退讓。</strong></p>
+</blockquote>
+<p>（措辭限制：「針對性驗證」僅指 <code>6.17-p3v5b</code> 的 42 筆 KVM 測試，即 <code>large_hot_anon_160m</code> 10 筆、五類對抗護欄 20 筆、<code>r=1.25</code> 12 筆，全部通過。這 42 筆<strong>不含任何 <code>r=2.0</code> 條件</strong>，而 <code>r=2.0</code> 正是 v3 仍未達標（74.67% / 80.60%）、促成本設計的失效點。凍結版完整 <code>stage3</code>（含 <code>r=2.0</code>）與 <code>regress_v5b</code> 皆為 <code>⛔ NOT RUN</code>，企劃書的「全格點雙指標 90%」目標仍未證成。定稿前不可寫成「消除所有崩潰模式」或「全格點解決」。）</p>
+<h3 id="14">1.4 三項研究貢獻（抽象層級）<a class="headerlink" href="#14" title="Permanent link">#</a></h3>
+<p><strong>C1｜量測方法論：揭露並排除回收研究中的「冷啟動假象」</strong>
+- 提出預熱／量測雙階段隔離協定（<code>MARK</code> 同步；<code>stock</code> 臂在量測期間不讀 <code>memory.stat</code>，只在量測邊界讀取，見 <code>docs/SPEC.md</code>），並在實驗前登錄否證閘門。
+- 實證：正式閘門判定 <code>COLD-START ARTIFACT</code>，即「感測修復造成退步」不成立；但閘門結果<strong>不等於穩態等價</strong>（見 3.1 Pair A 的 CI 與低模式占比）。暖機後四個核心的匿名存取中位數全落在 <strong>28,083–32,230 次/秒</strong>，30 秒 <code>pswpin</code> 中位數為 <strong>343,938–366,590</strong>，橫跨 <code>6.17</code>、<code>7.4.0-rc3</code> 與 <code>MGLRU-FG v6</code>（<code>analysis/CHECKPOINT1_EXP1.md</code> §3）。
+- 抽象意義：回收器的「歷史帳本」與統計同步延遲可讓短測試落在暫態，量測協定本身是回收研究的一級問題。</p>
+<p><strong>C2｜因果診斷：跨類別平衡控制是崩潰樞紐，且放置層與控制層會互咬</strong>
+- 以雙向、三臂的訊號屏蔽介入，建立「類型選擇 → 匿名崩潰」的因果方向：屏蔽檔案訊號後 8/8 組恢復至 42.22–43.46 M/s（最高 1,551.47×）；反向屏蔽匿名訊號後 8/8 組跌至 24,051.0–27,378.1 /s（<code>analysis/exp2_symmetric_report.md</code>）。
+- 誠實界定：正式閘門為 <code>REJECT_PID_CLIFF_BLINDNESS</code>，即「控制器對容量斷崖失明」不被支持為<strong>普遍主因</strong>；被支持的是「類型選擇有因果作用」（<code>analysis/CHECKPOINT2_STAGE2.md</code>）。
+- 結構性發現：沒有單一既有策略能在 <code>r ∈ [0.9, 2.0]</code> 同時保住兩端。檔案放置分流在 <code>r ≤ 1.25</code> 雙贏，卻在 <code>r ≥ 1.5</code> 讓匿名崩至 0.16% / 0.13% Oracle。機制是放置層放慢老化約 4 倍（<code>917</code> → <code>152–241</code> 個世代），使大檔重讀落回 <code>MAX_NR_GENS = 4</code> 視窗，<code>r_file</code> 升至 <code>0.15–0.32</code>（<code>docs/DESIGN_0008.md</code> §一；此 <code>r_file</code> 為依代表性 run 結束時世代快照推估，非 20 秒 CSV 差值）。
+- 以受保護配額掃描（<code>quota64</code>）主動推翻「超容量後零邊際效益」的簡化假設（<code>REJECT_ZERO_MARGINAL_BENEFIT</code>）。</p>
+<p><strong>C3｜機制設計：正交雙機制與其併發不變數</strong>
+- 放置層（循序檔案低保留插入）與控制層（世代冷匿名餘裕 × 新鮮換入煞車）可獨立開關，並配上老化解鎖機制，防止放置層凍結老化。
+- 控制層只縮放匿名側增益、絕不改動檔案側增益，因此保留 <code>swappiness</code> 原語意，並一律交回原比較式決策（不硬性回傳）。
+- 從 v1 到 v5b 的演進，把無鎖近似視窗收斂為 <code>seqcount</code> 一致讀取、成對的 <code>smp_wmb()</code>/<code>smp_rmb()</code> 與「在 <code>lru_lock</code> 內、<code>max_seq</code> release 前打戳」的發佈順序，消除控制層觸發老化（<code>guard_age=true</code>）的 1 jiffy 重複老化空窗；一般老化與放置層老化不更新此戳記，與控制層共用老化狀態（見 4.1 I7、4.4）。
+- 實證（<code>✅ VERIFIED</code>，凍結版 <code>6.17-p3v5b</code>）：<code>large_hot_anon_160m</code> 10/10、五類反例護欄 20/20、<code>r=1.25 @ sw ∈ {60,150}</code> 12/12 <code>ok</code> 且零崩潰，全部 0 OOM。適用範圍僅限這些受測格點；凍結版完整 <code>stage3</code>（含 <code>r=2.0</code>）與 <code>regress_v5b</code> 為 <code>⛔ NOT RUN</code>。</p>
+<hr />
+<h2 id="_1">第二部分　學術定位與相關研究反駁框架<a class="headerlink" href="#_1" title="Permanent link">#</a></h2>
+<h3 id="21">2.1 核心論點<a class="headerlink" href="#21" title="Permanent link">#</a></h3>
+<p>「在既有系統內部診斷關鍵病態，並做精準的機制重設」是系統研究的主流型態，而非次等的「只是補丁」。下列文獻的共同點是：<strong>不推翻既有架構，而是指出既有機制在特定負載下的結構性失效，並以最小改動修正。</strong></p>
+<blockquote>
+<p>引用規範：以下只使用已核實的書目資訊（作者、會議、年份、題名）與題名所示的核心概念。<strong>頁碼、DOI 與實驗數字一律不引用</strong>；正式撰寫前須回查原文，補齊並核對細節。</p>
+</blockquote>
+<h3 id="22">2.2 六篇對照文獻<a class="headerlink" href="#22" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>文獻</th>
+<th>核心貢獻（摘要層級）</th>
+<th>與本研究的關係</th>
+<th>本研究的差異或反駁用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Qureshi, Jaleel, Patt, Steely Jr., Emer.</strong> "Adaptive Insertion Policies for High Performance Caching." <em>ISCA 2007.</em></td>
+<td>只改「插入位置」而不改替換結構：LIP、BIP 與 DIP；以 <strong>Set Dueling</strong> 在執行期選擇策略。</td>
+<td>本研究放置層（循序檔案低保留插入）的直接思想來源，屬「最小改動」範例。</td>
+<td>(1) 硬體快取的 Set Dueling 依賴彼此獨立的取樣組；在本研究<strong>實測的 <code>0001</code> 原型</strong>中，OS 的共用 LRU 串列使對決組互相污染，該原型的 Set Dueling 失效（<code>docs/THESIS_PROPOSAL.md</code> 三-2）。此結果只界定該原型，不推論為所有 OS 層 Set Dueling 設計皆不可行。(2) 插入策略單獨使用會改變老化速度、反向擾動跨類別控制器（C2），因此需要正交的控制層。</td>
+</tr>
+<tr>
+<td><strong>Lozi, Lepers, Funston, Gaud, Quéma, Fedorova.</strong> "The Linux Scheduler: a Decade of Wasted Cores." <em>EuroSys 2016.</em></td>
+<td>在成熟的 Linux 排程器中診斷出長期存在的效能缺陷，並提出針對性修正與檢查工具。</td>
+<td>方法論上的直接先例：在<strong>生產級核心子系統</strong>內做病態診斷，本身就是頂會貢獻。</td>
+<td>本研究將同樣的研究型態套用在記憶體回收：先以預登錄閘門排除量測假象（C1），再以介入實驗建立因果（C2），最後做機制修正（C3）。</td>
+</tr>
+<tr>
+<td><strong>Jiang, Chen, Zhang.</strong> "CLOCK-Pro: An Effective Improvement of the CLOCK Replacement." <em>USENIX ATC 2005.</em></td>
+<td>在 CLOCK 架構內引入以重用距離區分冷熱頁的機制，改善循序或大範圍存取下的替換品質。</td>
+<td>「在既有替換框架內改良」的先例；refault／重用距離的思路與 Linux workingset 偵測相通。</td>
+<td>CLOCK-Pro 處理單一池內的冷熱判斷；本研究處理的是<strong>兩類記憶體（匿名 vs 檔案）之間、換出代價不對稱</strong>的配額決策，問題層級不同。</td>
+</tr>
+<tr>
+<td><strong>Yang, Zhang, Qiu, Yue, Rashmi.</strong> "FIFO Queues are All You Need for Cache Eviction." <em>SOSP 2023.</em>（S3-FIFO）</td>
+<td>以多個 FIFO 佇列實現快速降級，顯示簡單結構可勝過複雜的 LRU 變體。</td>
+<td>支持「簡單、可審查的機制」優於複雜估計器；本研究的雙因子線性縮放同樣刻意保持簡單。</td>
+<td>預期反駁：「何不直接換成 S3-FIFO？」回應：S3-FIFO 的問題設定是單一類別快取的逐出順序；本研究的病態來自<strong>跨類別平衡迴路</strong>，以及它與回收器世代老化之間的耦合，換掉逐出順序並不會移除這個控制迴路。</td>
+</tr>
+<tr>
+<td><strong>Weiner et al.（Meta &amp; CMU）.</strong> "TMO: Transparent Memory Offloading in Data Centers." <em>ASPLOS 2022.</em></td>
+<td>以壓力訊號（PSI）驅動卸載量；並在核心回收中<strong>明確依匿名換入與檔案重讀的實際代價平衡兩類頁面</strong>，在資料中心規模部署。</td>
+<td>本研究最接近的工業先例：同為 Linux memory cgroup 情境，也同樣處理匿名與檔案的跨類別平衡。</td>
+<td>不能說 TMO 只決定「卸載多少」。差異在於：TMO 以聚合的換入／重讀代價訊號在較長時間尺度上平衡兩類；本研究處理 MGLRU 每次回收時 <code>get_type_to_scan()</code> 的逐次決策，指出其以 refault 比例比較時無法區分熱與冷匿名頁，且輸入會被放置層改變的老化速度重塑。兩者層級相近，論文須正面比較，而非宣稱互不重疊。</td>
+</tr>
+<tr>
+<td><strong>Alizadeh et al.（Apple）.</strong> "LLM in a Flash: Efficient Large Language Model Inference with Limited Memory." <em>ACL 2024</em>（Long Papers；預印本 arXiv，2023 年 12 月）</td>
+<td>在 DRAM 不足時，從快閃儲存按需載入 LLM 參數的推論方法。</td>
+<td>說明「模型權重大於可用記憶體」是真實且重要的情境，支持 Exp5 以 LLM 權重作為真實工作負載。</td>
+<td>該研究在<strong>應用層</strong>重新設計載入路徑；本研究針對未修改應用、走 <code>mmap</code> 預設路徑時的 <strong>OS 回收行為</strong>。兩者正交：應用層最佳化並不能消除與共存匿名工作集之間的回收競爭。</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="221">2.2.1 動態快取分割、統一緩衝管理與循序感知替換（逐篇區分，不合併處理）<a class="headerlink" href="#221" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>文獻</th>
+<th>核心機制（摘要層級）</th>
+<th>與本研究的差異</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Beckmann, Sanchez.</strong> "Talus: A Simple Way to Remove Cliffs in Cache Performance." <em>HPCA 2015.</em></td>
+<td>以影子分割（shadow partitioning）把非凸的失誤曲線凸化，移除效能斷崖；前提是可取得失誤曲線。</td>
+<td>本研究的「容量斷崖」假說在 Exp2 被 <code>REJECT_PID_CLIFF_BLINDNESS</code>，Exp3 也推翻「超容量零邊際效益」；病態不在於曲線不凸，而在跨類別控制器的輸入與決策。</td>
+</tr>
+<tr>
+<td><strong>Cidon, Eisenman, Alizadeh, Katti.</strong> "Cliffhanger: Scaling Performance Cliffs in Web Memory Caches." <em>NSDI 2016.</em></td>
+<td>在應用層 Web 快取（memcached slab class）以影子佇列估計局部命中率梯度，逐步爬坡重分配記憶體，並處理斷崖。</td>
+<td>影子佇列與 MGLRU 的 shadow entry／refault 距離概念相近；但 Cliffhanger 在單一應用內分配同質物件，本研究處理核心內匿名與檔案兩類<strong>換出代價不對稱</strong>的頁面，且不新增模擬佇列。</td>
+</tr>
+<tr>
+<td><strong>Kim, Choi, Kim, Noh, Min, Cho, Kim.</strong> "A Low-Overhead, High-Performance Unified Buffer Management Scheme that Exploits Sequential and Looping References." <em>OSDI 2000.</em>（UBM）</td>
+<td>偵測檔案的循序與迴圈存取，分區管理並以邊際效益分配緩衝區。</td>
+<td>是本研究放置層（循序檔案低保留插入）的 OS 層先例；但 UBM 只管理檔案緩衝快取，不涉及匿名頁與 swap 的跨類別平衡。</td>
+</tr>
+<tr>
+<td><strong>Jiang, Ding, Chen, Zhang.</strong> "DULO: An Effective Buffer Cache Management Scheme to Exploit Both Temporal and Spatial Locality." <em>FAST 2005.</em></td>
+<td>替換決策同時考慮時間局部性與磁碟空間局部性，優先逐出重讀成本較低的循序區塊。</td>
+<td>與放置層「循序檔案重讀便宜、應低保留」的理由相同（企劃書將其與 DIP/BIP 並列為循序低保留策略）；本研究的新問題是：此類放置策略會改變老化速度，進而反向擾動跨類別控制器（C2）。</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="23">2.3 預期審查質疑與反駁框架<a class="headerlink" href="#23" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>預期質疑</th>
+<th>回應論點</th>
+<th>支撐證據</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q1「這只是調參或補丁，沒有新演算法。」</td>
+<td>與 Lozi et al.、Qureshi et al. 同型：貢獻在於<strong>診斷出結構性病態並提出不變數保證的最小修正</strong>；設計選擇都由介入實驗推導。</td>
+<td>C2 的雙向因果；<code>docs/DESIGN_0008.md</code> 的 BLOCKER/MAJOR 修正紀錄</td>
+</tr>
+<tr>
+<td>Q2「為何不換成 CLOCK-Pro／S3-FIFO？」</td>
+<td>病態位於跨類別平衡迴路，而非單一類別的逐出順序；更換逐出結構並未移除該迴路。</td>
+<td>Exp2：只改類型比較的輸入即可雙向翻轉結果</td>
+</tr>
+<tr>
+<td>Q3「Set Dueling 可以自適應選策略。」</td>
+<td>在實測的 <code>0001</code> 原型中，OS 共用串列使對決組互相污染而失效（僅界定該原型）；本研究改以世代統計直接估計冷餘裕。</td>
+<td><code>docs/THESIS_PROPOSAL.md</code> 三-2（負面證據）</td>
+</tr>
+<tr>
+<td>Q4「靜態 <code>memory.min</code> 或固定配額就能解決。」</td>
+<td>靜態保護需要事先知道工作集大小，且在相變時無法退讓；固定配額在 <code>r=2.0</code> 加大反而使檔案吞吐量下降 4.71%。</td>
+<td><code>quota64</code>；護欄 <code>phase_transition</code>、<code>dual_gen_idle_anon</code></td>
+</tr>
+<tr>
+<td>Q5「TMO／PSI 已經處理記憶體壓力。」</td>
+<td>TMO 以 PSI 決定卸載量，並以換入／重讀代價平衡兩類頁面；本研究針對的是 MGLRU 逐次類型決策中「熱／冷匿名不分」與「輸入被老化速度重塑」兩項結構缺陷，須在論文中正面比較兩者的時間尺度與訊號。</td>
+<td>2.2 表</td>
+</tr>
+<tr>
+<td>Q6「只有 KVM 微基準，外部效度不足。」</td>
+<td>已補上實機 8B LLM（Exp5），並在第六章誠實列出 CPU 干擾等限制與待補測項目。</td>
+<td><code>bm_main_v1</code> 50/50；<code>⏳ bm_mixed_clean_v1</code></td>
+</tr>
+<tr>
+<td>Q7「修好感測器卻變慢，代表修復有害。」</td>
+<td>預登錄閘門判定為冷啟動假象，穩態崩潰在修復前後、跨版本都存在。</td>
+<td>Checkpoint 1</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="_2">第三部分　完整章節大綱<a class="headerlink" href="#_2" title="Permanent link">#</a></h2>
+<h3 id="_3">第一章　緒論與動機<a class="headerlink" href="#_3" title="Permanent link">#</a></h3>
+<ul>
+<li><strong>1.1 問題情境</strong>：記憶體受限容器中，小而熱的匿名工作集（基準 <code>64 MiB</code>）與超出容量的循序檔案（<code>r = 檔案大小 / 256 MiB ∈ [0.9, 2.0]</code>）共存；直覺上應保住 64 MiB、把約 192 MiB 給檔案。</li>
+<li><strong>1.2 反直覺現象</strong>：穩態下匿名吞吐量比靜態保護的 Oracle 低三個數量級以上（「超過 1,400 倍」，<code>docs/THESIS_PROPOSAL.md</code>）。</li>
+<li><strong>1.3 研究問題</strong>：RQ1（感測正確性與量測盲點）、RQ2（回饋失衡與互補失效的因果）、RQ3（世代感知的冷熱區分控制及其安全性），沿用 <code>docs/THESIS_PROPOSAL.md</code> §二。</li>
+<li><strong>1.4 貢獻</strong>：C1–C3（見第一部分）。</li>
+<li><strong>1.5 論文結構</strong>。</li>
+<li>圖 1-1：閉迴路示意（感測 → 平衡控制 → 放置 → 回收），改編自 <code>docs/ARCHITECTURE.md</code> §二。</li>
+</ul>
+<h3 id="_4">第二章　背景與相關研究<a class="headerlink" href="#_4" title="Permanent link">#</a></h3>
+<ul>
+<li><strong>2.1 Linux 頁回收</strong>：匿名頁與檔案頁、swap、memory cgroup v2（<code>memory.max</code>、<code>memory.min</code>、<code>memory.swap.max</code>）。</li>
+<li><strong>2.2 MGLRU</strong>：世代（<code>MIN_NR_GENS</code>..<code>MAX_NR_GENS = 4</code>）、老化（<code>max_seq</code>）與逐出（<code>min_seq</code>）、tier、refault 與 shadow entry。</li>
+<li><strong>2.3 跨類別平衡控制器</strong>：<code>positive_ctrl_err()</code> 比較式（<code>file.refaulted × (anon.total + MIN_LRU_BATCH) × sw</code> vs <code>(anon.refaulted + 1) × file.total × (200 − sw)</code>），以及 <code>MIN_LRU_BATCH</code> 短路（<code>analysis/CHECKPOINT2_STAGE2.md</code> §一）。</li>
+<li><strong>2.4 統計同步延遲</strong>：memcg <code>rstat</code> 延遲刷新對 shadow node 預算的影響。</li>
+<li><strong>2.5 相關研究</strong>：依第二部分 2.2 表分四類：插入策略（Qureshi et al.）、替換結構（CLOCK-Pro、S3-FIFO）、生產核心診斷（Lozi et al.）、資料中心記憶體管理與 LLM 記憶體（TMO、LLM in a Flash）。TMO 須與本研究的跨類別平衡正面比較（2.2 表）。另依 2.2.1 表逐篇區分動態快取分割（Talus、Cliffhanger）、統一緩衝管理（UBM）與循序感知替換（DULO），並納入上游 <code>MGLRU-FG v6</code>。</li>
+<li><strong>2.6 本研究定位</strong>：第二部分 2.1、2.3 的論證。</li>
+</ul>
+<h3 id="_5">第三章　病態定位與因果剖析<a class="headerlink" href="#_5" title="Permanent link">#</a></h3>
+<p>共用環境（<code>docs/SPEC.md</code> §2）：QEMU/KVM <code>-smp 16 -m 6G</code>、<code>ext4</code> 資料碟 <code>read_ahead_kb=128</code>、<code>memory.max = memory.swap.max = 256 MiB</code>、64 MiB Zipf（<code>θ=0.99</code>）匿名 worker、循序 <code>mmap</code> 檔案 worker；單機串行 KVM。<code>stock</code> 臂在量測期間不讀 <code>memory.stat</code>，但允許在量測邊界（前／後）讀取。例外：Exp4 護欄 <code>streaming_anon_300m_hot_file_136m</code> 為容納 436 MiB 工作集，swap 設為 <strong>384 MiB</strong>（<code>exp4_pillar3/regress_cases.py</code>），不同於共用的 256 MiB。</p>
+<h4 id="31-exp1160">3.1 Exp1：冷啟動假象與跨版本穩態崩潰（160 筆）<a class="headerlink" href="#31-exp1160" title="Permanent link">#</a></h4>
+<ul>
+<li><strong>設計</strong>：<code>prewarm_s ∈ {0, 3}</code>、<code>measure_s = 30</code>、每臂 n=10、依 seed 配對；Pair A 為 <code>6.17-base</code> vs <code>6.17-0006</code>（<code>sw ∈ {60,100}</code>），Pair B 為 <code>7.4-base</code>／<code>7.4-fg</code> 的 <code>stock</code> vs <code>flush-50ms</code>。</li>
+<li><strong>感測層前導證據</strong>（姊妹 repo <code>graduate-project</code> 的 <code>0006</code> pilot，<code>results/v3/2026-12-01/shadow-budget-0006/</code>）：以「<code>workingset_nodereclaim</code> 為正的 run 數」作為 shadow 誤刪的代理指標，兩個循序 stock cell 合計由原版 <strong>20/24</strong> 降為 <code>0006</code> 的 <strong>0/24</strong>；系統時間比值為 <strong>1.014</strong>（<code>sparse</code>）與 <strong>1.025</strong>（<code>seqex</code>），不再寫無條件的「<code>&lt;1.4%</code>」。<code>7.4</code> 的 <strong>11/12</strong> 只見於企劃書引用，本 repo 內沒有對應的 7.4 pilot 第一手產物，引用時須標註「企劃書引述」。</li>
+<li><strong>正式閘門</strong>：四個比較降幅皆 <code>&lt;10%</code> 且差值 CI 均涵蓋 0，判定 <code>COLD-START ARTIFACT</code>（例如 Pair A <code>sw=60</code>：降幅 1.34%，差值 −430.50 [−40,414,434.80, +503.70]）。</li>
+<li><strong>閘門不等於穩態等價</strong>：Pair A <code>sw=60</code> 的 CI 下界仍容許約 <strong>40.4 M 次/秒</strong>的損失；同條件暖機 run 的整窗低模式占比由 <code>6.17-base</code> 的 <strong>6/10</strong> 升至 <code>6.17-0006</code> 的 <strong>10/10</strong>，差 <strong>+40 pp（95% CI +10 至 +70）</strong>（<code>analysis/CHECKPOINT1_EXP1.md</code> §1–§2）。論文須將此發現與閘門標籤並列，不得寫成「兩臂等效」。</li>
+<li><strong>研究問題轉向</strong>：<code>docs/SPEC.md</code> 的閘門規則寫明，判定 <code>COLD-START ARTIFACT</code> 時須「在原 Stage 2 前停止並交回以轉向論文主題」。Checkpoint 1 之後的 Exp2–Exp5 因此是<strong>轉向後</strong>的研究問題（從「感測修復是否造成退步」轉為「穩態崩潰的控制結構成因」），論文須明寫此轉折，不可把後續實驗包裝成原始預登錄計畫的一部分。</li>
+<li><strong>穩態崩潰</strong>：暖機後組中位數 28,083–32,230 /s；80 筆暖機 run 中 77 筆以低模式收尾（例外為 <code>6.17-base sw=60</code> 的 3 筆）。</li>
+<li><strong>資料品質</strong>：暖機組 MARK skew 最大 0.732 ms，160 筆無 OOM。</li>
+<li>圖 3-1：各核心 × 觀測條件的 <code>anon_accesses_s</code> 分布（冷啟動 vs 暖機）。</li>
+<li>圖 3-2：代表性 seed 的高轉低切換時間序列（<code>6.17-base sw=60</code> seed 2／5、<code>6.17-0006</code> seed 7）。</li>
+<li>表 3-1：Checkpoint 1 四項正式比較。</li>
+</ul>
+<h4 id="32-exp2120">3.2 Exp2：跨類別控制器的雙向三臂因果歸因（120 筆）<a class="headerlink" href="#32-exp2120" title="Permanent link">#</a></h4>
+<ul>
+<li><strong>儀表</strong>：診斷核心 <code>6.17-diag</code>（<code>0007</code>）提供 <code>recheck_shadow</code>、<code>pid_ignore_file_type_ctrl</code>、<code>pid_ignore_anon_type_ctrl</code> 與 <strong>19 項</strong> per-CPU 計數器；120 筆 <code>pid_diag_stats</code> 差值已逐筆與 CSV 核對。</li>
+<li><strong>兩次介入分屬不同建置，須分開敘述</strong>：(i) <code>stage2</code>（80 筆）在<strong>同一建置</strong>內比較雙訊號與 <code>file_mask</code>（屏蔽檔案訊號＝Arm 1），映像 SHA-256 為 <code>6938002c511d…</code>；(ii) <code>anon_ignore</code>（40 筆）的 <code>anon_mask</code>（Arm 2）使用<strong>較晚的建置</strong>，映像為 <code>docs/KERNELS.md</code> 所記的 <code>5357…</code>。<code>KERNELS.md</code> 目前只記後者，<code>stage2</code> 的 <code>6938002c…</code> 須補記（本大綱不修改該檔）。</li>
+<li><strong>平衡式檢定</strong>：<code>r_anon/r_file ≈ sw/(200−sw)</code>（±30%）只在 <code>sw=100</code> 通過（5/5、5/5），其餘 <code>sw</code> 為 0/5。</li>
+<li><strong>Arm 1（只留匿名訊號）</strong>：8/8 組中位數 42.22–43.46 M/s，40/40 高模式；在 <code>sw=60 rs=1</code>、<code>sw=100/150</code> 等組，<code>pswpin</code> 降 96.4–97.1%；檔案吞吐量變化為 −0.26% 至 −6.25%。</li>
+<li><strong>Arm 2（只留檔案訊號）</strong>：8/8 組中位數 24,051.0–27,378.1 /s，39/40 低模式；低 <code>sw</code> 的雙訊號組分別是其 1,511.5× 與 1,768.8×。</li>
+<li><strong>機制說明</strong>：把檔案 refault 歸零會讓 <code>positive_ctrl_err()</code> 的 <code>pv-&gt;refaulted &lt; MIN_LRU_BATCH</code> 短路成立，強制選擇檔案；基線中「首選檔案卻回退到匿名」占被隔離匿名頁的 <strong>54.72%</strong>（跨格合併，<code>analysis/CHECKPOINT2_STAGE2.md</code>）。這支持「類型選擇具因果槓桿」。</li>
+<li><strong>正式閘門與界定</strong>：<code>REJECT_PID_CLIFF_BLINDNESS</code>；支持「類型選擇具因果作用」，但容量斷崖歸因被否決。Arm 2 使用較晚的核心建置，屬於跨批次推論限制。另須註明：分析器（<code>analysis/analyze_exp2.py</code>）的否決邏輯含「平衡式失效」觸發條件，<code>docs/SPEC.md</code> 未列出此條件，論文須補述。</li>
+<li>表 3-2：八格三臂比較（取自 <code>analysis/exp2_symmetric_report.md</code>）。</li>
+<li>圖 3-3：三臂匿名吞吐量（對數軸）× <code>sw</code>。</li>
+</ul>
+<h4 id="33-exp3oracle-quota64-12427">3.3 Exp3：Oracle、互補性失效與 <code>quota64</code> 修正（124＋27 筆）<a class="headerlink" href="#33-exp3oracle-quota64-12427" title="Permanent link">#</a></h4>
+<ul>
+<li><strong>Oracle 定義</strong>：雙子 cgroup，<code>anon_cg.memory.min = 64M</code>。<code>oracle_64m</code> 是<strong>實測的靜態保護參照</strong>，不是理論最佳上界。</li>
+<li><strong>資料來源</strong>：<code>results/exp3_oracle/stage2/runs.csv</code>、<code>results/exp3_oracle/quota/runs.csv</code>、<code>results/exp3_oracle/quota64/runs.csv</code>。</li>
+<li><strong>互補失效地圖</strong>（雙指標 ≥ 90% Oracle）：<code>default</code>／<code>0006</code> 在 <code>r ∈ {0.9, 1.05}</code> 匿名僅 0.06–0.17%；<code>split_0006</code> 在 <code>r ≤ 1.25</code> 通過，但在 <code>r=1.5/2.0</code> 匿名為 0.16%/0.13%；<code>r=2.0</code> 三者全未達標（檔案 83.42–85.14%）。</li>
+<li><strong>機制解釋</strong>：放置層放慢老化 → 大檔 refault 落回 4 世代視窗 → <code>r_file</code> 0.15–0.32 → 控制器把匿名頁壓至約 16 MiB（<code>docs/DESIGN_0008.md</code> §一）。</li>
+<li><strong>證據類型須區分</strong>：(i) 代表性 run 結束時的世代／<code>memory.stat</code> 快照（例：<code>r=2.0</code> <code>split_0006</code> seed 1 的 <code>memory.stat.measure_end</code> 匿名為 <strong>16,486,400 bytes</strong>，即「約 16 MiB」的出處）；(ii) 20 秒量測窗的 CSV 差值。上述 <code>r_file</code> 為快照推估值，須標明，不得與 CSV 差值混用。</li>
+<li><strong>容量閘門演進</strong>：無保護掃描判定 <code>INSUFFICIENT_DATA</code>；補做 <code>anon_min_mib=64</code> 的 27 筆 <code>quota64</code> 後判定 <code>REJECT_ZERO_MARGINAL_BENEFIT</code>。<code>128→192 MiB</code> 累計少讀 24.91%（<code>r=1.05</code>）與 18.53%（<code>r=1.25</code>）；<code>r=2.0</code> 加大配額，檔案吞吐量反而下降 4.71%。</li>
+<li><strong>設計含意</strong>：放棄「超容量零效益」假設，改以「區分世代冷匿名餘裕＋短期換入煞車」為設計原則。</li>
+<li>表 3-3：互補失效地圖；表 3-4：<code>quota64</code> 曲線。</li>
+<li>圖 3-4：<code>r</code> × 策略的雙指標熱圖。</li>
+</ul>
+<h3 id="_6">第四章　正交雙機制系統設計與併發不變數<a class="headerlink" href="#_6" title="Permanent link">#</a></h3>
+<h4 id="41">4.1 設計需求與不變數<a class="headerlink" href="#41" title="Permanent link">#</a></h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>編號</th>
+<th>不變數</th>
+<th>來源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>I1</td>
+<td>只縮放匿名側增益 <code>sp.gain</code>，<strong>絕不修改</strong> <code>pv.gain</code>，保留 <code>swappiness</code> 語意</td>
+<td><code>logic-adversary</code> F1</td>
+</tr>
+<tr>
+<td>I2</td>
+<td>縮放有界：<code>eff_gain ∈ [1, sp.gain]</code>；最後一律交回 <code>positive_ctrl_err()</code>，不硬性回傳檔案類型</td>
+<td>F1、F2</td>
+</tr>
+<tr>
+<td>I3</td>
+<td>非飢餓前置條件（任一不成立即不套用控制層）：<code>total_anon &gt; 0</code>；<code>total_file ≥ (total_anon + total_file) / 8</code>；檔案<strong>總頁數</strong> <code>total_file &gt; NR_FILE_DIRTY + NR_WRITEBACK + MIN_LRU_BATCH</code>（比較的是總量，不是「乾淨檔案」數）；最舊檔案世代：v1 要求 <code>oldest_file ≥ MIN_LRU_BATCH</code>，v3 起只在 <code>!oldest_file</code> 時退出（檔案世代數 ≤ <code>MIN_NR_GENS</code> 時 <code>oldest_file</code> 亦為 0）</td>
+<td>F2、v3；<code>0008-v5b</code> <code>lru_gen_apply_anon_guard()</code></td>
+</tr>
+<tr>
+<td>I4</td>
+<td>冷匿名頁必須仍可退讓（不得變成「關閉 swap」）</td>
+<td>護欄 <code>dual_gen_idle_anon</code>、<code>phase_transition</code></td>
+</tr>
+<tr>
+<td>I5</td>
+<td>時間戳 64-bit 安全、單調前進</td>
+<td>F3、v2</td>
+</tr>
+<tr>
+<td>I6</td>
+<td>視窗讀取一致：過濾後計數的增量可見時，<code>all</code> 計數的增量也必定可見</td>
+<td>v4 <code>seqcount</code>、v5b 屏障</td>
+</tr>
+<tr>
+<td>I7</td>
+<td>老化戳記先於新世代發佈：<strong>對 <code>guard_age=true</code> 的推進</strong>，<code>anon_guard_age_jiffies</code> 在 <code>lru_lock</code> 內、<code>smp_store_release(max_seq)</code> 之前寫入，看見該次新 <code>max_seq</code> 者必定看見新戳記。一般老化與放置層（BIP）觸發的推進不更新此戳記，仍可發佈新 <code>max_seq</code>；兩條老化路徑共用 <code>max_seq</code>／<code>timestamps[]</code> 等老化狀態，可能在短時間內相繼觸發</td>
+<td>v5b、<code>0010-v4</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="42-file-bip">4.2 放置層：循序檔案的低保留插入（File BIP）<a class="headerlink" href="#42-file-bip" title="Permanent link">#</a></h4>
+<ul>
+<li>讀入路徑延後放入最老世代、2 MiB 區段分流；<code>mmap</code> 缺頁路徑防止過度標記活躍；最老世代 1/16 下限（<code>docs/ARCHITECTURE.md</code> 附錄）。</li>
+<li>定位：Qureshi et al. 插入策略思想在 OS 共用串列上的實作；單獨使用時產生 C2 的反向崩潰。</li>
+</ul>
+<h4 id="43">4.3 控制層：雙因素世代匿名保護<a class="headerlink" href="#43" title="Permanent link">#</a></h4>
+<ul>
+<li><strong>因子 A（冷餘裕比例）</strong>：<code>eff_gain = clamp(sp.gain × inactive_anon / total_anon, 1, sp.gain)</code>。<code>inactive_anon</code> 為所有非活躍世代的總和，用以避免單一世代尾端鎖死（F1）。</li>
+<li><strong>准入過濾（<code>lru_gen_refault()</code>）</strong>：每次匿名 refault 都計入 <code>anon_refault_all_pages</code>；其中 <strong><code>recent</code> 的 refault，或 <code>!recent</code> 但重讀距離 <code>≤</code> 常駐檔案總頁數者</strong>，才計入過濾後的 <code>anon_refault_pages</code> 並更新 <code>anon_refault_jiffies</code>。</li>
+<li><strong>因子 B（新鮮換入煞車）</strong>：以下條件<strong>全部</strong>成立時，<code>eff_gain = 1</code>，並把 <code>sp.refaulted</code> 抬升為 <code>max(sp.refaulted, min(win, sp.total + MIN_LRU_BATCH − 1))</code>（同時影響比較式的匿名側輸入，不只改增益）：
+  1. 時間戳新鮮：<code>now &lt; anon_refault_jiffies + HZ</code>；
+  2. 過濾視窗為正且占比過半：<code>win &gt; 0 &amp;&amp; win ≥ all_win / 2</code>（v5 引入過半門檻以排除大足跡串流匿名，v5b 加上 <code>win &gt; 0</code>）；
+  3. 觸發條件之一：比例條件（<code>sp.refaulted ≥ MIN_LRU_BATCH/4</code> 且 <code>sp.refaulted × 16 ≥ sp.total + MIN_LRU_BATCH</code>），或視窗量 <code>win ≥ 4 × MIN_LRU_BATCH</code>。
+  （控制層老化路徑另以 <code>ts_cd</code> 檢查 <code>timestamps[max_seq]</code> 的間隔，見 4.4。）</li>
+<li><strong>不放寬距離基準的理由</strong>：<code>streaming_anon_300m</code> 的 split 平均重讀距離為 176–178 MiB，放寬基準會誤計串流匿名（<code>docs/DESIGN_0008.md</code> §七）。</li>
+</ul>
+<h4 id="44">4.4 老化解鎖：防止放置層凍結世代推進<a class="headerlink" href="#44" title="Permanent link">#</a></h4>
+<ul>
+<li>放置層老化解鎖：距上一世代 ≥ 1 秒，且其後逐出量 ≥ <code>max(可回收頁數, 64)</code> 時老化一次；只在放置層啟用時生效，不受控制層開關影響。</li>
+<li>控制層老化重試與兩級冷卻（v5b）：<code>max_seq − 1</code> 的檔案頁 ≥ <code>dirty_wb + max(4 × MIN_LRU_BATCH, dirty_wb/4)</code> 時，<code>age_cd = max(HZ/125, 1)</code>（8 ms）且 <code>ts_cd = 1</code> jiffy；否則 <code>age_cd = ts_cd = max(HZ/10, 1)</code>（100 ms）。第一級冷卻是<strong>啟發式估算，不是保證</strong>。</li>
+<li><strong>兩條老化路徑的關係</strong>：<code>try_to_shrink_lruvec()</code> 每輪最多做一次額外老化（<code>aged_extra</code>），先試放置層 <code>lru_gen_bip_pt_should_age()</code>，不成立才試控制層；只有後者以 <code>guard_age=true</code> 推進並打戳。兩個開關可獨立設定，但共用 <code>max_seq</code>、<code>timestamps[]</code> 等老化狀態，也與一般老化共用，因此兩類觸發可能在短時間內相繼發生，論文須以共用狀態說明其交互，而非宣稱兩者完全隔離。</li>
+<li><code>sorted_zero</code> 處理：首選檔案卻未隔離任何頁、最舊檔案世代又已清空時，先推進 <code>min_seq</code> 重試，仍無頁可隔離才回傳空串列，讓回收先老化檔案，而非立即回退到匿名。</li>
+</ul>
+<h4 id="45-v1-v5b">4.5 演進：從無鎖近似視窗到邊界競爭修正（v1 → v5b）<a class="headerlink" href="#45-v1-v5b" title="Permanent link">#</a></h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>版本</th>
+<th>觸發的實證問題</th>
+<th>主要變更</th>
+<th>驗證結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>v1</td>
+<td>—</td>
+<td>因子 A＋B、四項前置條件</td>
+<td>stage3 175 筆（160 筆策略列＋15 筆新 Oracle 列）：<code>split_0006_p3</code> <strong>6/8</strong> 格達標（<code>r=1.5, sw=60</code> 為 72.28% / 90.23%、<code>r=2.0, sw=60</code> 為 8.79% / 77.29% 未達標）；<code>r=1.25, sw=150</code> 相對 <code>split_0006</code> 恢復 613×；<code>0006_p3 @ r ≤ 1.25</code> 仍崩潰（<code>analysis/exp4_report.md</code>；<code>CHECKPOINT3_EXP4.md</code> 敘述文字誤寫 7/8，以其表格與 CSV 為準）</td>
+</tr>
+<tr>
+<td>v2</td>
+<td><code>split_0006_p3 @ r=2.0</code> 有 88.31% 匿名重讀屬 <code>!recent</code> 而被丟棄</td>
+<td>有界 <code>!recent</code> 計數、雙槽 1 秒視窗、<code>atomic64_t</code> 時間戳、<code>u64</code> 乘積</td>
+<td>0009 診斷：崩落 100% 來自 <code>guard_bail_oldest_file</code> 與老化凍結</td>
+</tr>
+<tr>
+<td>v3＋0010</td>
+<td>前置條件過嚴、<code>phase_transition</code> 時 <code>Δ max_seq = 0</code></td>
+<td>放寬最舊檔案條件、推進空世代、老化重試、<strong>無鎖單字組視窗發佈（近似值，欄位間無屏障）</strong>、放置層老化解鎖</td>
+<td><code>regress_v3_smoke</code> 護欄 25/25；<code>large_hot_anon_160m</code> 0/6</td>
+</tr>
+<tr>
+<td>v4＋0010-v2</td>
+<td>100 ms 冷卻牆、共用時間戳被頻繁重設</td>
+<td><code>seqcount_spinlock_t</code> 一致讀取、兩級冷卻 20/100 ms、成功老化後才打戳</td>
+<td><code>v4_eval_r125</code> 12/12；160m 0/6；串流護欄 18/20（50 Hz 老化迴歸）；0009-v2（32 計數器）歸因</td>
+</tr>
+<tr>
+<td>v5＋0010-v3</td>
+<td><code>fallback_file_sorted_zero</code>、串流誤命中</td>
+<td>全部重讀的准入比例、8 ms 冷卻＋按比例 dirty 餘量、<code>sorted_zero</code> 處理</td>
+<td>160m 5/6；護欄 20/20；r125 12/12</td>
+</tr>
+<tr>
+<td><strong>v5b＋0010-v4（凍結）</strong></td>
+<td>v5 已知的三項邊界條件</td>
+<td>(1) 待更新 refault delta 納入計算，配成對 <code>smp_wmb()</code>/<code>smp_rmb()</code>，有號差值涵蓋非 multicopy-atomic 架構；(2) 空視窗排除（<code>win &gt; 0</code>）；(3) 戳記移入 <code>inc_max_seq()</code>，在 <code>lru_lock</code> 內、<code>smp_store_release(max_seq)</code> 之前寫入，消除 1 jiffy 重複老化空窗</td>
+<td>160m 10/10、護欄 20/20、r125 12/12，0 OOM</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>圖 4-1：系統架構（放置層 ∥ 控制層 ∥ 老化解鎖）與開關。</li>
+<li>圖 4-2：v5b 寫端／讀端順序（<code>all</code> → <code>smp_wmb</code> → filtered；filtered → <code>smp_rmb</code> → <code>all</code>）及 <code>inc_max_seq()</code> 發佈順序。</li>
+</ul>
+<h4 id="46">4.6 已知限制（寫入正文，不藏在附錄）<a class="headerlink" href="#46" title="Permanent link">#</a></h4>
+<ul>
+<li>第一級冷卻是啟發式（mm walk、<code>sort_folio()</code>／<code>isolate_folio()</code> 拒收、memcg dirty 計數延遲）。</li>
+<li>老化加速會縮短熱檔受保護的視窗。「最快約 5 倍」是 v4 兩級冷卻 20/100 ms 的估算；v5b 第一級冷卻縮為 8 ms（第二級 100 ms），<strong>5 倍不能作為 v5b 的上界</strong>，v5b 的實際老化速率須另行量測。</li>
+<li>v5b 的取捨：靜默 2 秒以上之後的第一次突發，須等下一個視窗才生效。</li>
+<li><code>timestamps[next]</code> 用 <code>jiffies</code>、戳記用 <code>get_jiffies_64()</code>，兩者可差 1 tick，經審查判定無害。</li>
+<li>弱記憶體序架構的正確性只有推理論證，沒有實機驗證（見 6.2）。</li>
+</ul>
+<h3 id="_7">第五章　實驗設計與綜合評估<a class="headerlink" href="#_7" title="Permanent link">#</a></h3>
+<h4 id="51">5.1 評估方法<a class="headerlink" href="#51" title="Permanent link">#</a></h4>
+<ul>
+<li>平台：同 3.0 節的 KVM 環境；凍結核心為 <code>6.17-p3v5b</code>（KVM 建置 <code>#15</code>，<code>bzImage</code> SHA-256 <code>2bd560575a08…</code>；Exp5 實機使用另一個建置 <code>#17</code>，見 6.2）。</li>
+<li>判準：Oracle 雙指標 90%、護欄 <code>pass_detail</code> 門檻、零 OOM；所有結果同時報告中位數與最小值，避免以中位數掩蓋崩潰。</li>
+</ul>
+<h4 id="52-exp422">5.2 Exp4：2×2 正交消融（放置層開/關 × 控制層開/關）<a class="headerlink" href="#52-exp422" title="Permanent link">#</a></h4>
+<ul>
+<li><strong>矩陣分母</strong>：每個歷史 175 筆矩陣 = <strong>160 筆策略列（2×2 × 8 格 × n=5）＋ 15 筆新 Oracle 列</strong>；<code>sw=60</code> 的 Oracle 參照沿用 Exp3 的 Oracle 列（<code>analysis/CHECKPOINT3_EXP4.md</code>）。</li>
+<li><strong>已完成（歷史版本，<code>✅ VERIFIED</code>）</strong>：v1 <code>stage3</code> 175 筆（<code>6.17-p3</code>），<code>split_0006_p3</code> <strong>6/8</strong> 格達標，未達標兩格為 <code>r=1.5, sw=60</code>（72.28% 匿名 / 90.23% 檔案）與 <code>r=2.0, sw=60</code>（8.79% / 77.29%）；<code>analysis/CHECKPOINT3_EXP4.md</code> 敘述文字誤寫 7/8，其表格與重算 CSV 皆為 6/8；v3 <code>stage3_v3</code> 175 筆（<code>6.17-p3v3</code>），依 <code>analysis/exp4_v3_report.md</code> 的中位數判準，<code>split_0006_p3</code> 為 3/8 格 <code>MEETS_90_PERCENT</code>，<code>r=2.0</code> 為 74.67% / 80.60%。</li>
+<li><strong>誠實說明</strong>：v3 的 <code>split_0006</code> 臂已包含 <code>0010</code>，與 v1 的 <code>split_0006</code> 不可直接比較。</li>
+<li><strong>凍結版 v5b 的完整 175 筆矩陣：<code>⛔ NOT RUN</code></strong>。本章只能以 5.3–5.5 的 42 筆針對性驗證與 Exp5 支撐 v5b。</li>
+<li>表 5-1：v1 與 v3 的 2×2 結果並列（標明核心與臂語意差異）。</li>
+</ul>
+<h4 id="53-v5b2020-pass0-oom">5.3 五類反例護欄（v5b，20/20 PASS，0 OOM）<a class="headerlink" href="#53-v5b2020-pass0-oom" title="Permanent link">#</a></h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>護欄</th>
+<th>檢驗意圖</th>
+<th>v5b 實測（<code>results/exp4_pillar3/v5b_eval_guardrails/runs.csv</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dual_gen_idle_anon</code></td>
+<td>跨世代閒置匿名必須退讓</td>
+<td>4/4；anon 104M→98M、<code>pswpout</code> 1,570–1,633</td>
+</tr>
+<tr>
+<td><code>phase_transition</code></td>
+<td>熱轉冷後須讓出空間</td>
+<td>4/4；熱期 34.27–41.55 M/s，anon 降至約 0 MiB、swap 64 MiB</td>
+</tr>
+<tr>
+<td><code>streaming_anon_120m_hot_file_136m</code></td>
+<td>不得餓死熱檔</td>
+<td>4/4；<code>file_end</code> 133–136 MiB</td>
+</tr>
+<tr>
+<td><code>streaming_anon_300m_hot_file_136m</code></td>
+<td>大足跡串流匿名不得誤觸煞車（此護欄 swap 為 <strong>384 MiB</strong>）</td>
+<td>4/4；<code>file_end</code> 136 MiB；<code>aging</code> 51–93</td>
+</tr>
+<tr>
+<td><code>dirty_writeback_pressure</code></td>
+<td>髒頁／回寫壓力下回收須推進</td>
+<td>4/4；anon 18.64–24.07 M/s；<code>dirty_peak</code> 59–149 MiB</td>
+</tr>
+</tbody>
+</table></div>
+<p>註：v5b 護欄只測 <code>anon_guard=1</code> 的兩臂（<code>0006_p3</code>、<code>split_0006_p3</code>），無關閉控制層的同批對照。</p>
+<h4 id="54-large_hot_anon_160m">5.4 大型熱匿名工作集（<code>large_hot_anon_160m</code>）<a class="headerlink" href="#54-large_hot_anon_160m" title="Permanent link">#</a></h4>
+<ul>
+<li>演進：v3 0/6 → v4 0/6 → v5 5/6 → <strong>v5b 10/10</strong>（<code>results/exp4_pillar3/v5b_eval_160m/runs.csv</code>）。</li>
+<li>v5b（重算）：<code>0006_p3</code> 中位數 25.25 M/s（24.06–26.98）；<code>split_0006_p3</code> 中位數 25.02 M/s（19.27–26.77）；<code>anon_end</code> 最低約 155 MiB；<code>pswpout</code> 14,784–90,463。</li>
+<li>參照：<code>calib_oracle_160m</code>（<code>memory.min = 128 MiB</code>）4 筆中位數 <strong>28.94 M/s</strong>；<code>docs/DESIGN_0008.md</code> §七的 28.79 M/s 為其中單筆。</li>
+</ul>
+<h4 id="55-r125-sw-60-150v5b1212-ok">5.5 <code>r=1.25 @ sw ∈ {60, 150}</code>（v5b，12/12 <code>ok</code>，零崩潰）<a class="headerlink" href="#55-r125-sw-60-150v5b1212-ok" title="Permanent link">#</a></h4>
+<ul>
+<li>重算中位數：<code>0006_p3</code> 37.64 M/s（sw=60）／38.20 M/s（sw=150）；<code>split_0006_p3</code> 40.17／43.61 M/s；全部 12 筆最低為 35.13 M/s。</li>
+<li>此批 CSV 的 <code>oracle_ratio_*</code> 欄位為空，<strong>未計算 Oracle 比值</strong>；若論文要寫 Oracle 百分比，須另行以同設定的 Oracle 補算。</li>
+</ul>
+<h4 id="56-exp5-llm-llamacppqwen3-8b-q8_0">5.6 Exp5：真實 LLM 推論（<code>llama.cpp</code>、Qwen3-8B Q8_0）<a class="headerlink" href="#56-exp5-llm-llamacppqwen3-8b-q8_0" title="Permanent link">#</a></h4>
+<p><strong>共用設定</strong>（<code>meta.json</code>、<code>exp5_llamacpp/</code>）：模型檔 8,709,518,880 bytes；<code>memory.max = ⌊(模型 + 匿名) / 1.25 / 4096⌋ × 4096</code>（向下取整到頁，<code>bench_llama.py</code> <code>memmax_bytes()</code>），solo 為 6,967,611,392 B，mixed（加 768 MiB Zipf 匿名、單執行緒）為 7,611,858,944 B；<code>llama-bench</code> <code>threads=8</code>；<strong>重複數分兩層</strong>：外層 <code>repeats</code>（每臂獨立 run 數，<code>rel_v1</code>／<code>bm_rel_v1</code>／<code>bm_main_v1</code> 為 2／2／5）與 <code>llama-bench</code> 內部 <code>reps</code>（每 run 內 2／2／3 次）；governor <code>powersave</code>、EPP <code>balance_performance</code>；<code>read_ahead_kb=128</code>。五臂為 <code>base</code>（<code>6.17-base</code>）與 <code>0006</code>／<code>split_0006</code>／<code>0006_p3</code>／<code>split_0006_p3</code>（皆在 <code>6.17-p3v5b</code> 上以開關切換）。全部 90 筆 <code>status=ok</code>、0 OOM。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>批次</th>
+<th>平台</th>
+<th>規模</th>
+<th><code>llama_solo</code> tok/s 中位數（重算）</th>
+<th><code>llama_mixed_anon</code> tok/s ／匿名 M/s 中位數（重算）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rel_v1</code></td>
+<td>KVM <code>smp=16</code>、10G、2 GiB virtio swap</td>
+<td>20 筆，<code>n_gen=16</code>，外層 2 重複、內部 <code>reps=2</code></td>
+<td>base 0.4287；0006 0.4416；split 0.8933；0006_p3 0.4405；split_p3 0.8988</td>
+<td>base 0.398/1.13；0006 0.408/1.07；split 0.970/2.21；0006_p3 0.439/16.46；split_p3 0.917/18.03</td>
+</tr>
+<tr>
+<td><code>bm_rel_v1</code></td>
+<td>實機 8 核、2 GiB NVMe swapfile、<code>zswap=N</code></td>
+<td>20 筆，<code>n_gen=16</code>，外層 2 重複、內部 <code>reps=2</code></td>
+<td>base 0.6807；0006 0.6864；split 1.521；0006_p3 0.7192；split_p3 1.715</td>
+<td>base 0.637/2.64；0006 0.640/2.73；split 0.378/24.39；0006_p3 0.253/23.54；split_p3 0.343/24.67</td>
+</tr>
+<tr>
+<td><code>bm_main_v1</code></td>
+<td>同上</td>
+<td>50 筆，<code>n_gen=32</code>，外層 5 重複、內部 <code>reps=3</code></td>
+<td>base 0.6430；0006 0.6385；split 1.560；0006_p3 0.7046；split_p3 1.489</td>
+<td>base 0.599/0.96；0006 0.621/0.97；split 0.405/24.39；0006_p3 0.247/23.80；split_p3 0.330/24.70</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>可主張的結果</strong>
+1. <strong>solo 倍率須依批次分開寫</strong>：相對同批 <code>base</code>，<code>split_0006</code>／<code>split_0006_p3</code> 在 <code>bm_main_v1</code> 為 <strong>2.32× / 2.40×</strong>（1.560、1.489 vs 0.6430），在 KVM <code>rel_v1</code> 為 <strong>2.08× / 2.10×</strong>，在 <code>bm_rel_v1</code> 為 <strong>2.24× / 2.52×</strong>。
+2. <strong>solo 增益不可單獨歸因於放置層</strong>：在 <code>6.17-p3v5b</code> 上，<code>split_0006</code> 與 <code>split_0006_p3</code> 都包含 File BIP <strong>加上</strong> <code>0010-v4</code> 老化解鎖（見開頭更正 2），solo 的對照實際是「BIP＋<code>0010-v4</code>」對「無放置層」。
+3. <strong>mixed 匿名恢復的同建置對照（<code>bm_main_v1</code>）</strong>：在非 split 臂，加上控制層使匿名 worker 由 <code>0006</code> 的 <strong>0.974 M/s</strong> 升至 <code>0006_p3</code> 的 <strong>23.80 M/s</strong>；但 split 臂在<strong>沒有</strong>控制層時已達 <strong>24.39 M/s</strong>，加上控制層後為 <strong>24.70 M/s</strong>。因此，約 25× 的倍率只適用於非 split 臂；不能據此推論控制層在 split 臂中為必要。
+4. <code>bm_main_v1</code> mixed 的 <code>pswpin</code> 中位數：<code>base</code> <strong>1,937,503</strong>、<code>0006_p3</code> <strong>162,764</strong>、<code>split_0006_p3</code> <strong>28,511</strong>。</p>
+<p><strong>必須誠實揭露的干擾（<code>bm_main_v1</code> 的 <code>llama_mixed_anon</code>）</strong>
+- <strong>適用範圍</strong>：<code>bm_rel_v1</code> 與 <code>bm_main_v1</code> 的 mixed 都有此問題，兩批的 mixed tok/s 都不得作機制歸因。
+- 執行緒配置為 <code>llama</code> 8 執行緒加匿名 worker 1 執行緒，共 9 個 runnable 執行緒，跑在 8 個可見 CPU 上（CSV <code>vm_smp=8</code>、<code>threads=8</code>；本地執行紀錄 <code>baremetal_state/status.log</code> 所選的 GRUB 開機項含 <code>nosmt</code>，該紀錄未提交）。
+- 觀測（本地 raw，cgroup <code>cpu.stat usage_usec</code> 差值 ÷ <code>wall_s</code>，未提交）：匿名崩潰的臂（<code>base</code>／<code>0006</code>）cpu/wall 中位數 4.30／4.38；匿名受保護的臂（<code>0006_p3</code>／<code>split_0006</code>／<code>split_0006_p3</code>）為 6.70／7.09／7.28（範圍 <strong>4.30..7.28</strong>）。同時 tok/s 降至 0.247–0.405。
+- 樣本：<code>split_0006</code> 第 3 重複的匿名 worker 降為 <strong>16.15 M/s</strong>（<code>pswpin</code> <strong>480,948</strong>），<code>llama</code> 為 <strong>1.0419 tok/s</strong>（<code>llama_tg_stddev</code> <strong>0.556065</strong>）。
+- <strong>解讀界線</strong>：cgroup 總量<strong>無法</strong>拆出各執行緒的 CPU 時間、可執行等待或自旋時間。上述數字只與「匿名 worker 不再被 swap 阻塞後占用 CPU，干擾 <code>llama</code> 執行緒同步屏障（自旋）」的假說<strong>相容</strong>，不足以證明「匿名 worker 讓出 CPU 導致 tok/s 回升」。
+- <strong>結論限制</strong>：在 CPU 超額配置下，mixed 的 tok/s 差異<strong>不可歸因於回收機制</strong>；現有資料只支持「控制層保住匿名工作集」，不支持「控制層提升共存推論速度」。</p>
+<p><strong>實體機 <code>6+1+1</code> 核心隔離補測（<code>bm_mixed_clean_v1</code>，<code>✅ VERIFIED</code>）</strong>：<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv" target="_blank" rel="noopener noreferrer">bm_mixed_clean_v1/runs.csv</a>（60/60 <code>ok</code>，0 OOM，詳細拆解見 <a href="checkpoint4.html">CHECKPOINT4_EXP5.md</a>）。
+- 配置：<code>llama --threads 6</code> 綁 CPU <code>0–5</code>；匿名 worker 綁 CPU <code>6</code>；CPU <code>7</code> 留在兩者親和遮罩外（未明確綁定 NVMe IRQ）。新增 <strong>傳統 LRU</strong> 基線（<code>/sys/kernel/mm/lru_gen/enabled=0</code>）。
+- 預登錄規則 <code>(a)–(d)</code> 全數通過：
+  - <strong>(a) <code>cpu/wall</code> 驗證</strong>：混載高保護組相較自身單獨推論僅增 <strong><code>+0.94..+1.01</code> 核心</strong>（<code>2.65→3.64</code>、<code>2.94→3.95</code>、<code>3.07→4.01</code>），對應 CPU <code>6</code> 上 1 條未阻塞的匿名執行緒，<code>llama</code> 端 6 核徹底消除 OpenMP 自旋柵欄干擾。
+  - <strong>(b)(c) 雙指標同步領先與尾端防線</strong>（<code>n=5</code> 中位數與 <code>[min..max]</code>）：
+    - <strong>單獨推論</strong>（<code>llama_solo</code>）：傳統 LRU <strong><code>0.418</code></strong> <code>[0.274..0.426]</code>（第 2 輪尾端劇烈抖動、<code>psi_full = 151.7 s</code>）、原版 MGLRU <strong><code>0.588</code></strong> <code>[0.583..0.589]</code>、感測修復 <strong><code>0.589</code></strong> <code>[0.568..0.600]</code>、控制保護 <strong><code>0.650</code></strong> <code>[0.634..0.656]</code>、檔案分流 <strong><code>1.450</code></strong> <code>[1.380..1.548]</code>、<strong>正交雙機制 <code>1.575</code></strong> <code>[1.471..1.667]</code>（相對原版 MGLRU <strong><code>2.68×</code></strong>、傳統 LRU <strong><code>3.77×</code></strong>，NVMe 讀取總量 <code>-64.1%</code>）。
+    - <strong>混載干擾</strong>（<code>llama_mixed_anon</code>）：傳統 LRU (<code>0.767</code> / <code>1.04 M/s</code>、<code>pswpin 1,537k</code>)、原版 MGLRU (<code>0.690</code> / <code>0.72 M/s</code>、<code>1,958k</code>)、感測修復 (<code>0.665</code> / <code>0.71 M/s</code>、<code>2,017k</code>) 皆將 <code>768 MiB</code> 匿名頁洗出至剩 <code>64–128 MiB</code>；<strong>僅控制保護</strong>將匿名救回 <strong><code>21.61 M/s</code></strong>（<code>30.4×</code>，推論 <code>0.656 tok/s</code> 無損）；<strong>僅檔案分流</strong>推論 <strong><code>1.484 tok/s</code></strong> 但 5 輪中有 2 次匿名尾端抖動（<code>16.01 M/s</code> / <code>pswpin 243.6k</code> 與 <code>19.46 M/s</code> / <code>115.6k</code>）；<strong>正交雙機制</strong>雙指標同步達標（<strong><code>1.459 tok/s</code> <code>[1.397..1.531]</code></strong> ＋ <strong><code>21.74 M/s</code> <code>[20.89..22.60]</code></strong>，相對原版 MGLRU <strong><code>2.12×</code> 推論與 <code>30.2×</code> 匿名</strong>，最大 <code>pswpin</code> 由 <code>243.6k</code> 壓低 <code>3.9×</code> 至 <code>62.4k</code>）。
+  - <strong>(d) <code>r &gt; 1</code> 降速四層定量拆解</strong>：從無回收 <code>~6 tok/s</code> 跌至 <code>&lt; 1 tok/s</code>，由兩段構成：(1) DDR RAM (<code>~49 GiB/s</code>) 與 <code>mmap</code> 小塊 NVMe 讀取（<code>read_ahead_kb=128</code>、平均 I/O <code>60–73 KiB</code>、實測 <code>2.39–3.20 GiB/s</code>）構成的 <code>~20×</code> 頻寬天花板（理論下界 <code>1.62 GiB/tok</code> 即限制單純替換最佳上限約 <code>~1.5–1.6 tok/s</code>）；(2) 傳統 LRU (<code>7.66 GiB/tok = 94.4%</code>) 與原版 MGLRU (<code>4.38 GiB/tok = 54.1%</code>) 的 <strong><code>2.7×–4.7×</code> 讀取放大</strong>、<code>100%</code> cgroup 直接回收（<code>sys 554–916</code> vs <code>184 ms/tok/core</code>）及 OpenMP 屏障放大（<code>user 217–228</code> vs <code>161 ms/tok/core</code>）。正交雙機制已壓回 <strong><code>1.57 GiB/tok</code>（<code>19.4%</code>）</strong> 理論極限。</p>
+<ul>
+<li>圖 5-1：Exp5 solo／mixed 雙指標比較與 <code>bm_mixed_clean_v1</code> 6 臂對照。</li>
+<li>圖 5-2：<code>bm_main_v1</code> vs <code>bm_mixed_clean_v1</code> 的 <code>cpu/wall</code> 驗證與 <code>r=1.25</code> 每 token I/O／直接回收四層延遲瀑布圖。</li>
+</ul>
+<h3 id="_8">第六章　討論、威脅效度與未來工作<a class="headerlink" href="#_8" title="Permanent link">#</a></h3>
+<h4 id="61">6.1 討論<a class="headerlink" href="#61" title="Permanent link">#</a></h4>
+<ul>
+<li><strong>放置層與控制層的分工（附歸因界線）</strong>：<code>bm_mixed_clean_v1</code> 證實「BIP＋<code>0010-v4</code>」主導 LLM 權重讀取效率（solo <code>2.47×–2.68×</code>），但目前仍無「只有 BIP、無 <code>0010-v4</code>」的對照；在混載情境下，<strong>控制層保護</strong>可單獨把匿名 worker 由 <code>0.71</code> 救回 <code>21.61 M/s</code>（<code>30.4×</code>）且不傷及共存推論（<code>0.656</code> vs <code>0.665 tok/s</code>），而<strong>檔案分流</strong>雖達 <code>1.484 tok/s</code> 卻在 5 輪內出現 2 次匿名尾端跌落（最低 <code>16.01 M/s</code>、<code>pswpin 243.6k</code>）；唯有<strong>正交雙機制</strong>同時穩守 <strong><code>1.459 tok/s</code> ＋ <code>20.89–22.60 M/s</code></strong>（最大 <code>pswpin</code> 降至 <code>62.4k</code>），支持兩者在實體機上的正交互補防線角色。</li>
+<li><strong>超加性協同</strong>：v1 <code>r=1.25, sw=150</code> 只有兩者並用時才恢復（613×），但 v1 為 6/8、v3 為 3/8，並非所有格點都達標。</li>
+<li><strong>手動開關與局部回歸的代價</strong>：在 90 筆 LRU-friendly 回歸評估（<code>lru_friendly_v1</code>）中，<strong>控制保護</strong>本身在四項純檔案／閒置匿名測試完全零回歸（<code>-0.4%</code> 至 <code>+0.3%</code>）；然而<strong>檔案分流</strong>在純緩衝讀取的 <code>zipf_file_solo_pread</code> 上確實出現 <strong><code>-13.2%</code></strong> 局部吞吐退步（磁碟讀多 <code>+4.0%–4.1%</code>），但在 <code>zipf_file_solo_mmap</code> 因過濾冷預讀而提升 <strong><code>+51.3%–52.8%</code></strong>，且於混載 <code>zipf_file_plus_hot_anon</code> 使正交雙機制保住 <code>46.74 M/s</code> 熱匿名（<code>584×</code>）並降低 <code>6.6%</code> 總磁碟讀。這與既有「設計邊界」吻合，並為「依工作負載特性自適應切換放置分流」提供直接動機。</li>
+</ul>
+<h4 id="62-threats-to-validity">6.2 威脅效度（Threats to Validity）<a class="headerlink" href="#62-threats-to-validity" title="Permanent link">#</a></h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>類別</th>
+<th>威脅</th>
+<th>現況與緩解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>外部效度</td>
+<td><strong>單一真實應用</strong>：只有 <code>llama.cpp</code> 與單一模型（Qwen3-8B Q8_0）</td>
+<td>非 LLM 真實應用（KV 儲存、資料庫掃描）<code>⛔ NOT RUN</code></td>
+</tr>
+<tr>
+<td>外部效度</td>
+<td><strong>swap 媒介</strong>：只測 NVMe swapfile（實機、<code>zswap=N</code>）與 virtio swap 映像（KVM），<strong>未測 zram／zswap</strong></td>
+<td>換入延遲會改變崩潰代價與因子 B 觸發頻率；列為未來工作</td>
+</tr>
+<tr>
+<td>外部效度</td>
+<td><strong>KVM vs 實機</strong>：絕對 tok/s 不同（solo base 0.43 vs 0.64–0.68）；CPU 數不同（16 vs 8）；mixed 的排序也不同（KVM 中 split 臂 tok/s 較高，實機中較低）</td>
+<td>CPU 拓撲、swap 路徑與 v5b 建置三者同時不同，跨平台比較只作描述，不作因果推論；以實機為主要結論，KVM 只作機制驗證</td>
+</tr>
+<tr>
+<td>建構效度</td>
+<td><strong>映像同源性</strong>：兩者 <code>uname</code> 同為 <code>6.17.0-mglru8-p3v5b</code>，但為<strong>兩個不同建置</strong>：KVM 為建置 <code>#15</code>（<code>bzImage</code>，SHA-256 <code>2bd56057…</code>），實機安裝映像與主機建置 <code>#17</code>（<code>bzImage</code>，<code>f89406d3…</code>）逐位元組相同</td>
+<td>已觀測事實：兩個建置樹的 <code>.config</code>、<code>mm/vmscan.c</code>、<code>mm/workingset.c</code>、<code>include/linux/mmzone.h</code> 完全相同；<code>#17</code> 只是改用主機 <code>ccache clang</code> 並加上 <code>CFLAGS_misc.o=-fno-jump-tables</code> 重建。這支持機制程式碼一致，但不等於完整建置溯源；<code>docs/KERNELS.md</code> 須補記兩個建置（本大綱不修改該檔）</td>
+</tr>
+<tr>
+<td>建構效度</td>
+<td><strong>臂語意</strong>：<code>6.17-p3v3</code> 以後的 <code>split_0006</code> 含 <code>0010</code> 老化解鎖</td>
+<td>在表註標明；若要做純放置層對照，須另在 <code>6.17-0006</code> 核心上跑</td>
+</tr>
+<tr>
+<td>內部效度</td>
+<td><strong>CPU 超額配置</strong>：<code>bm_rel_v1</code> 與 <code>bm_main_v1</code> 的 mixed 皆為 9 執行緒跑 8 個 CPU；cgroup 總量無法拆出各執行緒的 CPU 時間</td>
+<td>已於 <code>✅ bm_mixed_clean_v1</code>（<code>6+1+1</code>）排除，<code>cpu/wall</code> 差值收斂至 <code>+0.94..+1.01</code>；剩餘限制為 CPU 7 未手動綁定 NVMe IRQ</td>
+</tr>
+<tr>
+<td>內部效度</td>
+<td><strong>省電 governor</strong>：<code>powersave</code> + <code>balance_performance</code> 可能增加變異</td>
+<td>已記錄於每筆 <code>meta.json</code>；補測沿用相同設定以維持可比性</td>
+</tr>
+<tr>
+<td>統計結論效度</td>
+<td>樣本小：Exp4 v5b 每格 n=2–5、Exp5 每臂 n=2–5；Exp2／3 未估信賴區間</td>
+<td>報告最小值與全部重複；完整矩陣待補</td>
+</tr>
+<tr>
+<td>設計邊界</td>
+<td><strong>手動開關 vs 內建自適應</strong>：<code>anon_guard</code> 與放置層皆為執行期 sysfs 開關，研究中依實驗設定；<strong>沒有自動選擇機制</strong>（實測的 <code>0001</code> Set Dueling 原型失效，結論僅限該原型）</td>
+<td>明列為限制；自適應啟用屬未來工作</td>
+</tr>
+<tr>
+<td>正確性</td>
+<td><strong>併發驗證</strong>：<code>lockdep</code>／<code>PREEMPT_RT</code> 實機開機驗證 <code>⛔ NOT RUN</code>；弱記憶體序（POWER、ARM）只有推理論證</td>
+<td>列為定稿前必要工作</td>
+</tr>
+<tr>
+<td>版本</td>
+<td>主實作在 <code>6.17</code>；<code>7.4-rc3</code> 只做問題存在性對照，尚未移植；<code>v7.1</code> 因獨立的計帳缺陷而跳過</td>
+<td>定稿後移植至當時的上游主線</td>
+</tr>
+<tr>
+<td>規模</td>
+<td>微基準固定為 256 MiB 容器、64 MiB（及 160 MiB）匿名工作集、單一 NUMA 節點</td>
+<td>大記憶體與多節點未測</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="63">6.3 未來工作<a class="headerlink" href="#63" title="Permanent link">#</a></h4>
+<ol>
+<li>完成凍結版的 175 筆 <code>stage3</code> 與 72 筆 <code>regress_v5b</code>。</li>
+<li><code>lockdep</code>／<code>PREEMPT_RT</code> 實機驗證，以及弱記憶體序架構測試。</li>
+<li>非 LLM 真實應用（KV 儲存、資料庫掃描）、zram／zswap、多租戶 cgroup。</li>
+<li>自適應啟用條件（取代手動開關），並與 PSI／TMO 類使用者空間控制器整合。</li>
+<li>移植上游主線並與 <code>MGLRU-FG</code> 系列比較。</li>
+</ol>
+<h3 id="_9">附錄<a class="headerlink" href="#_9" title="Permanent link">#</a></h3>
+<p><a id="appendix"></a></p>
+<h4 id="a">附錄 A　核心函式索引<a class="headerlink" href="#a" title="Permanent link">#</a></h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>函式／符號</th>
+<th>檔案</th>
+<th>角色</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_type_to_scan()</code>、<code>read_ctrl_pos()</code>、<code>positive_ctrl_err()</code></td>
+<td><code>mm/vmscan.c</code></td>
+<td>跨類別平衡決策；<code>0008</code> 掛載點；v2 起以 <code>u64</code> 計算乘積</td>
+</tr>
+<tr>
+<td><code>lru_gen_apply_anon_guard()</code>、<code>lru_gen_anon_guard_should_age_file()</code></td>
+<td><code>mm/vmscan.c</code></td>
+<td>因子 A／B、視窗讀取、老化判斷</td>
+</tr>
+<tr>
+<td><code>lru_gen_refault()</code>、<code>lru_gen_test_recent()</code></td>
+<td><code>mm/workingset.c</code></td>
+<td>匿名 refault 計數、<code>smp_wmb()</code>、<code>!recent</code> 判定</td>
+</tr>
+<tr>
+<td><code>count_shadow_nodes()</code>、<code>mem_cgroup_flush_stats()</code></td>
+<td><code>mm/workingset.c</code></td>
+<td><code>0006</code> 門檻式對帳</td>
+</tr>
+<tr>
+<td><code>inc_max_seq()</code>、<code>__try_to_inc_max_seq()</code>、<code>try_to_inc_max_seq()</code>、<code>try_to_inc_min_seq()</code></td>
+<td><code>mm/vmscan.c</code></td>
+<td>老化與逐出世代推進；v5b 在 <code>inc_max_seq()</code> 內打戳</td>
+</tr>
+<tr>
+<td><code>evict_folios()</code>、<code>isolate_folios()</code>、<code>scan_folios()</code>、<code>sort_folio()</code>、<code>isolate_folio()</code>、<code>try_to_shrink_lruvec()</code></td>
+<td><code>mm/vmscan.c</code></td>
+<td>回收執行路徑、<code>sorted_zero</code> 處理</td>
+</tr>
+<tr>
+<td><code>lru_gen_bip_pt_should_age()</code></td>
+<td><code>mm/vmscan.c</code></td>
+<td><code>0010</code> 放置層老化解鎖</td>
+</tr>
+<tr>
+<td><code>struct lru_gen_folio</code>（<code>anon_refault_jiffies</code>、<code>anon_guard_seq</code> 等）</td>
+<td><code>include/linux/mmzone.h</code></td>
+<td>狀態欄位</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="b">附錄 B　補丁索引<a class="headerlink" href="#b" title="Permanent link">#</a></h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>補丁</th>
+<th>抽象角色</th>
+<th>檔案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0001–0004</code></td>
+<td>放置層：File BIP 與 <code>mmap</code> 路徑</td>
+<td><code>graduate-project/kernel/</code>（唯讀）</td>
+</tr>
+<tr>
+<td><code>0005</code></td>
+<td>refault 距離觀測</td>
+<td>已編入 <code>6.17-base</code></td>
+</tr>
+<tr>
+<td><code>0006</code></td>
+<td>感測層：門檻式 shadow 預算對帳</td>
+<td><code>graduate-project/kernel/0006-mm-workingset-recheck-shadow-budget.patch</code></td>
+</tr>
+<tr>
+<td><code>0007</code></td>
+<td>診斷：雙向訊號屏蔽與 19 項計數器</td>
+<td><code>exp2_pid_diag/0007-mm-mglru-pid-diag.patch</code></td>
+</tr>
+<tr>
+<td><code>0008</code>（v1–v5b）</td>
+<td>控制層：世代匿名保護</td>
+<td><code>exp4_pillar3/0008-mm-mglru-gen-anon-guard.patch</code>（v1，無版本號）、<code>exp4_pillar3/0008-v*-mm-mglru-gen-anon-guard.patch</code>（v2–v5b）</td>
+</tr>
+<tr>
+<td><code>0009</code>、<code>0009-v2</code></td>
+<td>診斷：唯讀 <code>anon_guard_stats</code>（v2 為 32 項）</td>
+<td><code>exp4_pillar3/0009-diag-anon-guard-stats.patch</code>、<code>exp4_pillar3/0009-v2-diag-anon-guard-stats.patch</code></td>
+</tr>
+<tr>
+<td><code>0010</code>（v1–v4）</td>
+<td>放置層老化解鎖</td>
+<td><code>exp4_pillar3/0010-mm-mglru-bip-pt-aging-unblock.patch</code>（v1，無版本號）、<code>exp4_pillar3/0010-v*-mm-mglru-bip-pt-aging-unblock.patch</code>（v2–v4）</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="c">附錄 C　資料與報告檔案索引<a class="headerlink" href="#c" title="Permanent link">#</a></h4>
+<p>見第四部分總表；核心映像與 SHA-256 見 <code>docs/KERNELS.md</code>；量測契約見 <code>docs/SPEC.md</code>。</p>
+<hr />
+<p><a id="part4"></a></p>
+<h2 id="_10">第四部分　圖表與證據對應總表<a class="headerlink" href="#_10" title="Permanent link">#</a></h2>
+<h3 id="41-verified">4.1 已驗證且已提交（<code>✅ VERIFIED</code>）<a class="headerlink" href="#41-verified" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>論文位置</th>
+<th>證據檔案（已提交）</th>
+<th>實測數字</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>E1</td>
+<td>表 3-1、圖 3-1/3-2</td>
+<td><code>analysis/CHECKPOINT1_EXP1.md</code>、<code>analysis/checkpoint1_exp1.json</code>、<code>results/exp1_steady/{v617,v74}/runs.csv</code></td>
+<td><code>COLD-START ARTIFACT</code>；暖機中位數 28,083–32,230 /s；<code>pswpin</code> 343,938–366,590；77/80 低模式收尾；skew ≤ 0.732 ms；Pair A <code>sw=60</code> CI 下界約 −40.4 M/s、低模式占比 6/10→10/10（+40 pp，95% CI +10 至 +70）</td>
+</tr>
+<tr>
+<td>E2</td>
+<td>3.1 前導</td>
+<td>姊妹 repo <code>graduate-project/results/v3/2026-12-01/shadow-budget-0006/</code>（<code>tables-ra128-smp16.md</code>、<code>REPORT.md</code>）；<code>docs/THESIS_PROPOSAL.md</code> §一-1</td>
+<td><code>workingset_nodereclaim</code> 為正的 run 數 20/24 → 0/24（兩個循序 stock cell）；sys-time 比值 1.014（<code>sparse</code>）／1.025（<code>seqex</code>）；<code>7.4</code> 11/12 僅為企劃書引述，本 repo 無第一手產物</td>
+</tr>
+<tr>
+<td>E3</td>
+<td>表 3-2、圖 3-3</td>
+<td><code>analysis/exp2_symmetric_report.md</code>、<code>analysis/CHECKPOINT2_STAGE2.md</code>、<code>results/exp2_pid_diag/{stage2,anon_ignore}/runs.csv</code></td>
+<td>Arm 1（同建置 <code>file_mask</code>，<code>6938002c…</code>）：42.22–43.46 M/s（8/8）、最高 1,551.47×；Arm 2（較晚建置 <code>anon_mask</code>，<code>5357…</code>）：24,051.0–27,378.1 /s（39/40 低模式）、1,511.5× / 1,768.8×；基線 file→anon 回退占隔離匿名頁 54.72%；<code>REJECT_PID_CLIFF_BLINDNESS</code></td>
+</tr>
+<tr>
+<td>E4</td>
+<td>表 3-3、圖 3-4</td>
+<td><code>analysis/CHECKPOINT2_STAGE2.md</code>、<code>analysis/exp3_report.{md,json}</code>、<code>results/exp3_oracle/{stage2,quota}/runs.csv</code></td>
+<td><code>split_0006</code> 在 <code>r=1.5/2.0</code> 為 0.16%/0.13%；<code>r=2.0</code> 三策略檔案 83.42–85.14%；「約 16 MiB」出自 <code>r=2.0</code> split seed 1 結束快照（16,486,400 bytes，本地 raw）</td>
+</tr>
+<tr>
+<td>E5</td>
+<td>表 3-4</td>
+<td><code>analysis/CHECKPOINT2_QUOTA64_ADDENDUM.md</code>、<code>results/exp3_oracle/quota64/runs.csv</code></td>
+<td><code>REJECT_ZERO_MARGINAL_BENEFIT</code>（9 筆比較）；累計少讀 24.91% / 18.53%；<code>r=2.0</code> 檔案 −4.71%</td>
+</tr>
+<tr>
+<td>E6</td>
+<td>表 4-1、4.5</td>
+<td><code>docs/DESIGN_0008.md</code> §二、§五–§九</td>
+<td>F1/F2 BLOCKER、F3 MAJOR；v5b 建置 0 warning、<code>patch -p1 -F0</code> 套用乾淨</td>
+</tr>
+<tr>
+<td>E7</td>
+<td>表 5-1（v1）</td>
+<td><code>analysis/exp4_report.md</code>、<code>analysis/CHECKPOINT3_EXP4.md</code>（敘述誤寫 7/8，以表格為準）、<code>results/exp4_pillar3/stage3/runs.csv</code>（175 筆＝160 策略列＋15 Oracle 列）</td>
+<td><code>split_0006_p3</code> <strong>6/8</strong> 格（未達標：<code>r=1.5, sw=60</code> 72.28%/90.23%；<code>r=2.0, sw=60</code> 8.79%/77.29%）；<code>r=1.25, sw=150</code> 41.53 M/s、<code>pswpout</code> 中位數 28、613×</td>
+</tr>
+<tr>
+<td>E8</td>
+<td>表 5-1（v3）</td>
+<td><code>analysis/exp4_v3_report.md</code>、<code>results/exp4_pillar3/stage3_v3/runs.csv</code>（175 筆）</td>
+<td><code>split_0006_p3</code> 3/8 格 <code>MEETS_90_PERCENT</code>；<code>r=2.0</code> 74.67% / 80.60%</td>
+</tr>
+<tr>
+<td>E9</td>
+<td>5.3 表</td>
+<td><code>results/exp4_pillar3/v5b_eval_guardrails/runs.csv</code></td>
+<td>20/20 PASS、0 OOM（五類 × 兩臂 × 2 seed）</td>
+</tr>
+<tr>
+<td>E10</td>
+<td>5.4</td>
+<td><code>results/exp4_pillar3/v5b_eval_160m/runs.csv</code></td>
+<td>10/10 PASS；中位數 25.25 / 25.02 M/s（重算）；最低 19.27 M/s；參照 <code>calib_oracle_160m</code> 4 筆中位數 28.94 M/s</td>
+</tr>
+<tr>
+<td>E11</td>
+<td>5.5</td>
+<td><code>results/exp4_pillar3/v5b_eval_r125/runs.csv</code></td>
+<td>12/12 <code>ok</code>、0 OOM；最低 35.13 M/s；中位數 37.64–43.61 M/s（重算）</td>
+</tr>
+<tr>
+<td>E12</td>
+<td>5.6 表（KVM）</td>
+<td><code>results/exp5_llamacpp/rel_v1/runs.csv</code></td>
+<td>20/20 <code>ok</code>；中位數見 5.6 表（重算）</td>
+</tr>
+<tr>
+<td>E13</td>
+<td>5.6 表（實機）</td>
+<td><code>results/exp5_llamacpp/bm_rel_v1/runs.csv</code></td>
+<td>20/20 <code>ok</code>；solo split_p3 1.715 tok/s（重算）</td>
+</tr>
+<tr>
+<td>E14</td>
+<td>5.6 表、圖 5-1</td>
+<td><code>results/exp5_llamacpp/bm_main_v1/runs.csv</code></td>
+<td>50/50 <code>ok</code>、0 OOM；solo split／split_p3 相對 base 2.32×／2.40×；mixed 匿名 0006 0.974 → 0006_p3 23.80 M/s、split 24.39 → split_p3 24.70 M/s；mixed <code>pswpin</code> 中位數 1,937,503／162,764／28,511；mixed <code>split_0006</code> r3 為 <strong>1.0419 tok/s</strong>（SD 0.556065）、匿名 16.15 M/s、<code>pswpin</code> 480,948</td>
+</tr>
+<tr>
+<td>E15</td>
+<td>5.6 <code>bm_mixed_clean_v1</code>（6 臂完整補測）</td>
+<td><code>analysis/CHECKPOINT4_EXP5.md</code>、<code>results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv</code></td>
+<td>60/60 <code>ok</code>、0 OOM；solo 傳統 LRU 0.418、原版 0.588、感測修復 0.589、控制保護 0.650、檔案分流 1.450、<strong>正交雙機制 1.575 tok/s</strong>；mixed <strong>正交雙機制 1.459 tok/s + 21.74 M/s</strong>（<code>[20.89..22.60]</code>, max <code>pswpin</code> 62.4k）vs 檔案分流 <code>[16.01..21.94]</code>（max 243.6k）vs 原版 <code>0.690 / 0.72</code> vs 傳統 LRU <code>0.767 / 1.04</code></td>
+</tr>
+<tr>
+<td>E16</td>
+<td>6.1 LRU-friendly 回歸（90 筆 KVM）</td>
+<td><code>analysis/CHECKPOINT4_EXP5.md</code> §四、<code>results/exp4_pillar3/lru_friendly_v1/runs.csv</code></td>
+<td>90/90 <code>ok</code>、0 OOM；<strong>控制保護</strong>全程零回歸（<code>-0.4%..+0.3%</code>）；<strong>檔案分流</strong>與<strong>正交雙機制</strong>在 <code>zipf_file_solo_pread</code> 現局部 <code>-13.2%</code>（讀 <code>+4.0%–4.1%</code>），但在 <code>zipf_file_solo_mmap</code> <code>+51.3%–52.8%</code>、<code>file_phase_shift_lru</code> 尾端讀 <code>0.00 MiB</code>（<code>-0.1%</code>）、<code>zipf_file_plus_idle_anon</code> 乾淨換出 <code>71 MiB</code>、<code>zipf_file_plus_hot_anon</code> 正交雙機制保匿名 <code>46.74 M/s</code>（<code>584×</code>）且總讀 <code>-6.6%</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="41a-verified">4.1a 僅本地、未提交（不屬 <code>✅ VERIFIED</code>）<a class="headerlink" href="#41a-verified" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>論文位置</th>
+<th>證據檔案</th>
+<th>實測數字</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>E17</td>
+<td>5.6 <code>cpu/wall</code>、<code>io.stat</code> 每 token 拆解</td>
+<td><code>results/exp5_llamacpp/{bm_main_v1,bm_mixed_clean_v1}/raw/*</code>（<strong>本地 raw，被 <code>.gitignore</code> 排除、未提交</strong>）</td>
+<td><code>bm_main_v1</code> mixed <code>cpu/wall</code> 4.30..7.28；<code>bm_mixed_clean_v1</code> mixed−solo <code>cpu/wall</code> 差 <code>+0.94..+1.01</code>；<code>bm_mixed_clean_v1</code> solo 每 token NVMe 讀：傳統 LRU <code>7.66 GiB</code>、原版 <code>4.38 GiB</code>、正交雙機制 <code>1.57 GiB</code>（摘要收錄於 <a href="checkpoint4.html">CHECKPOINT4_EXP5.md</a>）</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="42-41">4.2 先前排程項目狀態（均已結案轉入 4.1）<a class="headerlink" href="#42-41" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>論文位置</th>
+<th>預定產出</th>
+<th>狀態</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1</td>
+<td>5.6、圖 5-1/5-2</td>
+<td><code>results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv</code>（<code>6+1+1</code>）</td>
+<td>✅ <strong>已執行並驗證（60/60 <code>ok</code>）</strong></td>
+</tr>
+<tr>
+<td>P2</td>
+<td>5.6、6.1</td>
+<td><code>classic_lru</code>（<code>lru_gen/enabled=0</code>）6 臂對照</td>
+<td>✅ <strong>已執行並驗證</strong></td>
+</tr>
+<tr>
+<td>P3</td>
+<td>6.2「CPU 超額配置」威脅</td>
+<td>依規則 (a)–(d) 判讀確認解除</td>
+<td>✅ <strong>已驗證解除</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="43-not-run">4.3 尚未執行（<code>⛔ NOT RUN</code>）<a class="headerlink" href="#43-not-run" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>項目</th>
+<th>影響的主張</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>N1</td>
+<td>凍結版 <code>6.17-p3v5b</code> 完整 175 筆 <code>stage3</code>（2×2 × <code>r</code>/<code>sw</code> 格點＋Oracle）</td>
+<td>第五章「全面雙指標 90%」類主張；目前只能寫「針對性驗證」</td>
+</tr>
+<tr>
+<td>N2</td>
+<td>72 筆 <code>regress_v5b</code>（3 seeds × 4 modes 的完整回歸，含 <code>anon_guard=0</code> 對照臂）</td>
+<td>護欄的同批對照</td>
+</tr>
+<tr>
+<td>N3</td>
+<td><code>lockdep</code>／<code>PREEMPT_RT</code> 實機開機驗證</td>
+<td>4.1 不變數 I6/I7 的實證</td>
+</tr>
+<tr>
+<td>N4</td>
+<td>弱記憶體序架構（POWER、ARM）測試</td>
+<td>v5b 屏障配對的跨架構正確性</td>
+</tr>
+<tr>
+<td>N5</td>
+<td>非 LLM 真實應用（KV 儲存、資料庫掃描）</td>
+<td>外部效度</td>
+</tr>
+<tr>
+<td>N6</td>
+<td>zram／zswap swap 媒介</td>
+<td>外部效度</td>
+</tr>
+<tr>
+<td>N7</td>
+<td>移植至上游主線並與 <code>MGLRU-FG</code> 比較</td>
+<td>版本外推</td>
+</tr>
+<tr>
+<td>N8</td>
+<td>v5b 的 Oracle 比值（<code>v5b_eval_r125</code> 的 <code>oracle_ratio_*</code> 為空）</td>
+<td>5.5 不得寫 Oracle 百分比</td>
+</tr>
+<tr>
+<td>N9</td>
+<td>完整建置溯源（實機 <code>#17</code> <code>f89406d3…</code> vs KVM <code>#15</code> <code>2bd56057…</code>）：機制原始碼與 <code>.config</code> 已確認相同，但尚未在 <code>docs/KERNELS.md</code> 記錄兩個建置與 Exp2 <code>stage2</code> 的 <code>6938002c…</code></td>
+<td>6.2 建構效度</td>
+</tr>
+</tbody>
+</table></div>
+      </div>
+      <pre class="raw-md" hidden><code># 碩士論文大綱（Thesis Outline）
+
+- **版本日期**：2026-12-06
+- **依據**：本大綱所有數字只取自 repo 內已檢視的文件與 `runs.csv`（清單見[第四部分](#part4)）。由 `runs.csv` 重新計算的中位數會標註「重算」。由未提交（`.gitignore` 排除的 `raw/`）原始檔推得的數字會標註「本地 raw」。
+- **狀態標記**：`✅ VERIFIED`＝已驗證且已提交；`⏳ PENDING`＝已寫入未提交的 harness／腳本，待 15:35 執行，尚無數據；`⛔ NOT RUN`＝尚未執行。
+- **寫作原則**：正文以「快取管理、工作集競爭、回饋控制」的作業系統語彙論述；補丁編號、核心函式與資料檔一律收進[附錄](#appendix)，不當作貢獻賣點。
+
+&gt; **與研究者提供之提綱的兩處更正（依 repo 實際內容）**
+&gt; 1. 實驗二使用的診斷核心 `0007` 暴露的是 **19 項** per-CPU 計數器（`docs/ARCHITECTURE.md` 附錄、`docs/THESIS_PROPOSAL.md` 附錄）。**32 項**計數器屬於實驗四的 `0009-v2` 唯讀儀表（`docs/DESIGN_0008.md` 第七節、`docs/KERNELS.md`），用於 `v4` 歸因，不屬於 Exp2。下文第三章與第四章已據此分開。
+&gt; 2. 在 `6.17-p3v3` 之後的核心上，`split_0006` 臂並非單純的 `0001–0004`：`0010` 系列老化解鎖「僅在 `bip_pt` 啟用時生效、不受 `anon_guard` 開關控制」（`docs/DESIGN_0008.md` 第六節）。因此在 `6.17-p3v5b` 上（含 Exp5），`split_0006` = File BIP ＋ `0010-v4`。這是消融設計的實際語意，第五章與威脅效度都必須講明。
+
+---
+
+## 第一部分　論文定位、題目、One-Sentence Thesis 與研究貢獻
+
+### 1.1 論文定位
+
+本論文是一篇**作業系統記憶體回收機制的系統研究**，研究型態為「在既有的生產級回收器內部定位結構性病態，再做最小、可驗證的機制重設」。研究對象是 Linux 多世代頁回收（MGLRU）中，決定「下一步回收匿名頁還是檔案快取」的**跨類別平衡控制迴路**。
+
+本研究不提出新的替換演算法，也不以替換整個回收器為目標。核心主張是：在記憶體受限、匿名熱工作集與超出容量的循序檔案共存時，穩態顛簸來自控制結構本身，表現在三個彼此耦合的層面：
+
+1. **量測層**：短時基準測試的冷啟動過渡期會掩蓋穩態行為，使「修好感測器反而變慢」的錯誤敘事得以成立。
+2. **控制層**：以兩類 refault 比例互相比較的平衡控制器，無法區分「正在使用的熱匿名頁」與「真正閒置的冷匿名頁」。
+3. **放置層與控制層的耦合**：檔案放置策略改變老化速度，讓原本落在世代視窗外的檔案 refault 重新可見，進而反向擾動平衡控制器。
+
+### 1.2 候選題目
+
+| # | 中文題目 | English Title | 適用定位 |
+|---|---|---|---|
+| A（推薦） | 《多世代頁回收中的回饋失真：跨類別平衡控制的病態診斷與正交機制重設》 | *Feedback Distortion in Multi-Generational Page Reclaim: Diagnosing and Repairing Cross-Type Balance Control* | 強調「診斷＋機制重設」，貼近系統會議主流論述 |
+| B | 《訊號正確、決策錯誤：記憶體受限環境下匿名記憶體與檔案快取的穩態顛簸成因與防治》 | *Correct Signals, Wrong Decisions: Causes and Remedies of Steady-State Thrashing between Anonymous Memory and the Page Cache under Memory Limits* | 強調「修好感測仍崩潰」的反直覺發現 |
+| C（企劃書原題） | 《記憶體受限環境下的回饋失真與顛簸防治：以現代多世代快取回收機制為例》 | *Diagnosing and Resolving Closed-Loop Feedback Distortion and Steady-State Memory Thrashing in Modern Multi-Generational Page Reclaim* | 與 `docs/THESIS_PROPOSAL.md` 一致 |
+
+### 1.3 One-Sentence Thesis
+
+&gt; **在記憶體受限的混合工作負載中，現代多世代頁回收的穩態顛簸並非源自感測失準，而是源自「以跨類別 refault 比例做平衡決策」的控制結構：它無法區分熱與冷的匿名頁，且其輸入訊號會被檔案放置策略改變的老化速度重塑；在既有回收器內以世代年齡估計可挪用的冷匿名餘裕、加上短期換入煞車，並與檔案放置層正交組合後，凍結版在不使用靜態 `memory.min` 的前提下，於 42 筆針對性驗證的受測格點中保住了熱匿名工作集，且受測護欄中的冷匿名頁仍能正常退讓。**
+
+（措辭限制：「針對性驗證」僅指 `6.17-p3v5b` 的 42 筆 KVM 測試，即 `large_hot_anon_160m` 10 筆、五類對抗護欄 20 筆、`r=1.25` 12 筆，全部通過。這 42 筆**不含任何 `r=2.0` 條件**，而 `r=2.0` 正是 v3 仍未達標（74.67% / 80.60%）、促成本設計的失效點。凍結版完整 `stage3`（含 `r=2.0`）與 `regress_v5b` 皆為 `⛔ NOT RUN`，企劃書的「全格點雙指標 90%」目標仍未證成。定稿前不可寫成「消除所有崩潰模式」或「全格點解決」。）
+
+### 1.4 三項研究貢獻（抽象層級）
+
+**C1｜量測方法論：揭露並排除回收研究中的「冷啟動假象」**
+- 提出預熱／量測雙階段隔離協定（`MARK` 同步；`stock` 臂在量測期間不讀 `memory.stat`，只在量測邊界讀取，見 `docs/SPEC.md`），並在實驗前登錄否證閘門。
+- 實證：正式閘門判定 `COLD-START ARTIFACT`，即「感測修復造成退步」不成立；但閘門結果**不等於穩態等價**（見 3.1 Pair A 的 CI 與低模式占比）。暖機後四個核心的匿名存取中位數全落在 **28,083–32,230 次/秒**，30 秒 `pswpin` 中位數為 **343,938–366,590**，橫跨 `6.17`、`7.4.0-rc3` 與 `MGLRU-FG v6`（`analysis/CHECKPOINT1_EXP1.md` §3）。
+- 抽象意義：回收器的「歷史帳本」與統計同步延遲可讓短測試落在暫態，量測協定本身是回收研究的一級問題。
+
+**C2｜因果診斷：跨類別平衡控制是崩潰樞紐，且放置層與控制層會互咬**
+- 以雙向、三臂的訊號屏蔽介入，建立「類型選擇 → 匿名崩潰」的因果方向：屏蔽檔案訊號後 8/8 組恢復至 42.22–43.46 M/s（最高 1,551.47×）；反向屏蔽匿名訊號後 8/8 組跌至 24,051.0–27,378.1 /s（`analysis/exp2_symmetric_report.md`）。
+- 誠實界定：正式閘門為 `REJECT_PID_CLIFF_BLINDNESS`，即「控制器對容量斷崖失明」不被支持為**普遍主因**；被支持的是「類型選擇有因果作用」（`analysis/CHECKPOINT2_STAGE2.md`）。
+- 結構性發現：沒有單一既有策略能在 `r ∈ [0.9, 2.0]` 同時保住兩端。檔案放置分流在 `r ≤ 1.25` 雙贏，卻在 `r ≥ 1.5` 讓匿名崩至 0.16% / 0.13% Oracle。機制是放置層放慢老化約 4 倍（`917` → `152–241` 個世代），使大檔重讀落回 `MAX_NR_GENS = 4` 視窗，`r_file` 升至 `0.15–0.32`（`docs/DESIGN_0008.md` §一；此 `r_file` 為依代表性 run 結束時世代快照推估，非 20 秒 CSV 差值）。
+- 以受保護配額掃描（`quota64`）主動推翻「超容量後零邊際效益」的簡化假設（`REJECT_ZERO_MARGINAL_BENEFIT`）。
+
+**C3｜機制設計：正交雙機制與其併發不變數**
+- 放置層（循序檔案低保留插入）與控制層（世代冷匿名餘裕 × 新鮮換入煞車）可獨立開關，並配上老化解鎖機制，防止放置層凍結老化。
+- 控制層只縮放匿名側增益、絕不改動檔案側增益，因此保留 `swappiness` 原語意，並一律交回原比較式決策（不硬性回傳）。
+- 從 v1 到 v5b 的演進，把無鎖近似視窗收斂為 `seqcount` 一致讀取、成對的 `smp_wmb()`/`smp_rmb()` 與「在 `lru_lock` 內、`max_seq` release 前打戳」的發佈順序，消除控制層觸發老化（`guard_age=true`）的 1 jiffy 重複老化空窗；一般老化與放置層老化不更新此戳記，與控制層共用老化狀態（見 4.1 I7、4.4）。
+- 實證（`✅ VERIFIED`，凍結版 `6.17-p3v5b`）：`large_hot_anon_160m` 10/10、五類反例護欄 20/20、`r=1.25 @ sw ∈ {60,150}` 12/12 `ok` 且零崩潰，全部 0 OOM。適用範圍僅限這些受測格點；凍結版完整 `stage3`（含 `r=2.0`）與 `regress_v5b` 為 `⛔ NOT RUN`。
+
+---
+
+## 第二部分　學術定位與相關研究反駁框架
+
+### 2.1 核心論點
+
+「在既有系統內部診斷關鍵病態，並做精準的機制重設」是系統研究的主流型態，而非次等的「只是補丁」。下列文獻的共同點是：**不推翻既有架構，而是指出既有機制在特定負載下的結構性失效，並以最小改動修正。**
+
+&gt; 引用規範：以下只使用已核實的書目資訊（作者、會議、年份、題名）與題名所示的核心概念。**頁碼、DOI 與實驗數字一律不引用**；正式撰寫前須回查原文，補齊並核對細節。
+
+### 2.2 六篇對照文獻
+
+| 文獻 | 核心貢獻（摘要層級） | 與本研究的關係 | 本研究的差異或反駁用途 |
+|---|---|---|---|
+| **Qureshi, Jaleel, Patt, Steely Jr., Emer.** &quot;Adaptive Insertion Policies for High Performance Caching.&quot; *ISCA 2007.* | 只改「插入位置」而不改替換結構：LIP、BIP 與 DIP；以 **Set Dueling** 在執行期選擇策略。 | 本研究放置層（循序檔案低保留插入）的直接思想來源，屬「最小改動」範例。 | (1) 硬體快取的 Set Dueling 依賴彼此獨立的取樣組；在本研究**實測的 `0001` 原型**中，OS 的共用 LRU 串列使對決組互相污染，該原型的 Set Dueling 失效（`docs/THESIS_PROPOSAL.md` 三-2）。此結果只界定該原型，不推論為所有 OS 層 Set Dueling 設計皆不可行。(2) 插入策略單獨使用會改變老化速度、反向擾動跨類別控制器（C2），因此需要正交的控制層。 |
+| **Lozi, Lepers, Funston, Gaud, Quéma, Fedorova.** &quot;The Linux Scheduler: a Decade of Wasted Cores.&quot; *EuroSys 2016.* | 在成熟的 Linux 排程器中診斷出長期存在的效能缺陷，並提出針對性修正與檢查工具。 | 方法論上的直接先例：在**生產級核心子系統**內做病態診斷，本身就是頂會貢獻。 | 本研究將同樣的研究型態套用在記憶體回收：先以預登錄閘門排除量測假象（C1），再以介入實驗建立因果（C2），最後做機制修正（C3）。 |
+| **Jiang, Chen, Zhang.** &quot;CLOCK-Pro: An Effective Improvement of the CLOCK Replacement.&quot; *USENIX ATC 2005.* | 在 CLOCK 架構內引入以重用距離區分冷熱頁的機制，改善循序或大範圍存取下的替換品質。 | 「在既有替換框架內改良」的先例；refault／重用距離的思路與 Linux workingset 偵測相通。 | CLOCK-Pro 處理單一池內的冷熱判斷；本研究處理的是**兩類記憶體（匿名 vs 檔案）之間、換出代價不對稱**的配額決策，問題層級不同。 |
+| **Yang, Zhang, Qiu, Yue, Rashmi.** &quot;FIFO Queues are All You Need for Cache Eviction.&quot; *SOSP 2023.*（S3-FIFO） | 以多個 FIFO 佇列實現快速降級，顯示簡單結構可勝過複雜的 LRU 變體。 | 支持「簡單、可審查的機制」優於複雜估計器；本研究的雙因子線性縮放同樣刻意保持簡單。 | 預期反駁：「何不直接換成 S3-FIFO？」回應：S3-FIFO 的問題設定是單一類別快取的逐出順序；本研究的病態來自**跨類別平衡迴路**，以及它與回收器世代老化之間的耦合，換掉逐出順序並不會移除這個控制迴路。 |
+| **Weiner et al.（Meta &amp; CMU）.** &quot;TMO: Transparent Memory Offloading in Data Centers.&quot; *ASPLOS 2022.* | 以壓力訊號（PSI）驅動卸載量；並在核心回收中**明確依匿名換入與檔案重讀的實際代價平衡兩類頁面**，在資料中心規模部署。 | 本研究最接近的工業先例：同為 Linux memory cgroup 情境，也同樣處理匿名與檔案的跨類別平衡。 | 不能說 TMO 只決定「卸載多少」。差異在於：TMO 以聚合的換入／重讀代價訊號在較長時間尺度上平衡兩類；本研究處理 MGLRU 每次回收時 `get_type_to_scan()` 的逐次決策，指出其以 refault 比例比較時無法區分熱與冷匿名頁，且輸入會被放置層改變的老化速度重塑。兩者層級相近，論文須正面比較，而非宣稱互不重疊。 |
+| **Alizadeh et al.（Apple）.** &quot;LLM in a Flash: Efficient Large Language Model Inference with Limited Memory.&quot; *ACL 2024*（Long Papers；預印本 arXiv，2023 年 12 月） | 在 DRAM 不足時，從快閃儲存按需載入 LLM 參數的推論方法。 | 說明「模型權重大於可用記憶體」是真實且重要的情境，支持 Exp5 以 LLM 權重作為真實工作負載。 | 該研究在**應用層**重新設計載入路徑；本研究針對未修改應用、走 `mmap` 預設路徑時的 **OS 回收行為**。兩者正交：應用層最佳化並不能消除與共存匿名工作集之間的回收競爭。 |
+
+### 2.2.1 動態快取分割、統一緩衝管理與循序感知替換（逐篇區分，不合併處理）
+
+| 文獻 | 核心機制（摘要層級） | 與本研究的差異 |
+|---|---|---|
+| **Beckmann, Sanchez.** &quot;Talus: A Simple Way to Remove Cliffs in Cache Performance.&quot; *HPCA 2015.* | 以影子分割（shadow partitioning）把非凸的失誤曲線凸化，移除效能斷崖；前提是可取得失誤曲線。 | 本研究的「容量斷崖」假說在 Exp2 被 `REJECT_PID_CLIFF_BLINDNESS`，Exp3 也推翻「超容量零邊際效益」；病態不在於曲線不凸，而在跨類別控制器的輸入與決策。 |
+| **Cidon, Eisenman, Alizadeh, Katti.** &quot;Cliffhanger: Scaling Performance Cliffs in Web Memory Caches.&quot; *NSDI 2016.* | 在應用層 Web 快取（memcached slab class）以影子佇列估計局部命中率梯度，逐步爬坡重分配記憶體，並處理斷崖。 | 影子佇列與 MGLRU 的 shadow entry／refault 距離概念相近；但 Cliffhanger 在單一應用內分配同質物件，本研究處理核心內匿名與檔案兩類**換出代價不對稱**的頁面，且不新增模擬佇列。 |
+| **Kim, Choi, Kim, Noh, Min, Cho, Kim.** &quot;A Low-Overhead, High-Performance Unified Buffer Management Scheme that Exploits Sequential and Looping References.&quot; *OSDI 2000.*（UBM） | 偵測檔案的循序與迴圈存取，分區管理並以邊際效益分配緩衝區。 | 是本研究放置層（循序檔案低保留插入）的 OS 層先例；但 UBM 只管理檔案緩衝快取，不涉及匿名頁與 swap 的跨類別平衡。 |
+| **Jiang, Ding, Chen, Zhang.** &quot;DULO: An Effective Buffer Cache Management Scheme to Exploit Both Temporal and Spatial Locality.&quot; *FAST 2005.* | 替換決策同時考慮時間局部性與磁碟空間局部性，優先逐出重讀成本較低的循序區塊。 | 與放置層「循序檔案重讀便宜、應低保留」的理由相同（企劃書將其與 DIP/BIP 並列為循序低保留策略）；本研究的新問題是：此類放置策略會改變老化速度，進而反向擾動跨類別控制器（C2）。 |
+
+### 2.3 預期審查質疑與反駁框架
+
+| 預期質疑 | 回應論點 | 支撐證據 |
+|---|---|---|
+| Q1「這只是調參或補丁，沒有新演算法。」 | 與 Lozi et al.、Qureshi et al. 同型：貢獻在於**診斷出結構性病態並提出不變數保證的最小修正**；設計選擇都由介入實驗推導。 | C2 的雙向因果；`docs/DESIGN_0008.md` 的 BLOCKER/MAJOR 修正紀錄 |
+| Q2「為何不換成 CLOCK-Pro／S3-FIFO？」 | 病態位於跨類別平衡迴路，而非單一類別的逐出順序；更換逐出結構並未移除該迴路。 | Exp2：只改類型比較的輸入即可雙向翻轉結果 |
+| Q3「Set Dueling 可以自適應選策略。」 | 在實測的 `0001` 原型中，OS 共用串列使對決組互相污染而失效（僅界定該原型）；本研究改以世代統計直接估計冷餘裕。 | `docs/THESIS_PROPOSAL.md` 三-2（負面證據） |
+| Q4「靜態 `memory.min` 或固定配額就能解決。」 | 靜態保護需要事先知道工作集大小，且在相變時無法退讓；固定配額在 `r=2.0` 加大反而使檔案吞吐量下降 4.71%。 | `quota64`；護欄 `phase_transition`、`dual_gen_idle_anon` |
+| Q5「TMO／PSI 已經處理記憶體壓力。」 | TMO 以 PSI 決定卸載量，並以換入／重讀代價平衡兩類頁面；本研究針對的是 MGLRU 逐次類型決策中「熱／冷匿名不分」與「輸入被老化速度重塑」兩項結構缺陷，須在論文中正面比較兩者的時間尺度與訊號。 | 2.2 表 |
+| Q6「只有 KVM 微基準，外部效度不足。」 | 已補上實機 8B LLM（Exp5），並在第六章誠實列出 CPU 干擾等限制與待補測項目。 | `bm_main_v1` 50/50；`⏳ bm_mixed_clean_v1` |
+| Q7「修好感測器卻變慢，代表修復有害。」 | 預登錄閘門判定為冷啟動假象，穩態崩潰在修復前後、跨版本都存在。 | Checkpoint 1 |
+
+---
+
+## 第三部分　完整章節大綱
+
+### 第一章　緒論與動機
+
+- **1.1 問題情境**：記憶體受限容器中，小而熱的匿名工作集（基準 `64 MiB`）與超出容量的循序檔案（`r = 檔案大小 / 256 MiB ∈ [0.9, 2.0]`）共存；直覺上應保住 64 MiB、把約 192 MiB 給檔案。
+- **1.2 反直覺現象**：穩態下匿名吞吐量比靜態保護的 Oracle 低三個數量級以上（「超過 1,400 倍」，`docs/THESIS_PROPOSAL.md`）。
+- **1.3 研究問題**：RQ1（感測正確性與量測盲點）、RQ2（回饋失衡與互補失效的因果）、RQ3（世代感知的冷熱區分控制及其安全性），沿用 `docs/THESIS_PROPOSAL.md` §二。
+- **1.4 貢獻**：C1–C3（見第一部分）。
+- **1.5 論文結構**。
+- 圖 1-1：閉迴路示意（感測 → 平衡控制 → 放置 → 回收），改編自 `docs/ARCHITECTURE.md` §二。
+
+### 第二章　背景與相關研究
+
+- **2.1 Linux 頁回收**：匿名頁與檔案頁、swap、memory cgroup v2（`memory.max`、`memory.min`、`memory.swap.max`）。
+- **2.2 MGLRU**：世代（`MIN_NR_GENS`..`MAX_NR_GENS = 4`）、老化（`max_seq`）與逐出（`min_seq`）、tier、refault 與 shadow entry。
+- **2.3 跨類別平衡控制器**：`positive_ctrl_err()` 比較式（`file.refaulted × (anon.total + MIN_LRU_BATCH) × sw` vs `(anon.refaulted + 1) × file.total × (200 − sw)`），以及 `MIN_LRU_BATCH` 短路（`analysis/CHECKPOINT2_STAGE2.md` §一）。
+- **2.4 統計同步延遲**：memcg `rstat` 延遲刷新對 shadow node 預算的影響。
+- **2.5 相關研究**：依第二部分 2.2 表分四類：插入策略（Qureshi et al.）、替換結構（CLOCK-Pro、S3-FIFO）、生產核心診斷（Lozi et al.）、資料中心記憶體管理與 LLM 記憶體（TMO、LLM in a Flash）。TMO 須與本研究的跨類別平衡正面比較（2.2 表）。另依 2.2.1 表逐篇區分動態快取分割（Talus、Cliffhanger）、統一緩衝管理（UBM）與循序感知替換（DULO），並納入上游 `MGLRU-FG v6`。
+- **2.6 本研究定位**：第二部分 2.1、2.3 的論證。
+
+### 第三章　病態定位與因果剖析
+
+共用環境（`docs/SPEC.md` §2）：QEMU/KVM `-smp 16 -m 6G`、`ext4` 資料碟 `read_ahead_kb=128`、`memory.max = memory.swap.max = 256 MiB`、64 MiB Zipf（`θ=0.99`）匿名 worker、循序 `mmap` 檔案 worker；單機串行 KVM。`stock` 臂在量測期間不讀 `memory.stat`，但允許在量測邊界（前／後）讀取。例外：Exp4 護欄 `streaming_anon_300m_hot_file_136m` 為容納 436 MiB 工作集，swap 設為 **384 MiB**（`exp4_pillar3/regress_cases.py`），不同於共用的 256 MiB。
+
+#### 3.1 Exp1：冷啟動假象與跨版本穩態崩潰（160 筆）
+
+- **設計**：`prewarm_s ∈ {0, 3}`、`measure_s = 30`、每臂 n=10、依 seed 配對；Pair A 為 `6.17-base` vs `6.17-0006`（`sw ∈ {60,100}`），Pair B 為 `7.4-base`／`7.4-fg` 的 `stock` vs `flush-50ms`。
+- **感測層前導證據**（姊妹 repo `graduate-project` 的 `0006` pilot，`results/v3/2026-12-01/shadow-budget-0006/`）：以「`workingset_nodereclaim` 為正的 run 數」作為 shadow 誤刪的代理指標，兩個循序 stock cell 合計由原版 **20/24** 降為 `0006` 的 **0/24**；系統時間比值為 **1.014**（`sparse`）與 **1.025**（`seqex`），不再寫無條件的「`&lt;1.4%`」。`7.4` 的 **11/12** 只見於企劃書引用，本 repo 內沒有對應的 7.4 pilot 第一手產物，引用時須標註「企劃書引述」。
+- **正式閘門**：四個比較降幅皆 `&lt;10%` 且差值 CI 均涵蓋 0，判定 `COLD-START ARTIFACT`（例如 Pair A `sw=60`：降幅 1.34%，差值 −430.50 [−40,414,434.80, +503.70]）。
+- **閘門不等於穩態等價**：Pair A `sw=60` 的 CI 下界仍容許約 **40.4 M 次/秒**的損失；同條件暖機 run 的整窗低模式占比由 `6.17-base` 的 **6/10** 升至 `6.17-0006` 的 **10/10**，差 **+40 pp（95% CI +10 至 +70）**（`analysis/CHECKPOINT1_EXP1.md` §1–§2）。論文須將此發現與閘門標籤並列，不得寫成「兩臂等效」。
+- **研究問題轉向**：`docs/SPEC.md` 的閘門規則寫明，判定 `COLD-START ARTIFACT` 時須「在原 Stage 2 前停止並交回以轉向論文主題」。Checkpoint 1 之後的 Exp2–Exp5 因此是**轉向後**的研究問題（從「感測修復是否造成退步」轉為「穩態崩潰的控制結構成因」），論文須明寫此轉折，不可把後續實驗包裝成原始預登錄計畫的一部分。
+- **穩態崩潰**：暖機後組中位數 28,083–32,230 /s；80 筆暖機 run 中 77 筆以低模式收尾（例外為 `6.17-base sw=60` 的 3 筆）。
+- **資料品質**：暖機組 MARK skew 最大 0.732 ms，160 筆無 OOM。
+- 圖 3-1：各核心 × 觀測條件的 `anon_accesses_s` 分布（冷啟動 vs 暖機）。
+- 圖 3-2：代表性 seed 的高轉低切換時間序列（`6.17-base sw=60` seed 2／5、`6.17-0006` seed 7）。
+- 表 3-1：Checkpoint 1 四項正式比較。
+
+#### 3.2 Exp2：跨類別控制器的雙向三臂因果歸因（120 筆）
+
+- **儀表**：診斷核心 `6.17-diag`（`0007`）提供 `recheck_shadow`、`pid_ignore_file_type_ctrl`、`pid_ignore_anon_type_ctrl` 與 **19 項** per-CPU 計數器；120 筆 `pid_diag_stats` 差值已逐筆與 CSV 核對。
+- **兩次介入分屬不同建置，須分開敘述**：(i) `stage2`（80 筆）在**同一建置**內比較雙訊號與 `file_mask`（屏蔽檔案訊號＝Arm 1），映像 SHA-256 為 `6938002c511d…`；(ii) `anon_ignore`（40 筆）的 `anon_mask`（Arm 2）使用**較晚的建置**，映像為 `docs/KERNELS.md` 所記的 `5357…`。`KERNELS.md` 目前只記後者，`stage2` 的 `6938002c…` 須補記（本大綱不修改該檔）。
+- **平衡式檢定**：`r_anon/r_file ≈ sw/(200−sw)`（±30%）只在 `sw=100` 通過（5/5、5/5），其餘 `sw` 為 0/5。
+- **Arm 1（只留匿名訊號）**：8/8 組中位數 42.22–43.46 M/s，40/40 高模式；在 `sw=60 rs=1`、`sw=100/150` 等組，`pswpin` 降 96.4–97.1%；檔案吞吐量變化為 −0.26% 至 −6.25%。
+- **Arm 2（只留檔案訊號）**：8/8 組中位數 24,051.0–27,378.1 /s，39/40 低模式；低 `sw` 的雙訊號組分別是其 1,511.5× 與 1,768.8×。
+- **機制說明**：把檔案 refault 歸零會讓 `positive_ctrl_err()` 的 `pv-&gt;refaulted &lt; MIN_LRU_BATCH` 短路成立，強制選擇檔案；基線中「首選檔案卻回退到匿名」占被隔離匿名頁的 **54.72%**（跨格合併，`analysis/CHECKPOINT2_STAGE2.md`）。這支持「類型選擇具因果槓桿」。
+- **正式閘門與界定**：`REJECT_PID_CLIFF_BLINDNESS`；支持「類型選擇具因果作用」，但容量斷崖歸因被否決。Arm 2 使用較晚的核心建置，屬於跨批次推論限制。另須註明：分析器（`analysis/analyze_exp2.py`）的否決邏輯含「平衡式失效」觸發條件，`docs/SPEC.md` 未列出此條件，論文須補述。
+- 表 3-2：八格三臂比較（取自 `analysis/exp2_symmetric_report.md`）。
+- 圖 3-3：三臂匿名吞吐量（對數軸）× `sw`。
+
+#### 3.3 Exp3：Oracle、互補性失效與 `quota64` 修正（124＋27 筆）
+
+- **Oracle 定義**：雙子 cgroup，`anon_cg.memory.min = 64M`。`oracle_64m` 是**實測的靜態保護參照**，不是理論最佳上界。
+- **資料來源**：`results/exp3_oracle/stage2/runs.csv`、`results/exp3_oracle/quota/runs.csv`、`results/exp3_oracle/quota64/runs.csv`。
+- **互補失效地圖**（雙指標 ≥ 90% Oracle）：`default`／`0006` 在 `r ∈ {0.9, 1.05}` 匿名僅 0.06–0.17%；`split_0006` 在 `r ≤ 1.25` 通過，但在 `r=1.5/2.0` 匿名為 0.16%/0.13%；`r=2.0` 三者全未達標（檔案 83.42–85.14%）。
+- **機制解釋**：放置層放慢老化 → 大檔 refault 落回 4 世代視窗 → `r_file` 0.15–0.32 → 控制器把匿名頁壓至約 16 MiB（`docs/DESIGN_0008.md` §一）。
+- **證據類型須區分**：(i) 代表性 run 結束時的世代／`memory.stat` 快照（例：`r=2.0` `split_0006` seed 1 的 `memory.stat.measure_end` 匿名為 **16,486,400 bytes**，即「約 16 MiB」的出處）；(ii) 20 秒量測窗的 CSV 差值。上述 `r_file` 為快照推估值，須標明，不得與 CSV 差值混用。
+- **容量閘門演進**：無保護掃描判定 `INSUFFICIENT_DATA`；補做 `anon_min_mib=64` 的 27 筆 `quota64` 後判定 `REJECT_ZERO_MARGINAL_BENEFIT`。`128→192 MiB` 累計少讀 24.91%（`r=1.05`）與 18.53%（`r=1.25`）；`r=2.0` 加大配額，檔案吞吐量反而下降 4.71%。
+- **設計含意**：放棄「超容量零效益」假設，改以「區分世代冷匿名餘裕＋短期換入煞車」為設計原則。
+- 表 3-3：互補失效地圖；表 3-4：`quota64` 曲線。
+- 圖 3-4：`r` × 策略的雙指標熱圖。
+
+### 第四章　正交雙機制系統設計與併發不變數
+
+#### 4.1 設計需求與不變數
+
+| 編號 | 不變數 | 來源 |
+|---|---|---|
+| I1 | 只縮放匿名側增益 `sp.gain`，**絕不修改** `pv.gain`，保留 `swappiness` 語意 | `logic-adversary` F1 |
+| I2 | 縮放有界：`eff_gain ∈ [1, sp.gain]`；最後一律交回 `positive_ctrl_err()`，不硬性回傳檔案類型 | F1、F2 |
+| I3 | 非飢餓前置條件（任一不成立即不套用控制層）：`total_anon &gt; 0`；`total_file ≥ (total_anon + total_file) / 8`；檔案**總頁數** `total_file &gt; NR_FILE_DIRTY + NR_WRITEBACK + MIN_LRU_BATCH`（比較的是總量，不是「乾淨檔案」數）；最舊檔案世代：v1 要求 `oldest_file ≥ MIN_LRU_BATCH`，v3 起只在 `!oldest_file` 時退出（檔案世代數 ≤ `MIN_NR_GENS` 時 `oldest_file` 亦為 0） | F2、v3；`0008-v5b` `lru_gen_apply_anon_guard()` |
+| I4 | 冷匿名頁必須仍可退讓（不得變成「關閉 swap」） | 護欄 `dual_gen_idle_anon`、`phase_transition` |
+| I5 | 時間戳 64-bit 安全、單調前進 | F3、v2 |
+| I6 | 視窗讀取一致：過濾後計數的增量可見時，`all` 計數的增量也必定可見 | v4 `seqcount`、v5b 屏障 |
+| I7 | 老化戳記先於新世代發佈：**對 `guard_age=true` 的推進**，`anon_guard_age_jiffies` 在 `lru_lock` 內、`smp_store_release(max_seq)` 之前寫入，看見該次新 `max_seq` 者必定看見新戳記。一般老化與放置層（BIP）觸發的推進不更新此戳記，仍可發佈新 `max_seq`；兩條老化路徑共用 `max_seq`／`timestamps[]` 等老化狀態，可能在短時間內相繼觸發 | v5b、`0010-v4` |
+
+#### 4.2 放置層：循序檔案的低保留插入（File BIP）
+
+- 讀入路徑延後放入最老世代、2 MiB 區段分流；`mmap` 缺頁路徑防止過度標記活躍；最老世代 1/16 下限（`docs/ARCHITECTURE.md` 附錄）。
+- 定位：Qureshi et al. 插入策略思想在 OS 共用串列上的實作；單獨使用時產生 C2 的反向崩潰。
+
+#### 4.3 控制層：雙因素世代匿名保護
+
+- **因子 A（冷餘裕比例）**：`eff_gain = clamp(sp.gain × inactive_anon / total_anon, 1, sp.gain)`。`inactive_anon` 為所有非活躍世代的總和，用以避免單一世代尾端鎖死（F1）。
+- **准入過濾（`lru_gen_refault()`）**：每次匿名 refault 都計入 `anon_refault_all_pages`；其中 **`recent` 的 refault，或 `!recent` 但重讀距離 `≤` 常駐檔案總頁數者**，才計入過濾後的 `anon_refault_pages` 並更新 `anon_refault_jiffies`。
+- **因子 B（新鮮換入煞車）**：以下條件**全部**成立時，`eff_gain = 1`，並把 `sp.refaulted` 抬升為 `max(sp.refaulted, min(win, sp.total + MIN_LRU_BATCH − 1))`（同時影響比較式的匿名側輸入，不只改增益）：
+  1. 時間戳新鮮：`now &lt; anon_refault_jiffies + HZ`；
+  2. 過濾視窗為正且占比過半：`win &gt; 0 &amp;&amp; win ≥ all_win / 2`（v5 引入過半門檻以排除大足跡串流匿名，v5b 加上 `win &gt; 0`）；
+  3. 觸發條件之一：比例條件（`sp.refaulted ≥ MIN_LRU_BATCH/4` 且 `sp.refaulted × 16 ≥ sp.total + MIN_LRU_BATCH`），或視窗量 `win ≥ 4 × MIN_LRU_BATCH`。
+  （控制層老化路徑另以 `ts_cd` 檢查 `timestamps[max_seq]` 的間隔，見 4.4。）
+- **不放寬距離基準的理由**：`streaming_anon_300m` 的 split 平均重讀距離為 176–178 MiB，放寬基準會誤計串流匿名（`docs/DESIGN_0008.md` §七）。
+
+#### 4.4 老化解鎖：防止放置層凍結世代推進
+
+- 放置層老化解鎖：距上一世代 ≥ 1 秒，且其後逐出量 ≥ `max(可回收頁數, 64)` 時老化一次；只在放置層啟用時生效，不受控制層開關影響。
+- 控制層老化重試與兩級冷卻（v5b）：`max_seq − 1` 的檔案頁 ≥ `dirty_wb + max(4 × MIN_LRU_BATCH, dirty_wb/4)` 時，`age_cd = max(HZ/125, 1)`（8 ms）且 `ts_cd = 1` jiffy；否則 `age_cd = ts_cd = max(HZ/10, 1)`（100 ms）。第一級冷卻是**啟發式估算，不是保證**。
+- **兩條老化路徑的關係**：`try_to_shrink_lruvec()` 每輪最多做一次額外老化（`aged_extra`），先試放置層 `lru_gen_bip_pt_should_age()`，不成立才試控制層；只有後者以 `guard_age=true` 推進並打戳。兩個開關可獨立設定，但共用 `max_seq`、`timestamps[]` 等老化狀態，也與一般老化共用，因此兩類觸發可能在短時間內相繼發生，論文須以共用狀態說明其交互，而非宣稱兩者完全隔離。
+- `sorted_zero` 處理：首選檔案卻未隔離任何頁、最舊檔案世代又已清空時，先推進 `min_seq` 重試，仍無頁可隔離才回傳空串列，讓回收先老化檔案，而非立即回退到匿名。
+
+#### 4.5 演進：從無鎖近似視窗到邊界競爭修正（v1 → v5b）
+
+| 版本 | 觸發的實證問題 | 主要變更 | 驗證結果 |
+|---|---|---|---|
+| v1 | — | 因子 A＋B、四項前置條件 | stage3 175 筆（160 筆策略列＋15 筆新 Oracle 列）：`split_0006_p3` **6/8** 格達標（`r=1.5, sw=60` 為 72.28% / 90.23%、`r=2.0, sw=60` 為 8.79% / 77.29% 未達標）；`r=1.25, sw=150` 相對 `split_0006` 恢復 613×；`0006_p3 @ r ≤ 1.25` 仍崩潰（`analysis/exp4_report.md`；`CHECKPOINT3_EXP4.md` 敘述文字誤寫 7/8，以其表格與 CSV 為準） |
+| v2 | `split_0006_p3 @ r=2.0` 有 88.31% 匿名重讀屬 `!recent` 而被丟棄 | 有界 `!recent` 計數、雙槽 1 秒視窗、`atomic64_t` 時間戳、`u64` 乘積 | 0009 診斷：崩落 100% 來自 `guard_bail_oldest_file` 與老化凍結 |
+| v3＋0010 | 前置條件過嚴、`phase_transition` 時 `Δ max_seq = 0` | 放寬最舊檔案條件、推進空世代、老化重試、**無鎖單字組視窗發佈（近似值，欄位間無屏障）**、放置層老化解鎖 | `regress_v3_smoke` 護欄 25/25；`large_hot_anon_160m` 0/6 |
+| v4＋0010-v2 | 100 ms 冷卻牆、共用時間戳被頻繁重設 | `seqcount_spinlock_t` 一致讀取、兩級冷卻 20/100 ms、成功老化後才打戳 | `v4_eval_r125` 12/12；160m 0/6；串流護欄 18/20（50 Hz 老化迴歸）；0009-v2（32 計數器）歸因 |
+| v5＋0010-v3 | `fallback_file_sorted_zero`、串流誤命中 | 全部重讀的准入比例、8 ms 冷卻＋按比例 dirty 餘量、`sorted_zero` 處理 | 160m 5/6；護欄 20/20；r125 12/12 |
+| **v5b＋0010-v4（凍結）** | v5 已知的三項邊界條件 | (1) 待更新 refault delta 納入計算，配成對 `smp_wmb()`/`smp_rmb()`，有號差值涵蓋非 multicopy-atomic 架構；(2) 空視窗排除（`win &gt; 0`）；(3) 戳記移入 `inc_max_seq()`，在 `lru_lock` 內、`smp_store_release(max_seq)` 之前寫入，消除 1 jiffy 重複老化空窗 | 160m 10/10、護欄 20/20、r125 12/12，0 OOM |
+
+- 圖 4-1：系統架構（放置層 ∥ 控制層 ∥ 老化解鎖）與開關。
+- 圖 4-2：v5b 寫端／讀端順序（`all` → `smp_wmb` → filtered；filtered → `smp_rmb` → `all`）及 `inc_max_seq()` 發佈順序。
+
+#### 4.6 已知限制（寫入正文，不藏在附錄）
+
+- 第一級冷卻是啟發式（mm walk、`sort_folio()`／`isolate_folio()` 拒收、memcg dirty 計數延遲）。
+- 老化加速會縮短熱檔受保護的視窗。「最快約 5 倍」是 v4 兩級冷卻 20/100 ms 的估算；v5b 第一級冷卻縮為 8 ms（第二級 100 ms），**5 倍不能作為 v5b 的上界**，v5b 的實際老化速率須另行量測。
+- v5b 的取捨：靜默 2 秒以上之後的第一次突發，須等下一個視窗才生效。
+- `timestamps[next]` 用 `jiffies`、戳記用 `get_jiffies_64()`，兩者可差 1 tick，經審查判定無害。
+- 弱記憶體序架構的正確性只有推理論證，沒有實機驗證（見 6.2）。
+
+### 第五章　實驗設計與綜合評估
+
+#### 5.1 評估方法
+
+- 平台：同 3.0 節的 KVM 環境；凍結核心為 `6.17-p3v5b`（KVM 建置 `#15`，`bzImage` SHA-256 `2bd560575a08…`；Exp5 實機使用另一個建置 `#17`，見 6.2）。
+- 判準：Oracle 雙指標 90%、護欄 `pass_detail` 門檻、零 OOM；所有結果同時報告中位數與最小值，避免以中位數掩蓋崩潰。
+
+#### 5.2 Exp4：2×2 正交消融（放置層開/關 × 控制層開/關）
+
+- **矩陣分母**：每個歷史 175 筆矩陣 = **160 筆策略列（2×2 × 8 格 × n=5）＋ 15 筆新 Oracle 列**；`sw=60` 的 Oracle 參照沿用 Exp3 的 Oracle 列（`analysis/CHECKPOINT3_EXP4.md`）。
+- **已完成（歷史版本，`✅ VERIFIED`）**：v1 `stage3` 175 筆（`6.17-p3`），`split_0006_p3` **6/8** 格達標，未達標兩格為 `r=1.5, sw=60`（72.28% 匿名 / 90.23% 檔案）與 `r=2.0, sw=60`（8.79% / 77.29%）；`analysis/CHECKPOINT3_EXP4.md` 敘述文字誤寫 7/8，其表格與重算 CSV 皆為 6/8；v3 `stage3_v3` 175 筆（`6.17-p3v3`），依 `analysis/exp4_v3_report.md` 的中位數判準，`split_0006_p3` 為 3/8 格 `MEETS_90_PERCENT`，`r=2.0` 為 74.67% / 80.60%。
+- **誠實說明**：v3 的 `split_0006` 臂已包含 `0010`，與 v1 的 `split_0006` 不可直接比較。
+- **凍結版 v5b 的完整 175 筆矩陣：`⛔ NOT RUN`**。本章只能以 5.3–5.5 的 42 筆針對性驗證與 Exp5 支撐 v5b。
+- 表 5-1：v1 與 v3 的 2×2 結果並列（標明核心與臂語意差異）。
+
+#### 5.3 五類反例護欄（v5b，20/20 PASS，0 OOM）
+
+| 護欄 | 檢驗意圖 | v5b 實測（`results/exp4_pillar3/v5b_eval_guardrails/runs.csv`） |
+|---|---|---|
+| `dual_gen_idle_anon` | 跨世代閒置匿名必須退讓 | 4/4；anon 104M→98M、`pswpout` 1,570–1,633 |
+| `phase_transition` | 熱轉冷後須讓出空間 | 4/4；熱期 34.27–41.55 M/s，anon 降至約 0 MiB、swap 64 MiB |
+| `streaming_anon_120m_hot_file_136m` | 不得餓死熱檔 | 4/4；`file_end` 133–136 MiB |
+| `streaming_anon_300m_hot_file_136m` | 大足跡串流匿名不得誤觸煞車（此護欄 swap 為 **384 MiB**） | 4/4；`file_end` 136 MiB；`aging` 51–93 |
+| `dirty_writeback_pressure` | 髒頁／回寫壓力下回收須推進 | 4/4；anon 18.64–24.07 M/s；`dirty_peak` 59–149 MiB |
+
+註：v5b 護欄只測 `anon_guard=1` 的兩臂（`0006_p3`、`split_0006_p3`），無關閉控制層的同批對照。
+
+#### 5.4 大型熱匿名工作集（`large_hot_anon_160m`）
+
+- 演進：v3 0/6 → v4 0/6 → v5 5/6 → **v5b 10/10**（`results/exp4_pillar3/v5b_eval_160m/runs.csv`）。
+- v5b（重算）：`0006_p3` 中位數 25.25 M/s（24.06–26.98）；`split_0006_p3` 中位數 25.02 M/s（19.27–26.77）；`anon_end` 最低約 155 MiB；`pswpout` 14,784–90,463。
+- 參照：`calib_oracle_160m`（`memory.min = 128 MiB`）4 筆中位數 **28.94 M/s**；`docs/DESIGN_0008.md` §七的 28.79 M/s 為其中單筆。
+
+#### 5.5 `r=1.25 @ sw ∈ {60, 150}`（v5b，12/12 `ok`，零崩潰）
+
+- 重算中位數：`0006_p3` 37.64 M/s（sw=60）／38.20 M/s（sw=150）；`split_0006_p3` 40.17／43.61 M/s；全部 12 筆最低為 35.13 M/s。
+- 此批 CSV 的 `oracle_ratio_*` 欄位為空，**未計算 Oracle 比值**；若論文要寫 Oracle 百分比，須另行以同設定的 Oracle 補算。
+
+#### 5.6 Exp5：真實 LLM 推論（`llama.cpp`、Qwen3-8B Q8_0）
+
+**共用設定**（`meta.json`、`exp5_llamacpp/`）：模型檔 8,709,518,880 bytes；`memory.max = ⌊(模型 + 匿名) / 1.25 / 4096⌋ × 4096`（向下取整到頁，`bench_llama.py` `memmax_bytes()`），solo 為 6,967,611,392 B，mixed（加 768 MiB Zipf 匿名、單執行緒）為 7,611,858,944 B；`llama-bench` `threads=8`；**重複數分兩層**：外層 `repeats`（每臂獨立 run 數，`rel_v1`／`bm_rel_v1`／`bm_main_v1` 為 2／2／5）與 `llama-bench` 內部 `reps`（每 run 內 2／2／3 次）；governor `powersave`、EPP `balance_performance`；`read_ahead_kb=128`。五臂為 `base`（`6.17-base`）與 `0006`／`split_0006`／`0006_p3`／`split_0006_p3`（皆在 `6.17-p3v5b` 上以開關切換）。全部 90 筆 `status=ok`、0 OOM。
+
+| 批次 | 平台 | 規模 | `llama_solo` tok/s 中位數（重算） | `llama_mixed_anon` tok/s ／匿名 M/s 中位數（重算） |
+|---|---|---|---|---|
+| `rel_v1` | KVM `smp=16`、10G、2 GiB virtio swap | 20 筆，`n_gen=16`，外層 2 重複、內部 `reps=2` | base 0.4287；0006 0.4416；split 0.8933；0006_p3 0.4405；split_p3 0.8988 | base 0.398/1.13；0006 0.408/1.07；split 0.970/2.21；0006_p3 0.439/16.46；split_p3 0.917/18.03 |
+| `bm_rel_v1` | 實機 8 核、2 GiB NVMe swapfile、`zswap=N` | 20 筆，`n_gen=16`，外層 2 重複、內部 `reps=2` | base 0.6807；0006 0.6864；split 1.521；0006_p3 0.7192；split_p3 1.715 | base 0.637/2.64；0006 0.640/2.73；split 0.378/24.39；0006_p3 0.253/23.54；split_p3 0.343/24.67 |
+| `bm_main_v1` | 同上 | 50 筆，`n_gen=32`，外層 5 重複、內部 `reps=3` | base 0.6430；0006 0.6385；split 1.560；0006_p3 0.7046；split_p3 1.489 | base 0.599/0.96；0006 0.621/0.97；split 0.405/24.39；0006_p3 0.247/23.80；split_p3 0.330/24.70 |
+
+**可主張的結果**
+1. **solo 倍率須依批次分開寫**：相對同批 `base`，`split_0006`／`split_0006_p3` 在 `bm_main_v1` 為 **2.32× / 2.40×**（1.560、1.489 vs 0.6430），在 KVM `rel_v1` 為 **2.08× / 2.10×**，在 `bm_rel_v1` 為 **2.24× / 2.52×**。
+2. **solo 增益不可單獨歸因於放置層**：在 `6.17-p3v5b` 上，`split_0006` 與 `split_0006_p3` 都包含 File BIP **加上** `0010-v4` 老化解鎖（見開頭更正 2），solo 的對照實際是「BIP＋`0010-v4`」對「無放置層」。
+3. **mixed 匿名恢復的同建置對照（`bm_main_v1`）**：在非 split 臂，加上控制層使匿名 worker 由 `0006` 的 **0.974 M/s** 升至 `0006_p3` 的 **23.80 M/s**；但 split 臂在**沒有**控制層時已達 **24.39 M/s**，加上控制層後為 **24.70 M/s**。因此，約 25× 的倍率只適用於非 split 臂；不能據此推論控制層在 split 臂中為必要。
+4. `bm_main_v1` mixed 的 `pswpin` 中位數：`base` **1,937,503**、`0006_p3` **162,764**、`split_0006_p3` **28,511**。
+
+**必須誠實揭露的干擾（`bm_main_v1` 的 `llama_mixed_anon`）**
+- **適用範圍**：`bm_rel_v1` 與 `bm_main_v1` 的 mixed 都有此問題，兩批的 mixed tok/s 都不得作機制歸因。
+- 執行緒配置為 `llama` 8 執行緒加匿名 worker 1 執行緒，共 9 個 runnable 執行緒，跑在 8 個可見 CPU 上（CSV `vm_smp=8`、`threads=8`；本地執行紀錄 `baremetal_state/status.log` 所選的 GRUB 開機項含 `nosmt`，該紀錄未提交）。
+- 觀測（本地 raw，cgroup `cpu.stat usage_usec` 差值 ÷ `wall_s`，未提交）：匿名崩潰的臂（`base`／`0006`）cpu/wall 中位數 4.30／4.38；匿名受保護的臂（`0006_p3`／`split_0006`／`split_0006_p3`）為 6.70／7.09／7.28（範圍 **4.30..7.28**）。同時 tok/s 降至 0.247–0.405。
+- 樣本：`split_0006` 第 3 重複的匿名 worker 降為 **16.15 M/s**（`pswpin` **480,948**），`llama` 為 **1.0419 tok/s**（`llama_tg_stddev` **0.556065**）。
+- **解讀界線**：cgroup 總量**無法**拆出各執行緒的 CPU 時間、可執行等待或自旋時間。上述數字只與「匿名 worker 不再被 swap 阻塞後占用 CPU，干擾 `llama` 執行緒同步屏障（自旋）」的假說**相容**，不足以證明「匿名 worker 讓出 CPU 導致 tok/s 回升」。
+- **結論限制**：在 CPU 超額配置下，mixed 的 tok/s 差異**不可歸因於回收機制**；現有資料只支持「控制層保住匿名工作集」，不支持「控制層提升共存推論速度」。
+
+**實體機 `6+1+1` 核心隔離補測（`bm_mixed_clean_v1`，`✅ VERIFIED`）**：[bm_mixed_clean_v1/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv)（60/60 `ok`，0 OOM，詳細拆解見 [CHECKPOINT4_EXP5.md](file:///home/c8763yee/dynamic-reclaim/analysis/CHECKPOINT4_EXP5.md)）。
+- 配置：`llama --threads 6` 綁 CPU `0–5`；匿名 worker 綁 CPU `6`；CPU `7` 留在兩者親和遮罩外（未明確綁定 NVMe IRQ）。新增 **傳統 LRU** 基線（`/sys/kernel/mm/lru_gen/enabled=0`）。
+- 預登錄規則 `(a)–(d)` 全數通過：
+  - **(a) `cpu/wall` 驗證**：混載高保護組相較自身單獨推論僅增 **`+0.94..+1.01` 核心**（`2.65→3.64`、`2.94→3.95`、`3.07→4.01`），對應 CPU `6` 上 1 條未阻塞的匿名執行緒，`llama` 端 6 核徹底消除 OpenMP 自旋柵欄干擾。
+  - **(b)(c) 雙指標同步領先與尾端防線**（`n=5` 中位數與 `[min..max]`）：
+    - **單獨推論**（`llama_solo`）：傳統 LRU **`0.418`** `[0.274..0.426]`（第 2 輪尾端劇烈抖動、`psi_full = 151.7 s`）、原版 MGLRU **`0.588`** `[0.583..0.589]`、感測修復 **`0.589`** `[0.568..0.600]`、控制保護 **`0.650`** `[0.634..0.656]`、檔案分流 **`1.450`** `[1.380..1.548]`、**正交雙機制 `1.575`** `[1.471..1.667]`（相對原版 MGLRU **`2.68×`**、傳統 LRU **`3.77×`**，NVMe 讀取總量 `-64.1%`）。
+    - **混載干擾**（`llama_mixed_anon`）：傳統 LRU (`0.767` / `1.04 M/s`、`pswpin 1,537k`)、原版 MGLRU (`0.690` / `0.72 M/s`、`1,958k`)、感測修復 (`0.665` / `0.71 M/s`、`2,017k`) 皆將 `768 MiB` 匿名頁洗出至剩 `64–128 MiB`；**僅控制保護**將匿名救回 **`21.61 M/s`**（`30.4×`，推論 `0.656 tok/s` 無損）；**僅檔案分流**推論 **`1.484 tok/s`** 但 5 輪中有 2 次匿名尾端抖動（`16.01 M/s` / `pswpin 243.6k` 與 `19.46 M/s` / `115.6k`）；**正交雙機制**雙指標同步達標（**`1.459 tok/s` `[1.397..1.531]`** ＋ **`21.74 M/s` `[20.89..22.60]`**，相對原版 MGLRU **`2.12×` 推論與 `30.2×` 匿名**，最大 `pswpin` 由 `243.6k` 壓低 `3.9×` 至 `62.4k`）。
+  - **(d) `r &gt; 1` 降速四層定量拆解**：從無回收 `~6 tok/s` 跌至 `&lt; 1 tok/s`，由兩段構成：(1) DDR RAM (`~49 GiB/s`) 與 `mmap` 小塊 NVMe 讀取（`read_ahead_kb=128`、平均 I/O `60–73 KiB`、實測 `2.39–3.20 GiB/s`）構成的 `~20×` 頻寬天花板（理論下界 `1.62 GiB/tok` 即限制單純替換最佳上限約 `~1.5–1.6 tok/s`）；(2) 傳統 LRU (`7.66 GiB/tok = 94.4%`) 與原版 MGLRU (`4.38 GiB/tok = 54.1%`) 的 **`2.7×–4.7×` 讀取放大**、`100%` cgroup 直接回收（`sys 554–916` vs `184 ms/tok/core`）及 OpenMP 屏障放大（`user 217–228` vs `161 ms/tok/core`）。正交雙機制已壓回 **`1.57 GiB/tok`（`19.4%`）** 理論極限。
+
+- 圖 5-1：Exp5 solo／mixed 雙指標比較與 `bm_mixed_clean_v1` 6 臂對照。
+- 圖 5-2：`bm_main_v1` vs `bm_mixed_clean_v1` 的 `cpu/wall` 驗證與 `r=1.25` 每 token I/O／直接回收四層延遲瀑布圖。
+
+### 第六章　討論、威脅效度與未來工作
+
+#### 6.1 討論
+
+- **放置層與控制層的分工（附歸因界線）**：`bm_mixed_clean_v1` 證實「BIP＋`0010-v4`」主導 LLM 權重讀取效率（solo `2.47×–2.68×`），但目前仍無「只有 BIP、無 `0010-v4`」的對照；在混載情境下，**控制層保護**可單獨把匿名 worker 由 `0.71` 救回 `21.61 M/s`（`30.4×`）且不傷及共存推論（`0.656` vs `0.665 tok/s`），而**檔案分流**雖達 `1.484 tok/s` 卻在 5 輪內出現 2 次匿名尾端跌落（最低 `16.01 M/s`、`pswpin 243.6k`）；唯有**正交雙機制**同時穩守 **`1.459 tok/s` ＋ `20.89–22.60 M/s`**（最大 `pswpin` 降至 `62.4k`），支持兩者在實體機上的正交互補防線角色。
+- **超加性協同**：v1 `r=1.25, sw=150` 只有兩者並用時才恢復（613×），但 v1 為 6/8、v3 為 3/8，並非所有格點都達標。
+- **手動開關與局部回歸的代價**：在 90 筆 LRU-friendly 回歸評估（`lru_friendly_v1`）中，**控制保護**本身在四項純檔案／閒置匿名測試完全零回歸（`-0.4%` 至 `+0.3%`）；然而**檔案分流**在純緩衝讀取的 `zipf_file_solo_pread` 上確實出現 **`-13.2%`** 局部吞吐退步（磁碟讀多 `+4.0%–4.1%`），但在 `zipf_file_solo_mmap` 因過濾冷預讀而提升 **`+51.3%–52.8%`**，且於混載 `zipf_file_plus_hot_anon` 使正交雙機制保住 `46.74 M/s` 熱匿名（`584×`）並降低 `6.6%` 總磁碟讀。這與既有「設計邊界」吻合，並為「依工作負載特性自適應切換放置分流」提供直接動機。
+
+#### 6.2 威脅效度（Threats to Validity）
+
+| 類別 | 威脅 | 現況與緩解 |
+|---|---|---|
+| 外部效度 | **單一真實應用**：只有 `llama.cpp` 與單一模型（Qwen3-8B Q8_0） | 非 LLM 真實應用（KV 儲存、資料庫掃描）`⛔ NOT RUN` |
+| 外部效度 | **swap 媒介**：只測 NVMe swapfile（實機、`zswap=N`）與 virtio swap 映像（KVM），**未測 zram／zswap** | 換入延遲會改變崩潰代價與因子 B 觸發頻率；列為未來工作 |
+| 外部效度 | **KVM vs 實機**：絕對 tok/s 不同（solo base 0.43 vs 0.64–0.68）；CPU 數不同（16 vs 8）；mixed 的排序也不同（KVM 中 split 臂 tok/s 較高，實機中較低） | CPU 拓撲、swap 路徑與 v5b 建置三者同時不同，跨平台比較只作描述，不作因果推論；以實機為主要結論，KVM 只作機制驗證 |
+| 建構效度 | **映像同源性**：兩者 `uname` 同為 `6.17.0-mglru8-p3v5b`，但為**兩個不同建置**：KVM 為建置 `#15`（`bzImage`，SHA-256 `2bd56057…`），實機安裝映像與主機建置 `#17`（`bzImage`，`f89406d3…`）逐位元組相同 | 已觀測事實：兩個建置樹的 `.config`、`mm/vmscan.c`、`mm/workingset.c`、`include/linux/mmzone.h` 完全相同；`#17` 只是改用主機 `ccache clang` 並加上 `CFLAGS_misc.o=-fno-jump-tables` 重建。這支持機制程式碼一致，但不等於完整建置溯源；`docs/KERNELS.md` 須補記兩個建置（本大綱不修改該檔） |
+| 建構效度 | **臂語意**：`6.17-p3v3` 以後的 `split_0006` 含 `0010` 老化解鎖 | 在表註標明；若要做純放置層對照，須另在 `6.17-0006` 核心上跑 |
+| 內部效度 | **CPU 超額配置**：`bm_rel_v1` 與 `bm_main_v1` 的 mixed 皆為 9 執行緒跑 8 個 CPU；cgroup 總量無法拆出各執行緒的 CPU 時間 | 已於 `✅ bm_mixed_clean_v1`（`6+1+1`）排除，`cpu/wall` 差值收斂至 `+0.94..+1.01`；剩餘限制為 CPU 7 未手動綁定 NVMe IRQ |
+| 內部效度 | **省電 governor**：`powersave` + `balance_performance` 可能增加變異 | 已記錄於每筆 `meta.json`；補測沿用相同設定以維持可比性 |
+| 統計結論效度 | 樣本小：Exp4 v5b 每格 n=2–5、Exp5 每臂 n=2–5；Exp2／3 未估信賴區間 | 報告最小值與全部重複；完整矩陣待補 |
+| 設計邊界 | **手動開關 vs 內建自適應**：`anon_guard` 與放置層皆為執行期 sysfs 開關，研究中依實驗設定；**沒有自動選擇機制**（實測的 `0001` Set Dueling 原型失效，結論僅限該原型） | 明列為限制；自適應啟用屬未來工作 |
+| 正確性 | **併發驗證**：`lockdep`／`PREEMPT_RT` 實機開機驗證 `⛔ NOT RUN`；弱記憶體序（POWER、ARM）只有推理論證 | 列為定稿前必要工作 |
+| 版本 | 主實作在 `6.17`；`7.4-rc3` 只做問題存在性對照，尚未移植；`v7.1` 因獨立的計帳缺陷而跳過 | 定稿後移植至當時的上游主線 |
+| 規模 | 微基準固定為 256 MiB 容器、64 MiB（及 160 MiB）匿名工作集、單一 NUMA 節點 | 大記憶體與多節點未測 |
+
+#### 6.3 未來工作
+
+1. 完成凍結版的 175 筆 `stage3` 與 72 筆 `regress_v5b`。
+2. `lockdep`／`PREEMPT_RT` 實機驗證，以及弱記憶體序架構測試。
+3. 非 LLM 真實應用（KV 儲存、資料庫掃描）、zram／zswap、多租戶 cgroup。
+4. 自適應啟用條件（取代手動開關），並與 PSI／TMO 類使用者空間控制器整合。
+5. 移植上游主線並與 `MGLRU-FG` 系列比較。
+
+### 附錄
+
+&lt;a id=&quot;appendix&quot;&gt;&lt;/a&gt;
+
+#### 附錄 A　核心函式索引
+
+| 函式／符號 | 檔案 | 角色 |
+|---|---|---|
+| `get_type_to_scan()`、`read_ctrl_pos()`、`positive_ctrl_err()` | `mm/vmscan.c` | 跨類別平衡決策；`0008` 掛載點；v2 起以 `u64` 計算乘積 |
+| `lru_gen_apply_anon_guard()`、`lru_gen_anon_guard_should_age_file()` | `mm/vmscan.c` | 因子 A／B、視窗讀取、老化判斷 |
+| `lru_gen_refault()`、`lru_gen_test_recent()` | `mm/workingset.c` | 匿名 refault 計數、`smp_wmb()`、`!recent` 判定 |
+| `count_shadow_nodes()`、`mem_cgroup_flush_stats()` | `mm/workingset.c` | `0006` 門檻式對帳 |
+| `inc_max_seq()`、`__try_to_inc_max_seq()`、`try_to_inc_max_seq()`、`try_to_inc_min_seq()` | `mm/vmscan.c` | 老化與逐出世代推進；v5b 在 `inc_max_seq()` 內打戳 |
+| `evict_folios()`、`isolate_folios()`、`scan_folios()`、`sort_folio()`、`isolate_folio()`、`try_to_shrink_lruvec()` | `mm/vmscan.c` | 回收執行路徑、`sorted_zero` 處理 |
+| `lru_gen_bip_pt_should_age()` | `mm/vmscan.c` | `0010` 放置層老化解鎖 |
+| `struct lru_gen_folio`（`anon_refault_jiffies`、`anon_guard_seq` 等） | `include/linux/mmzone.h` | 狀態欄位 |
+
+#### 附錄 B　補丁索引
+
+| 補丁 | 抽象角色 | 檔案 |
+|---|---|---|
+| `0001–0004` | 放置層：File BIP 與 `mmap` 路徑 | `graduate-project/kernel/`（唯讀） |
+| `0005` | refault 距離觀測 | 已編入 `6.17-base` |
+| `0006` | 感測層：門檻式 shadow 預算對帳 | `graduate-project/kernel/0006-mm-workingset-recheck-shadow-budget.patch` |
+| `0007` | 診斷：雙向訊號屏蔽與 19 項計數器 | `exp2_pid_diag/0007-mm-mglru-pid-diag.patch` |
+| `0008`（v1–v5b） | 控制層：世代匿名保護 | `exp4_pillar3/0008-mm-mglru-gen-anon-guard.patch`（v1，無版本號）、`exp4_pillar3/0008-v*-mm-mglru-gen-anon-guard.patch`（v2–v5b） |
+| `0009`、`0009-v2` | 診斷：唯讀 `anon_guard_stats`（v2 為 32 項） | `exp4_pillar3/0009-diag-anon-guard-stats.patch`、`exp4_pillar3/0009-v2-diag-anon-guard-stats.patch` |
+| `0010`（v1–v4） | 放置層老化解鎖 | `exp4_pillar3/0010-mm-mglru-bip-pt-aging-unblock.patch`（v1，無版本號）、`exp4_pillar3/0010-v*-mm-mglru-bip-pt-aging-unblock.patch`（v2–v4） |
+
+#### 附錄 C　資料與報告檔案索引
+
+見第四部分總表；核心映像與 SHA-256 見 `docs/KERNELS.md`；量測契約見 `docs/SPEC.md`。
+
+---
+
+&lt;a id=&quot;part4&quot;&gt;&lt;/a&gt;
+
+## 第四部分　圖表與證據對應總表
+
+### 4.1 已驗證且已提交（`✅ VERIFIED`）
+
+| ID | 論文位置 | 證據檔案（已提交） | 實測數字 |
+|---|---|---|---|
+| E1 | 表 3-1、圖 3-1/3-2 | `analysis/CHECKPOINT1_EXP1.md`、`analysis/checkpoint1_exp1.json`、`results/exp1_steady/{v617,v74}/runs.csv` | `COLD-START ARTIFACT`；暖機中位數 28,083–32,230 /s；`pswpin` 343,938–366,590；77/80 低模式收尾；skew ≤ 0.732 ms；Pair A `sw=60` CI 下界約 −40.4 M/s、低模式占比 6/10→10/10（+40 pp，95% CI +10 至 +70） |
+| E2 | 3.1 前導 | 姊妹 repo `graduate-project/results/v3/2026-12-01/shadow-budget-0006/`（`tables-ra128-smp16.md`、`REPORT.md`）；`docs/THESIS_PROPOSAL.md` §一-1 | `workingset_nodereclaim` 為正的 run 數 20/24 → 0/24（兩個循序 stock cell）；sys-time 比值 1.014（`sparse`）／1.025（`seqex`）；`7.4` 11/12 僅為企劃書引述，本 repo 無第一手產物 |
+| E3 | 表 3-2、圖 3-3 | `analysis/exp2_symmetric_report.md`、`analysis/CHECKPOINT2_STAGE2.md`、`results/exp2_pid_diag/{stage2,anon_ignore}/runs.csv` | Arm 1（同建置 `file_mask`，`6938002c…`）：42.22–43.46 M/s（8/8）、最高 1,551.47×；Arm 2（較晚建置 `anon_mask`，`5357…`）：24,051.0–27,378.1 /s（39/40 低模式）、1,511.5× / 1,768.8×；基線 file→anon 回退占隔離匿名頁 54.72%；`REJECT_PID_CLIFF_BLINDNESS` |
+| E4 | 表 3-3、圖 3-4 | `analysis/CHECKPOINT2_STAGE2.md`、`analysis/exp3_report.{md,json}`、`results/exp3_oracle/{stage2,quota}/runs.csv` | `split_0006` 在 `r=1.5/2.0` 為 0.16%/0.13%；`r=2.0` 三策略檔案 83.42–85.14%；「約 16 MiB」出自 `r=2.0` split seed 1 結束快照（16,486,400 bytes，本地 raw） |
+| E5 | 表 3-4 | `analysis/CHECKPOINT2_QUOTA64_ADDENDUM.md`、`results/exp3_oracle/quota64/runs.csv` | `REJECT_ZERO_MARGINAL_BENEFIT`（9 筆比較）；累計少讀 24.91% / 18.53%；`r=2.0` 檔案 −4.71% |
+| E6 | 表 4-1、4.5 | `docs/DESIGN_0008.md` §二、§五–§九 | F1/F2 BLOCKER、F3 MAJOR；v5b 建置 0 warning、`patch -p1 -F0` 套用乾淨 |
+| E7 | 表 5-1（v1） | `analysis/exp4_report.md`、`analysis/CHECKPOINT3_EXP4.md`（敘述誤寫 7/8，以表格為準）、`results/exp4_pillar3/stage3/runs.csv`（175 筆＝160 策略列＋15 Oracle 列） | `split_0006_p3` **6/8** 格（未達標：`r=1.5, sw=60` 72.28%/90.23%；`r=2.0, sw=60` 8.79%/77.29%）；`r=1.25, sw=150` 41.53 M/s、`pswpout` 中位數 28、613× |
+| E8 | 表 5-1（v3） | `analysis/exp4_v3_report.md`、`results/exp4_pillar3/stage3_v3/runs.csv`（175 筆） | `split_0006_p3` 3/8 格 `MEETS_90_PERCENT`；`r=2.0` 74.67% / 80.60% |
+| E9 | 5.3 表 | `results/exp4_pillar3/v5b_eval_guardrails/runs.csv` | 20/20 PASS、0 OOM（五類 × 兩臂 × 2 seed） |
+| E10 | 5.4 | `results/exp4_pillar3/v5b_eval_160m/runs.csv` | 10/10 PASS；中位數 25.25 / 25.02 M/s（重算）；最低 19.27 M/s；參照 `calib_oracle_160m` 4 筆中位數 28.94 M/s |
+| E11 | 5.5 | `results/exp4_pillar3/v5b_eval_r125/runs.csv` | 12/12 `ok`、0 OOM；最低 35.13 M/s；中位數 37.64–43.61 M/s（重算） |
+| E12 | 5.6 表（KVM） | `results/exp5_llamacpp/rel_v1/runs.csv` | 20/20 `ok`；中位數見 5.6 表（重算） |
+| E13 | 5.6 表（實機） | `results/exp5_llamacpp/bm_rel_v1/runs.csv` | 20/20 `ok`；solo split_p3 1.715 tok/s（重算） |
+| E14 | 5.6 表、圖 5-1 | `results/exp5_llamacpp/bm_main_v1/runs.csv` | 50/50 `ok`、0 OOM；solo split／split_p3 相對 base 2.32×／2.40×；mixed 匿名 0006 0.974 → 0006_p3 23.80 M/s、split 24.39 → split_p3 24.70 M/s；mixed `pswpin` 中位數 1,937,503／162,764／28,511；mixed `split_0006` r3 為 **1.0419 tok/s**（SD 0.556065）、匿名 16.15 M/s、`pswpin` 480,948 |
+| E15 | 5.6 `bm_mixed_clean_v1`（6 臂完整補測） | `analysis/CHECKPOINT4_EXP5.md`、`results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv` | 60/60 `ok`、0 OOM；solo 傳統 LRU 0.418、原版 0.588、感測修復 0.589、控制保護 0.650、檔案分流 1.450、**正交雙機制 1.575 tok/s**；mixed **正交雙機制 1.459 tok/s + 21.74 M/s**（`[20.89..22.60]`, max `pswpin` 62.4k）vs 檔案分流 `[16.01..21.94]`（max 243.6k）vs 原版 `0.690 / 0.72` vs 傳統 LRU `0.767 / 1.04` |
+| E16 | 6.1 LRU-friendly 回歸（90 筆 KVM） | `analysis/CHECKPOINT4_EXP5.md` §四、`results/exp4_pillar3/lru_friendly_v1/runs.csv` | 90/90 `ok`、0 OOM；**控制保護**全程零回歸（`-0.4%..+0.3%`）；**檔案分流**與**正交雙機制**在 `zipf_file_solo_pread` 現局部 `-13.2%`（讀 `+4.0%–4.1%`），但在 `zipf_file_solo_mmap` `+51.3%–52.8%`、`file_phase_shift_lru` 尾端讀 `0.00 MiB`（`-0.1%`）、`zipf_file_plus_idle_anon` 乾淨換出 `71 MiB`、`zipf_file_plus_hot_anon` 正交雙機制保匿名 `46.74 M/s`（`584×`）且總讀 `-6.6%` |
+
+### 4.1a 僅本地、未提交（不屬 `✅ VERIFIED`）
+
+| ID | 論文位置 | 證據檔案 | 實測數字 |
+|---|---|---|---|
+| E17 | 5.6 `cpu/wall`、`io.stat` 每 token 拆解 | `results/exp5_llamacpp/{bm_main_v1,bm_mixed_clean_v1}/raw/*`（**本地 raw，被 `.gitignore` 排除、未提交**） | `bm_main_v1` mixed `cpu/wall` 4.30..7.28；`bm_mixed_clean_v1` mixed−solo `cpu/wall` 差 `+0.94..+1.01`；`bm_mixed_clean_v1` solo 每 token NVMe 讀：傳統 LRU `7.66 GiB`、原版 `4.38 GiB`、正交雙機制 `1.57 GiB`（摘要收錄於 [CHECKPOINT4_EXP5.md](file:///home/c8763yee/dynamic-reclaim/analysis/CHECKPOINT4_EXP5.md)） |
+
+### 4.2 先前排程項目狀態（均已結案轉入 4.1）
+
+| ID | 論文位置 | 預定產出 | 狀態 |
+|---|---|---|---|
+| P1 | 5.6、圖 5-1/5-2 | `results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv`（`6+1+1`） | ✅ **已執行並驗證（60/60 `ok`）** |
+| P2 | 5.6、6.1 | `classic_lru`（`lru_gen/enabled=0`）6 臂對照 | ✅ **已執行並驗證** |
+| P3 | 6.2「CPU 超額配置」威脅 | 依規則 (a)–(d) 判讀確認解除 | ✅ **已驗證解除** |
+
+### 4.3 尚未執行（`⛔ NOT RUN`）
+
+| ID | 項目 | 影響的主張 |
+|---|---|---|
+| N1 | 凍結版 `6.17-p3v5b` 完整 175 筆 `stage3`（2×2 × `r`/`sw` 格點＋Oracle） | 第五章「全面雙指標 90%」類主張；目前只能寫「針對性驗證」 |
+| N2 | 72 筆 `regress_v5b`（3 seeds × 4 modes 的完整回歸，含 `anon_guard=0` 對照臂） | 護欄的同批對照 |
+| N3 | `lockdep`／`PREEMPT_RT` 實機開機驗證 | 4.1 不變數 I6/I7 的實證 |
+| N4 | 弱記憶體序架構（POWER、ARM）測試 | v5b 屏障配對的跨架構正確性 |
+| N5 | 非 LLM 真實應用（KV 儲存、資料庫掃描） | 外部效度 |
+| N6 | zram／zswap swap 媒介 | 外部效度 |
+| N7 | 移植至上游主線並與 `MGLRU-FG` 比較 | 版本外推 |
+| N8 | v5b 的 Oracle 比值（`v5b_eval_r125` 的 `oracle_ratio_*` 為空） | 5.5 不得寫 Oracle 百分比 |
+| N9 | 完整建置溯源（實機 `#17` `f89406d3…` vs KVM `#15` `2bd56057…`）：機制原始碼與 `.config` 已確認相同，但尚未在 `docs/KERNELS.md` 記錄兩個建置與 Exp2 `stage2` 的 `6938002c…` | 6.2 建構效度 |
+</code></pre>
+    </section>
+  </main>
+
+  <button class="back-top" id="backTop" type="button" aria-label="回到頂部">↑ 頂部</button>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script type="module">
+    // Raw Markdown vs Rendered view toggle
+    const rawBtn = document.getElementById('rawToggle');
+    let showRaw = false;
+    rawBtn.addEventListener('click', () => {
+      showRaw = !showRaw;
+      rawBtn.setAttribute('aria-pressed', String(showRaw));
+      rawBtn.textContent = showRaw ? '渲染檢視' : '原始 MD';
+      document.querySelectorAll('.rendered-md').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.toc-box').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.charts-box').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.raw-md').forEach(el => { el.hidden = !showRaw; });
+      if (!showRaw) requestAnimationFrame(() => renderMermaid(currentTheme()));
+    });
+
+    // Theme + Mermaid rendering
+    const root = document.documentElement;
+    const themeBtn = document.getElementById('themeToggle');
+    let mermaidMod = null;
+
+    function currentTheme() {
+      return root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    }
+
+    async function renderMermaid(theme) {
+      if (showRaw) return;
+      const nodes = Array.from(document.querySelectorAll('.mermaid'));
+      if (!nodes.length) return;
+      if (!mermaidMod) {
+        try {
+          const m = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+          mermaidMod = m.default;
+        } catch (e) {
+          return;
+        }
+      }
+      nodes.forEach(n => {
+        n.removeAttribute('data-processed');
+        n.textContent = n.dataset.mermaid || n.textContent;
+      });
+      mermaidMod.initialize({
+        startOnLoad: false,
+        theme: theme === 'dark' ? 'dark' : 'default',
+        securityLevel: 'loose',
+      });
+      try {
+        await mermaidMod.run({ nodes });
+      } catch (e) {
+        console.error('Mermaid render error:', e);
+      }
+    }
+
+    function applyTheme(theme) {
+      if (theme === 'dark' || theme === 'light') {
+        root.setAttribute('data-theme', theme);
+        themeBtn.textContent = theme === 'dark' ? '淺色' : '深色';
+        requestAnimationFrame(() => renderMermaid(theme));
+      }
+    }
+
+    const savedTheme = localStorage.getItem('dr-docs-theme');
+    const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(savedTheme || (sysDark ? 'dark' : 'light'));
+
+    themeBtn.addEventListener('click', () => {
+      const cur = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('dr-docs-theme', next);
+      applyTheme(next);
+    });
+
+    // Font size
+    let fontSize = parseInt(localStorage.getItem('dr-docs-font') || '16', 10);
+    if (isNaN(fontSize) || fontSize < 14 || fontSize > 20) fontSize = 16;
+    function applyFont(sz) {
+      fontSize = Math.min(20, Math.max(14, sz));
+      root.style.setProperty('--base-size', fontSize + 'px');
+      localStorage.setItem('dr-docs-font', String(fontSize));
+    }
+    applyFont(fontSize);
+    document.getElementById('fontDec').addEventListener('click', () => applyFont(fontSize - 1));
+    document.getElementById('fontInc').addEventListener('click', () => applyFont(fontSize + 1));
+    document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+    // KaTeX auto-render after defer scripts finish
+    window.addEventListener('load', () => {
+      if (typeof window.renderMathInElement === 'function') {
+        window.renderMathInElement(document.body, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+          ],
+          throwOnError: false,
+        });
+      }
+    });
+
+    // Back to top
+    const backTop = document.getElementById('backTop');
+    window.addEventListener('scroll', () => {
+      backTop.classList.toggle('visible', window.scrollY > 360);
+    }, { passive: true });
+    backTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  </script>
+</body>
+</html>

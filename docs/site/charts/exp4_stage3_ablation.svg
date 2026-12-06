@@ -1,0 +1,153 @@
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 410" role="img" aria-label="Exp 4 2x2 正交消融 Stage 3">
+  <title>Exp 4 2x2 正交消融 Stage 3</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="920" height="410" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 4｜2×2 正交消融（第 3 版消融核心 Stage 3，175 筆）：檔案倍率與高 swappiness 協同</text>
+<text class="c-sub" x="28" y="49">控制層匿名保護與檔案放置分流正交結合後，於 r=1.25 × sw=150 達成 613× 超加性協同（95.2% / 109.5% Oracle）</text>
+<rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#d97706"/><text class="c-axis-lbl" x="43.0" y="72.0">感測對帳修復</text><rect x="210.0" y="63.0" width="11" height="11" rx="2.5" fill="#0284c7"/><text class="c-axis-lbl" x="225.0" y="72.0">控制層保護</text><rect x="392.0" y="63.0" width="11" height="11" rx="2.5" fill="#7c3aed"/><text class="c-axis-lbl" x="407.0" y="72.0">檔案放置分流</text><rect x="574.0" y="63.0" width="11" height="11" rx="2.5" fill="#059669"/><text class="c-axis-lbl" x="589.0" y="72.0">正交雙機制（分流＋控制）</text>
+<rect class="c-panel" x="62" y="94" width="474" height="238" rx="4"/>
+<rect class="c-panel" x="594" y="94" width="302" height="238" rx="4"/>
+<text class="c-panel-title" x="299.0" y="84" text-anchor="middle">sw=60 跨檔案倍率（匿名 % of Oracle）</text>
+<text class="c-panel-title" x="745.0" y="84" text-anchor="middle">r=1.25 高 swappiness 協同（匿名 % of Oracle）</text>
+<line class="c-grid" x1="62" y1="332.0" x2="536" y2="332.0"/>
+<text class="c-tick" x="56" y="335.5" text-anchor="end">0%</text>
+<line class="c-grid" x1="62" y1="280.3" x2="536" y2="280.3"/>
+<text class="c-tick" x="56" y="283.8" text-anchor="end">25%</text>
+<line class="c-grid" x1="62" y1="228.5" x2="536" y2="228.5"/>
+<text class="c-tick" x="56" y="232.0" text-anchor="end">50%</text>
+<line class="c-grid" x1="62" y1="176.8" x2="536" y2="176.8"/>
+<text class="c-tick" x="56" y="180.3" text-anchor="end">75%</text>
+<line class="c-grid" x1="62" y1="125.0" x2="536" y2="125.0"/>
+<text class="c-tick" x="56" y="128.5" text-anchor="end">100%</text>
+<line class="c-ref" x1="62" y1="145.7" x2="536" y2="145.7"/>
+<text class="c-ref-lbl" x="68" y="141.7">90% 達標線</text>
+<line class="c-grid" x1="594" y1="332.0" x2="896" y2="332.0"/>
+<text class="c-tick" x="588" y="335.5" text-anchor="end">0%</text>
+<line class="c-grid" x1="594" y1="280.3" x2="896" y2="280.3"/>
+<line class="c-grid" x1="594" y1="228.5" x2="896" y2="228.5"/>
+<text class="c-tick" x="588" y="232.0" text-anchor="end">50%</text>
+<line class="c-grid" x1="594" y1="176.8" x2="896" y2="176.8"/>
+<line class="c-grid" x1="594" y1="125.0" x2="896" y2="125.0"/>
+<text class="c-tick" x="588" y="128.5" text-anchor="end">100%</text>
+<line class="c-ref" x1="594" y1="145.7" x2="896" y2="145.7"/>
+<text class="c-axis-lbl" x="109.4" y="350" text-anchor="middle">r=0.9</text>
+<rect x="72.7" y="331.6" width="16.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="80.9" y="327.6" text-anchor="middle">0</text>
+<rect x="91.7" y="305.5" width="16.5" height="26.5" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="99.9" y="301.5" text-anchor="middle">13</text>
+<rect x="110.7" y="176.6" width="16.5" height="155.4" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="118.9" y="172.6" text-anchor="middle">75</text>
+<rect x="129.7" y="161.2" width="16.5" height="170.8" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="137.9" y="157.2" text-anchor="middle">83</text>
+<text class="c-axis-lbl" x="204.2" y="350" text-anchor="middle">r=1.05</text>
+<rect x="167.4" y="331.9" width="16.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="175.7" y="327.9" text-anchor="middle">0</text>
+<rect x="186.4" y="281.7" width="16.5" height="50.3" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="194.7" y="277.7" text-anchor="middle">24</text>
+<rect x="205.4" y="163.1" width="16.5" height="168.9" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="213.7" y="159.1" text-anchor="middle">82</text>
+<rect x="224.4" y="158.9" width="16.5" height="173.1" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="232.7" y="154.9" text-anchor="middle">84</text>
+<text class="c-axis-lbl" x="299.0" y="350" text-anchor="middle">r=1.25</text>
+<rect x="262.2" y="331.8" width="16.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="270.5" y="327.8" text-anchor="middle">0</text>
+<rect x="281.2" y="270.1" width="16.5" height="61.9" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="289.5" y="266.1" text-anchor="middle">30</text>
+<rect x="300.2" y="184.4" width="16.5" height="147.6" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="308.5" y="180.4" text-anchor="middle">71</text>
+<rect x="319.2" y="166.8" width="16.5" height="165.2" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="327.5" y="162.8" text-anchor="middle">80</text>
+<text class="c-axis-lbl" x="393.8" y="350" text-anchor="middle">r=1.5</text>
+<rect x="357.1" y="192.4" width="16.5" height="139.6" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="365.3" y="188.4" text-anchor="middle">67</text>
+<rect x="376.1" y="181.1" width="16.5" height="150.9" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="384.3" y="177.1" text-anchor="middle">73</text>
+<rect x="395.1" y="289.8" width="16.5" height="42.2" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="403.3" y="285.8" text-anchor="middle">20</text>
+<rect x="414.1" y="170.1" width="16.5" height="161.9" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="422.3" y="166.1" text-anchor="middle">78</text>
+<text class="c-axis-lbl" x="488.6" y="350" text-anchor="middle">r=2.0</text>
+<rect x="451.8" y="177.3" width="16.5" height="154.7" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="460.1" y="173.3" text-anchor="middle">75</text>
+<rect x="470.8" y="174.3" width="16.5" height="157.7" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="479.1" y="170.3" text-anchor="middle">76</text>
+<rect x="489.8" y="331.7" width="16.5" height="1.0" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="498.1" y="327.7" text-anchor="middle">0</text>
+<rect x="508.8" y="177.5" width="16.5" height="154.5" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="517.1" y="173.5" text-anchor="middle">75</text>
+<text class="c-axis-lbl" x="644.3" y="350" text-anchor="middle">sw=60</text>
+<rect x="605.6" y="331.8" width="17.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="614.3" y="327.8" text-anchor="middle">0</text>
+<rect x="625.6" y="270.1" width="17.5" height="61.9" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="634.3" y="266.1" text-anchor="middle">30</text>
+<rect x="645.6" y="184.4" width="17.5" height="147.6" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="654.3" y="180.4" text-anchor="middle">71</text>
+<rect x="665.6" y="166.8" width="17.5" height="165.2" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="674.3" y="162.8" text-anchor="middle">80</text>
+<text class="c-axis-lbl" x="745.0" y="350" text-anchor="middle">sw=100</text>
+<rect x="706.2" y="331.8" width="17.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="715.0" y="327.8" text-anchor="middle">0</text>
+<rect x="726.2" y="235.4" width="17.5" height="96.6" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="735.0" y="231.4" text-anchor="middle">47</text>
+<rect x="746.2" y="310.2" width="17.5" height="21.8" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="755.0" y="306.2" text-anchor="middle">11</text>
+<rect x="766.2" y="123.9" width="17.5" height="208.1" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="775.0" y="119.9" text-anchor="middle">101</text>
+<text class="c-axis-lbl" x="845.7" y="350" text-anchor="middle">sw=150</text>
+<rect x="806.9" y="331.8" width="17.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="815.7" y="327.8" text-anchor="middle">0</text>
+<rect x="826.9" y="264.9" width="17.5" height="67.1" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="835.7" y="260.9" text-anchor="middle">32</text>
+<rect x="846.9" y="331.6" width="17.5" height="1.0" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="855.7" y="327.6" text-anchor="middle">0</text>
+<rect x="866.9" y="135.0" width="17.5" height="197.0" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="875.7" y="131.0" text-anchor="middle">95</text>
+<text class="c-note" x="28" y="388">資料來源：results/exp4_pillar3/stage3_v3/runs.csv（n=5／格）。誠實範圍：此圖為第 3 版消融核心（r=2.0 @ sw=60 為 74.7%/80.6%）；凍結版完整矩陣尚未重跑。</text>
+</svg>

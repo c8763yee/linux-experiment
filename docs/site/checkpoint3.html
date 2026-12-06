@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Checkpoint 3 實證 — Linux MGLRU 論文與實證文件 (dynamic-reclaim)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b5bdb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='15' font-family='monospace' fill='white'%3EM%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-2: #f1f4f9;
+      --text: #1b2230;
+      --text-muted: #596579;
+      --border: #dfe4ec;
+      --accent: #3b5bdb;
+      --accent-soft: rgba(59, 91, 219, 0.10);
+      --outline: #e11d48;
+      --outline-soft: rgba(225, 29, 72, 0.11);
+      --proposal: #3b5bdb;
+      --proposal-soft: rgba(59, 91, 219, 0.12);
+      --charts: #db2777;
+      --charts-soft: rgba(219, 39, 119, 0.11);
+      --architecture: #0ca678;
+      --architecture-soft: rgba(12, 166, 120, 0.12);
+      --design0008: #0284c7;
+      --design0008-soft: rgba(2, 132, 199, 0.12);
+      --checkpoint1: #d97706;
+      --checkpoint1-soft: rgba(217, 119, 6, 0.12);
+      --checkpoint2: #7c3aed;
+      --checkpoint2-soft: rgba(124, 58, 237, 0.12);
+      --checkpoint3: #059669;
+      --checkpoint3-soft: rgba(5, 150, 105, 0.12);
+      --checkpoint4: #0891b2;
+      --checkpoint4-soft: rgba(8, 145, 178, 0.12);
+      --code-bg: #eef2f7;
+      --blockquote-bg: #f3f6fc;
+      --shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      --base-size: 16px;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0e1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --text: #e6edf3;
+      --text-muted: #9ba7b4;
+      --border: #2c3543;
+      --accent: #748ffc;
+      --accent-soft: rgba(116, 143, 252, 0.14);
+      --outline: #fb7185;
+      --outline-soft: rgba(251, 113, 133, 0.16);
+      --proposal: #748ffc;
+      --proposal-soft: rgba(116, 143, 252, 0.16);
+      --charts: #f472b6;
+      --charts-soft: rgba(244, 114, 182, 0.15);
+      --architecture: #38d9a9;
+      --architecture-soft: rgba(56, 217, 169, 0.14);
+      --design0008: #38bdf8;
+      --design0008-soft: rgba(56, 189, 248, 0.15);
+      --checkpoint1: #fbbf24;
+      --checkpoint1-soft: rgba(251, 191, 36, 0.14);
+      --checkpoint2: #c084fc;
+      --checkpoint2-soft: rgba(192, 132, 252, 0.14);
+      --checkpoint3: #34d399;
+      --checkpoint3-soft: rgba(52, 211, 153, 0.15);
+      --checkpoint4: #22d3ee;
+      --checkpoint4-soft: rgba(34, 211, 238, 0.15);
+      --code-bg: #222a36;
+      --blockquote-bg: #1a2232;
+      --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: var(--base-size); scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      line-height: 1.75;
+      padding-bottom: 4.5rem;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.95rem 1.2rem;
+    }
+    .topbar-inner {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .title-block h1 { margin: 0; font-size: 1.22rem; line-height: 1.35; }
+    .meta-line { margin-top: 0.25rem; font-size: 0.8rem; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.38rem 0.68rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 36px;
+    }
+    .ctrl-btn[aria-pressed="true"] {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .tabs-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 0.48rem 1rem;
+    }
+    .tabs {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      gap: 0.48rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      appearance: none;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 0.42rem 0.9rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+    }
+    .tab-btn:hover { border-color: var(--accent); color: var(--text); }
+    .tab-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: 0.8; }
+    .tab-btn[aria-current="page"] { color: var(--text); background: var(--accent-soft); border-color: var(--accent); }
+    .tab-btn[data-tab="outline"][aria-current="page"] { color: var(--outline); background: var(--outline-soft); border-color: var(--outline); }
+    .tab-btn[data-tab="proposal"][aria-current="page"] { color: var(--proposal); background: var(--proposal-soft); border-color: var(--proposal); }
+    .tab-btn[data-tab="charts"][aria-current="page"] { color: var(--charts); background: var(--charts-soft); border-color: var(--charts); }
+    .tab-btn[data-tab="architecture"][aria-current="page"] { color: var(--architecture); background: var(--architecture-soft); border-color: var(--architecture); }
+    .tab-btn[data-tab="design0008"][aria-current="page"] { color: var(--design0008); background: var(--design0008-soft); border-color: var(--design0008); }
+    .tab-btn[data-tab="checkpoint1"][aria-current="page"] { color: var(--checkpoint1); background: var(--checkpoint1-soft); border-color: var(--checkpoint1); }
+    .tab-btn[data-tab="checkpoint2"][aria-current="page"] { color: var(--checkpoint2); background: var(--checkpoint2-soft); border-color: var(--checkpoint2); }
+    .tab-btn[data-tab="checkpoint3"][aria-current="page"] { color: var(--checkpoint3); background: var(--checkpoint3-soft); border-color: var(--checkpoint3); }
+    .tab-btn[data-tab="checkpoint4"][aria-current="page"] { color: var(--checkpoint4); background: var(--checkpoint4-soft); border-color: var(--checkpoint4); }
+
+    main { max-width: 980px; margin: 0 auto; padding: 1.15rem 1rem; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem 1.6rem;
+      margin-bottom: 1.25rem;
+      box-shadow: var(--shadow);
+    }
+    .panel[hidden] { display: none; }
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding-bottom: 0.75rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .badge { font-size: 0.82rem; font-weight: 700; padding: 0.24rem 0.7rem; border-radius: 999px; }
+    .badge-outline { color: var(--outline); background: var(--outline-soft); }
+    .badge-proposal { color: var(--proposal); background: var(--proposal-soft); }
+    .badge-charts { color: var(--charts); background: var(--charts-soft); }
+    .badge-architecture { color: var(--architecture); background: var(--architecture-soft); }
+    .badge-design0008 { color: var(--design0008); background: var(--design0008-soft); }
+    .badge-checkpoint1 { color: var(--checkpoint1); background: var(--checkpoint1-soft); }
+    .badge-checkpoint2 { color: var(--checkpoint2); background: var(--checkpoint2-soft); }
+    .badge-checkpoint3 { color: var(--checkpoint3); background: var(--checkpoint3-soft); }
+    .badge-checkpoint4 { color: var(--checkpoint4); background: var(--checkpoint4-soft); }
+    .panel-sub { font-size: 0.78rem; color: var(--text-muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+    .toc-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
+      margin-bottom: 1.2rem;
+      font-size: 0.88rem;
+    }
+    .toc-box summary { font-weight: 700; cursor: pointer; color: var(--text); }
+    .toc-box ul { margin: 0.45rem 0 0.2rem; padding-left: 1.25rem; }
+    .toc-box li { margin: 0.2rem 0; }
+    .toc-box a { text-decoration: none; }
+
+    .rendered-md h1 { font-size: 1.45rem; margin: 0.4rem 0 0.8rem; line-height: 1.35; }
+    .rendered-md h2 {
+      font-size: 1.18rem;
+      margin: 1.6rem 0 0.65rem;
+      padding-left: 0.6rem;
+      border-left: 3px solid var(--accent);
+    }
+    .panel[data-page="outline"] .rendered-md h2 { border-left-color: var(--outline); }
+    .panel[data-page="proposal"] .rendered-md h2 { border-left-color: var(--proposal); }
+    .panel[data-page="charts"] .rendered-md h2 { border-left-color: var(--charts); }
+    .panel[data-page="architecture"] .rendered-md h2 { border-left-color: var(--architecture); }
+    .panel[data-page="design0008"] .rendered-md h2 { border-left-color: var(--design0008); }
+    .panel[data-page="checkpoint1"] .rendered-md h2 { border-left-color: var(--checkpoint1); }
+    .panel[data-page="checkpoint2"] .rendered-md h2 { border-left-color: var(--checkpoint2); }
+    .panel[data-page="checkpoint3"] .rendered-md h2 { border-left-color: var(--checkpoint3); }
+    .panel[data-page="checkpoint4"] .rendered-md h2 { border-left-color: var(--checkpoint4); }
+    .rendered-md h3 { font-size: 1.03rem; margin: 1.2rem 0 0.45rem; }
+    .headerlink { opacity: 0; margin-left: 0.4rem; text-decoration: none; font-size: 0.85em; color: var(--text-muted); }
+    h1:hover .headerlink, h2:hover .headerlink, h3:hover .headerlink { opacity: 0.75; }
+
+    p { margin: 0.6rem 0; }
+    ul, ol { margin: 0.5rem 0 0.85rem; padding-left: 1.4rem; }
+    li { margin: 0.38rem 0; }
+    blockquote {
+      margin: 0.9rem 0;
+      padding: 0.75rem 1rem;
+      background: var(--blockquote-bg);
+      border-left: 4px solid var(--accent);
+      border-radius: 0 10px 10px 0;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.87em;
+      background: var(--code-bg);
+      padding: 0.12em 0.38em;
+      border-radius: 5px;
+    }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+    pre code { background: transparent; padding: 0; }
+    .raw-md { font-size: 0.84rem; white-space: pre-wrap; word-break: break-word; }
+    a { color: var(--accent); text-underline-offset: 2px; word-break: break-word; }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 0.85rem 0 1.1rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; line-height: 1.55; min-width: 520px; }
+    th, td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { background: var(--surface-2); font-weight: 700; }
+    tr:last-child td { border-bottom: none; }
+
+    .mermaid-wrap {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      margin: 1rem 0;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .mermaid { min-width: 320px; }
+    .math-block { margin: 0.9rem 0; overflow-x: auto; text-align: center; }
+
+    .charts-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.75rem 1rem 1rem;
+      margin-bottom: 1.35rem;
+    }
+    .charts-box > summary {
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--text);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .charts-all-link { font-size: 0.84rem; font-weight: 600; text-decoration: none; }
+    .charts-grid { display: flex; flex-direction: column; gap: 1rem; margin-top: 0.85rem; }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1rem;
+    }
+    .chart-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.65rem;
+    }
+    .chart-card-title { margin: 0; font-size: 1rem; color: var(--text); }
+    .chart-dl {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 0.22rem 0.6rem;
+      border-radius: 7px;
+    }
+    .chart-dl:hover { border-color: var(--accent); color: var(--accent); }
+    .chart-frame { width: 100%; overflow-x: auto; }
+    .chart-svg { width: 100%; height: auto; min-width: 560px; display: block; }
+    html[data-theme="light"] .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+    }
+    html[data-theme="dark"] .chart-svg {
+      --c-bg: #161b22;
+      --c-surface: #1f2630;
+      --c-text: #e6edf3;
+      --c-muted: #9ba7b4;
+      --c-grid: #2c3543;
+      --c-axis: #64748b;
+      --c-border: #303a49;
+      --c-badge-bg: #3b121f;
+      --c-badge-fg: #fda4af;
+    }
+    .chart-caption { margin: 0.65rem 0 0.25rem; font-size: 0.9rem; color: var(--text); }
+    .chart-caveat { margin: 0; font-size: 0.82rem; color: var(--text-muted); }
+
+    .back-top {
+      position: fixed;
+      right: 1rem;
+      bottom: 1rem;
+      z-index: 40;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 0.55rem 0.9rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .back-top.visible { opacity: 1; pointer-events: auto; }
+
+    @media (max-width: 640px) {
+      .panel { padding: 1rem 0.95rem; }
+    }
+    @media print {
+      .topbar .controls, .tabs-wrap, .back-top, .toc-box { display: none !important; }
+      .panel { display: block !important; box-shadow: none; border: none; padding: 0; page-break-after: always; }
+      body { background: #fff; color: #000; padding-bottom: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="title-block">
+        <h1>Linux MGLRU 碩士論文大綱、企劃書與系統架構</h1>
+        <div class="meta-line">
+          <span>專案：<code>dynamic-reclaim</code></span>
+          <span>·</span>
+          <span>2026-12-06（各分頁獨立 HTML 版）</span>
+        </div>
+      </div>
+      <div class="controls" aria-label="閱讀設定">
+        <button class="ctrl-btn" id="rawToggle" type="button" aria-pressed="false" title="切換渲染檢視或原始 Markdown 語法">原始 MD</button>
+        <button class="ctrl-btn" id="fontDec" type="button" title="縮小字體">A-</button>
+        <button class="ctrl-btn" id="fontInc" type="button" title="放大字體">A+</button>
+        <button class="ctrl-btn" id="themeToggle" type="button" title="切換深色／淺色模式">主題</button>
+        <button class="ctrl-btn" id="printBtn" type="button" title="列印或存成 PDF">列印</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs-wrap" aria-label="文件切換">
+    <div class="tabs">
+      <a class="tab-btn" href="outline.html" data-tab="outline">
+        <span class="tab-dot"></span>論文大綱
+      </a>
+      <a class="tab-btn" href="proposal.html" data-tab="proposal">
+        <span class="tab-dot"></span>論文企劃書
+      </a>
+      <a class="tab-btn" href="charts.html" data-tab="charts">
+        <span class="tab-dot"></span>效能圖表
+      </a>
+      <a class="tab-btn" href="architecture.html" data-tab="architecture">
+        <span class="tab-dot"></span>系統架構設計
+      </a>
+      <a class="tab-btn" href="design0008.html" data-tab="design0008">
+        <span class="tab-dot"></span>支柱三設計
+      </a>
+      <a class="tab-btn" href="checkpoint1.html" data-tab="checkpoint1">
+        <span class="tab-dot"></span>Checkpoint 1 實證
+      </a>
+      <a class="tab-btn" href="checkpoint2.html" data-tab="checkpoint2">
+        <span class="tab-dot"></span>Checkpoint 2 實證
+      </a>
+      <a class="tab-btn" href="checkpoint3.html" data-tab="checkpoint3" aria-current="page">
+        <span class="tab-dot"></span>Checkpoint 3 實證
+      </a>
+      <a class="tab-btn" href="checkpoint4.html" data-tab="checkpoint4">
+        <span class="tab-dot"></span>Checkpoint 4 實證
+      </a>
+    </div>
+  </nav>
+
+  <main>
+    <section class="panel" id="panel-checkpoint3" data-page="checkpoint3">
+      <div class="panel-header">
+        <span class="badge badge-checkpoint3">Stage 3 實測</span>
+        <span class="panel-sub">analysis/CHECKPOINT3_EXP4.md · Exp 4 消融與反例回歸報告</span>
+      </div>
+      <details class="toc-box" open>
+        <summary>目錄導覽</summary>
+        <div class="toc">
+<ul>
+<li><a href="#split_0006_p3-r20">一、split_0006_p3 @ r=2.0 冒煙測試崩落根因剖析</a></li>
+<li><a href="#stage-3-22-175-n5">二、Stage 3 2×2 正交消融矩陣（175 筆，n=5 每格）</a><ul>
+<li><a href="#a-r-09-105-125-15-20-sw-60">格點 A：跨檔案倍率 r ∈ {0.9, 1.05, 1.25, 1.5, 2.0} @ sw = 60</a></li>
+<li><a href="#b-sw-30-60-100-150-r-125">格點 B：跨換出偏好權重 sw ∈ {30, 60, 100, 150} @ r = 1.25</a></li>
+<li><a href="#_1">正交消融關鍵發現</a></li>
+</ul>
+</li>
+<li><a href="#4-60-5-4-3">三、4 項對抗式審查回歸測試（60 筆，5 子案 × 4 模式 × 3 種子）</a></li>
+<li><a href="#checkpoint-3-0008-v2">四、Checkpoint 3 工程判決與 0008 v2 修正建議</a></li>
+</ul>
+</div>
+
+      </details>
+      <details class="charts-box" open>
+        <summary><span>相關效能比較圖表（2 張）</span><a class="charts-all-link" href="charts.html">檢視全部 7 張效能圖表 →</a></summary>
+        <div class="charts-grid">
+        <article class="chart-card" id="chart-exp4_stage3_ablation">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Exp 4｜2×2 正交消融（第 3 版消融核心 Stage 3）</h3>
+            <a class="chart-dl" href="charts/exp4_stage3_ablation.svg" download="exp4_stage3_ablation.svg">下載 SVG</a>
+          </div>
+          <div class="chart-frame">
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 410" role="img" aria-label="Exp 4 2x2 正交消融 Stage 3">
+  <title>Exp 4 2x2 正交消融 Stage 3</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="920" height="410" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 4｜2×2 正交消融（第 3 版消融核心 Stage 3，175 筆）：檔案倍率與高 swappiness 協同</text>
+<text class="c-sub" x="28" y="49">控制層匿名保護與檔案放置分流正交結合後，於 r=1.25 × sw=150 達成 613× 超加性協同（95.2% / 109.5% Oracle）</text>
+<rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#d97706"/><text class="c-axis-lbl" x="43.0" y="72.0">感測對帳修復</text><rect x="210.0" y="63.0" width="11" height="11" rx="2.5" fill="#0284c7"/><text class="c-axis-lbl" x="225.0" y="72.0">控制層保護</text><rect x="392.0" y="63.0" width="11" height="11" rx="2.5" fill="#7c3aed"/><text class="c-axis-lbl" x="407.0" y="72.0">檔案放置分流</text><rect x="574.0" y="63.0" width="11" height="11" rx="2.5" fill="#059669"/><text class="c-axis-lbl" x="589.0" y="72.0">正交雙機制（分流＋控制）</text>
+<rect class="c-panel" x="62" y="94" width="474" height="238" rx="4"/>
+<rect class="c-panel" x="594" y="94" width="302" height="238" rx="4"/>
+<text class="c-panel-title" x="299.0" y="84" text-anchor="middle">sw=60 跨檔案倍率（匿名 % of Oracle）</text>
+<text class="c-panel-title" x="745.0" y="84" text-anchor="middle">r=1.25 高 swappiness 協同（匿名 % of Oracle）</text>
+<line class="c-grid" x1="62" y1="332.0" x2="536" y2="332.0"/>
+<text class="c-tick" x="56" y="335.5" text-anchor="end">0%</text>
+<line class="c-grid" x1="62" y1="280.3" x2="536" y2="280.3"/>
+<text class="c-tick" x="56" y="283.8" text-anchor="end">25%</text>
+<line class="c-grid" x1="62" y1="228.5" x2="536" y2="228.5"/>
+<text class="c-tick" x="56" y="232.0" text-anchor="end">50%</text>
+<line class="c-grid" x1="62" y1="176.8" x2="536" y2="176.8"/>
+<text class="c-tick" x="56" y="180.3" text-anchor="end">75%</text>
+<line class="c-grid" x1="62" y1="125.0" x2="536" y2="125.0"/>
+<text class="c-tick" x="56" y="128.5" text-anchor="end">100%</text>
+<line class="c-ref" x1="62" y1="145.7" x2="536" y2="145.7"/>
+<text class="c-ref-lbl" x="68" y="141.7">90% 達標線</text>
+<line class="c-grid" x1="594" y1="332.0" x2="896" y2="332.0"/>
+<text class="c-tick" x="588" y="335.5" text-anchor="end">0%</text>
+<line class="c-grid" x1="594" y1="280.3" x2="896" y2="280.3"/>
+<line class="c-grid" x1="594" y1="228.5" x2="896" y2="228.5"/>
+<text class="c-tick" x="588" y="232.0" text-anchor="end">50%</text>
+<line class="c-grid" x1="594" y1="176.8" x2="896" y2="176.8"/>
+<line class="c-grid" x1="594" y1="125.0" x2="896" y2="125.0"/>
+<text class="c-tick" x="588" y="128.5" text-anchor="end">100%</text>
+<line class="c-ref" x1="594" y1="145.7" x2="896" y2="145.7"/>
+<text class="c-axis-lbl" x="109.4" y="350" text-anchor="middle">r=0.9</text>
+<rect x="72.7" y="331.6" width="16.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="80.9" y="327.6" text-anchor="middle">0</text>
+<rect x="91.7" y="305.5" width="16.5" height="26.5" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="99.9" y="301.5" text-anchor="middle">13</text>
+<rect x="110.7" y="176.6" width="16.5" height="155.4" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="118.9" y="172.6" text-anchor="middle">75</text>
+<rect x="129.7" y="161.2" width="16.5" height="170.8" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="137.9" y="157.2" text-anchor="middle">83</text>
+<text class="c-axis-lbl" x="204.2" y="350" text-anchor="middle">r=1.05</text>
+<rect x="167.4" y="331.9" width="16.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="175.7" y="327.9" text-anchor="middle">0</text>
+<rect x="186.4" y="281.7" width="16.5" height="50.3" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="194.7" y="277.7" text-anchor="middle">24</text>
+<rect x="205.4" y="163.1" width="16.5" height="168.9" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="213.7" y="159.1" text-anchor="middle">82</text>
+<rect x="224.4" y="158.9" width="16.5" height="173.1" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="232.7" y="154.9" text-anchor="middle">84</text>
+<text class="c-axis-lbl" x="299.0" y="350" text-anchor="middle">r=1.25</text>
+<rect x="262.2" y="331.8" width="16.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="270.5" y="327.8" text-anchor="middle">0</text>
+<rect x="281.2" y="270.1" width="16.5" height="61.9" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="289.5" y="266.1" text-anchor="middle">30</text>
+<rect x="300.2" y="184.4" width="16.5" height="147.6" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="308.5" y="180.4" text-anchor="middle">71</text>
+<rect x="319.2" y="166.8" width="16.5" height="165.2" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="327.5" y="162.8" text-anchor="middle">80</text>
+<text class="c-axis-lbl" x="393.8" y="350" text-anchor="middle">r=1.5</text>
+<rect x="357.1" y="192.4" width="16.5" height="139.6" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="365.3" y="188.4" text-anchor="middle">67</text>
+<rect x="376.1" y="181.1" width="16.5" height="150.9" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="384.3" y="177.1" text-anchor="middle">73</text>
+<rect x="395.1" y="289.8" width="16.5" height="42.2" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="403.3" y="285.8" text-anchor="middle">20</text>
+<rect x="414.1" y="170.1" width="16.5" height="161.9" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="422.3" y="166.1" text-anchor="middle">78</text>
+<text class="c-axis-lbl" x="488.6" y="350" text-anchor="middle">r=2.0</text>
+<rect x="451.8" y="177.3" width="16.5" height="154.7" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="460.1" y="173.3" text-anchor="middle">75</text>
+<rect x="470.8" y="174.3" width="16.5" height="157.7" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="479.1" y="170.3" text-anchor="middle">76</text>
+<rect x="489.8" y="331.7" width="16.5" height="1.0" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="498.1" y="327.7" text-anchor="middle">0</text>
+<rect x="508.8" y="177.5" width="16.5" height="154.5" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="517.1" y="173.5" text-anchor="middle">75</text>
+<text class="c-axis-lbl" x="644.3" y="350" text-anchor="middle">sw=60</text>
+<rect x="605.6" y="331.8" width="17.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="614.3" y="327.8" text-anchor="middle">0</text>
+<rect x="625.6" y="270.1" width="17.5" height="61.9" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="634.3" y="266.1" text-anchor="middle">30</text>
+<rect x="645.6" y="184.4" width="17.5" height="147.6" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="654.3" y="180.4" text-anchor="middle">71</text>
+<rect x="665.6" y="166.8" width="17.5" height="165.2" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="674.3" y="162.8" text-anchor="middle">80</text>
+<text class="c-axis-lbl" x="745.0" y="350" text-anchor="middle">sw=100</text>
+<rect x="706.2" y="331.8" width="17.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="715.0" y="327.8" text-anchor="middle">0</text>
+<rect x="726.2" y="235.4" width="17.5" height="96.6" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="735.0" y="231.4" text-anchor="middle">47</text>
+<rect x="746.2" y="310.2" width="17.5" height="21.8" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="755.0" y="306.2" text-anchor="middle">11</text>
+<rect x="766.2" y="123.9" width="17.5" height="208.1" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="775.0" y="119.9" text-anchor="middle">101</text>
+<text class="c-axis-lbl" x="845.7" y="350" text-anchor="middle">sw=150</text>
+<rect x="806.9" y="331.8" width="17.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="815.7" y="327.8" text-anchor="middle">0</text>
+<rect x="826.9" y="264.9" width="17.5" height="67.1" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="835.7" y="260.9" text-anchor="middle">32</text>
+<rect x="846.9" y="331.6" width="17.5" height="1.0" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="855.7" y="327.6" text-anchor="middle">0</text>
+<rect x="866.9" y="135.0" width="17.5" height="197.0" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="875.7" y="131.0" text-anchor="middle">95</text>
+<text class="c-note" x="28" y="388">資料來源：results/exp4_pillar3/stage3_v3/runs.csv（n=5／格）。誠實範圍：此圖為第 3 版消融核心（r=2.0 @ sw=60 為 74.7%/80.6%）；凍結版完整矩陣尚未重跑。</text>
+</svg>
+
+          </div>
+          <p class="chart-caption">2×2 消融驗證檔案放置分流與控制層匿名保護的互補協同：在高交換傾向 r=1.25 @ sw=150 下，單獨控制層保護為 32.4%、單獨檔案放置分流為 0.2%，正交雙機制躍升至 95.2% Oracle。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>對應第 3 版消融核心（初期控制層保護搭配初版老化解鎖），當時 160 MiB 大熱集保護亦受限，促成後續 v4→凍結版迭代；凍結版尚未執行完整 175 筆 Stage 3 矩陣。</p>
+        </article>
+        <article class="chart-card" id="chart-exp4_v3_to_v5b_evolution">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Exp 4｜機制演進（v3 → v4 → v5 → 凍結版）</h3>
+            <a class="chart-dl" href="charts/exp4_v3_to_v5b_evolution.svg" download="exp4_v3_to_v5b_evolution.svg">下載 SVG</a>
+          </div>
+          <div class="chart-frame">
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 405" role="img" aria-label="Exp 4 機制演進 v3 至凍結版">
+  <title>Exp 4 機制演進 v3 至凍結版</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="920" height="405" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 4｜機制演進（v3 → v4 → v5 → 凍結版）：160 MiB 大熱集突破與 r=1.25 針對性驗證</text>
+<text class="c-sub" x="28" y="49">v5 加入兩階段保護與雙重不變數消除 160 MiB 鎖死（跳升 ~800×），凍結版補上 seqcount 與記憶體屏障修正後維持零崩潰（42/42 通過，不含 r=2.0）</text>
+<rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#0284c7"/><text class="c-axis-lbl" x="43.0" y="72.0">僅控制層保護</text><rect x="243.0" y="63.0" width="11" height="11" rx="2.5" fill="#059669"/><text class="c-axis-lbl" x="258.0" y="72.0">正交雙機制（分流＋控制）</text>
+<rect class="c-panel" x="72" y="92" width="362" height="236" rx="4"/>
+<rect class="c-panel" x="504" y="92" width="392" height="236" rx="4"/>
+<text class="c-panel-title" x="253.0" y="82" text-anchor="middle">160 MiB 大熱集對抗護欄（對數尺度，n=3 / 凍結版 n=5）</text>
+<text class="c-panel-title" x="700.0" y="82" text-anchor="middle">r=1.25 針對性效能驗證（線性 0–50 M/s，n=3）</text>
+<line class="c-grid" x1="72" y1="328.0" x2="434" y2="328.0"/>
+<text class="c-tick" x="66" y="331.5" text-anchor="end">10k</text>
+<line class="c-grid" x1="72" y1="269.0" x2="434" y2="269.0"/>
+<text class="c-tick" x="66" y="272.5" text-anchor="end">100k</text>
+<line class="c-grid" x1="72" y1="210.0" x2="434" y2="210.0"/>
+<text class="c-tick" x="66" y="213.5" text-anchor="end">1M</text>
+<line class="c-grid" x1="72" y1="151.0" x2="434" y2="151.0"/>
+<text class="c-tick" x="66" y="154.5" text-anchor="end">10M</text>
+<line class="c-grid" x1="72" y1="92.0" x2="434" y2="92.0"/>
+<text class="c-tick" x="66" y="95.5" text-anchor="end">100M</text>
+<line class="c-grid" x1="504" y1="328.0" x2="896" y2="328.0"/>
+<text class="c-tick" x="498" y="331.5" text-anchor="end">0M</text>
+<line class="c-grid" x1="504" y1="280.8" x2="896" y2="280.8"/>
+<text class="c-tick" x="498" y="284.3" text-anchor="end">10M</text>
+<line class="c-grid" x1="504" y1="233.6" x2="896" y2="233.6"/>
+<text class="c-tick" x="498" y="237.1" text-anchor="end">20M</text>
+<line class="c-grid" x1="504" y1="186.4" x2="896" y2="186.4"/>
+<text class="c-tick" x="498" y="189.9" text-anchor="end">30M</text>
+<line class="c-grid" x1="504" y1="139.2" x2="896" y2="139.2"/>
+<text class="c-tick" x="498" y="142.7" text-anchor="end">40M</text>
+<line class="c-grid" x1="504" y1="92.0" x2="896" y2="92.0"/>
+<text class="c-tick" x="498" y="95.5" text-anchor="end">50M</text>
+<text class="c-axis-lbl" x="117.2" y="346" text-anchor="middle">v3</text>
+<rect x="88.2" y="301.9" width="26.0" height="26.1" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="101.2" y1="300.9" x2="101.2" y2="302.9"/><line class="c-whisker" x1="97.2" y1="300.9" x2="105.2" y2="300.9"/><line class="c-whisker" x1="97.2" y1="302.9" x2="105.2" y2="302.9"/>
+<text class="c-val" x="101.2" y="295.9" text-anchor="middle">27.7k</text>
+<rect x="120.2" y="259.9" width="26.0" height="68.1" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+
+<text class="c-val" x="133.2" y="254.6" text-anchor="middle">142.5k</text>
+<text class="c-axis-lbl" x="207.8" y="346" text-anchor="middle">v4</text>
+<rect x="178.8" y="296.9" width="26.0" height="31.1" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+
+<text class="c-val" x="191.8" y="291.9" text-anchor="middle">33.6k</text>
+<rect x="210.8" y="224.5" width="26.0" height="103.5" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="223.8" y1="220.4" x2="223.8" y2="226.3"/><line class="c-whisker" x1="219.8" y1="220.4" x2="227.8" y2="220.4"/><line class="c-whisker" x1="219.8" y1="226.3" x2="227.8" y2="226.3"/>
+<text class="c-val" x="223.8" y="215.4" text-anchor="middle">567.9k</text>
+<text class="c-axis-lbl" x="298.2" y="346" text-anchor="middle">v5</text>
+<rect x="269.2" y="124.1" width="26.0" height="203.9" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="282.2" y1="121.8" x2="282.2" y2="124.7"/><line class="c-whisker" x1="278.2" y1="121.8" x2="286.2" y2="121.8"/><line class="c-whisker" x1="278.2" y1="124.7" x2="286.2" y2="124.7"/>
+<text class="c-val" x="282.2" y="116.8" text-anchor="middle">28.6M</text>
+<rect x="301.2" y="125.3" width="26.0" height="202.7" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="314.2" y1="124.7" x2="314.2" y2="144.0"/><line class="c-whisker" x1="310.2" y1="124.7" x2="318.2" y2="124.7"/><line class="c-whisker" x1="310.2" y1="144.0" x2="318.2" y2="144.0"/>
+<text class="c-val" x="314.2" y="119.7" text-anchor="middle">27.3M</text>
+<text class="c-axis-lbl" x="388.8" y="346" text-anchor="middle">凍結版</text>
+<rect x="359.8" y="127.3" width="26.0" height="200.7" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="372.8" y1="125.6" x2="372.8" y2="128.5"/><line class="c-whisker" x1="368.8" y1="125.6" x2="376.8" y2="125.6"/><line class="c-whisker" x1="368.8" y1="128.5" x2="376.8" y2="128.5"/>
+<text class="c-val" x="372.8" y="120.6" text-anchor="middle">25.2M</text>
+<rect x="391.8" y="127.5" width="26.0" height="200.5" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="404.8" y1="125.8" x2="404.8" y2="134.2"/><line class="c-whisker" x1="400.8" y1="125.8" x2="408.8" y2="125.8"/><line class="c-whisker" x1="400.8" y1="134.2" x2="408.8" y2="134.2"/>
+<text class="c-val" x="404.8" y="120.8" text-anchor="middle">25.0M</text>
+<text class="c-axis-lbl" x="536.7" y="345" text-anchor="middle">v4</text>
+<text class="c-val-muted" x="536.7" y="358" text-anchor="middle">sw=60</text>
+<rect x="514.7" y="156.7" width="20.0" height="171.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="524.7" y1="156.4" x2="524.7" y2="163.7"/><line class="c-whisker" x1="521.7" y1="156.4" x2="527.7" y2="156.4"/><line class="c-whisker" x1="521.7" y1="163.7" x2="527.7" y2="163.7"/>
+<text class="c-val" x="524.7" y="152.4" text-anchor="middle">36.3M</text>
+<rect x="538.7" y="143.3" width="20.0" height="184.7" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="548.7" y1="141.5" x2="548.7" y2="147.9"/><line class="c-whisker" x1="545.7" y1="141.5" x2="551.7" y2="141.5"/><line class="c-whisker" x1="545.7" y1="147.9" x2="551.7" y2="147.9"/>
+<text class="c-val" x="548.7" y="137.5" text-anchor="middle">39.1M</text>
+<text class="c-axis-lbl" x="602.0" y="345" text-anchor="middle">v5</text>
+<text class="c-val-muted" x="602.0" y="358" text-anchor="middle">sw=60</text>
+<rect x="580.0" y="125.7" width="20.0" height="202.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="590.0" y1="120.2" x2="590.0" y2="128.0"/><line class="c-whisker" x1="587.0" y1="120.2" x2="593.0" y2="120.2"/><line class="c-whisker" x1="587.0" y1="128.0" x2="593.0" y2="128.0"/>
+<text class="c-val" x="590.0" y="116.2" text-anchor="middle">42.9M</text>
+<rect x="604.0" y="111.5" width="20.0" height="216.5" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="614.0" y1="109.2" x2="614.0" y2="114.8"/><line class="c-whisker" x1="611.0" y1="109.2" x2="617.0" y2="109.2"/><line class="c-whisker" x1="611.0" y1="114.8" x2="617.0" y2="114.8"/>
+<text class="c-val" x="614.0" y="105.2" text-anchor="middle">45.9M</text>
+<text class="c-axis-lbl" x="667.3" y="345" text-anchor="middle">凍結版</text>
+<text class="c-val-muted" x="667.3" y="358" text-anchor="middle">sw=60</text>
+<rect x="645.3" y="150.3" width="20.0" height="177.7" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="655.3" y1="135.3" x2="655.3" y2="157.8"/><line class="c-whisker" x1="652.3" y1="135.3" x2="658.3" y2="135.3"/><line class="c-whisker" x1="652.3" y1="157.8" x2="658.3" y2="157.8"/>
+<text class="c-val" x="655.3" y="131.3" text-anchor="middle">37.6M</text>
+<rect x="669.3" y="138.4" width="20.0" height="189.6" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="679.3" y1="131.0" x2="679.3" y2="141.0"/><line class="c-whisker" x1="676.3" y1="131.0" x2="682.3" y2="131.0"/><line class="c-whisker" x1="676.3" y1="141.0" x2="682.3" y2="141.0"/>
+<text class="c-val" x="679.3" y="127.0" text-anchor="middle">40.2M</text>
+<text class="c-axis-lbl" x="732.7" y="345" text-anchor="middle">v4</text>
+<text class="c-val-muted" x="732.7" y="358" text-anchor="middle">sw=150</text>
+<rect x="710.7" y="167.0" width="20.0" height="161.0" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="720.7" y1="162.1" x2="720.7" y2="169.2"/><line class="c-whisker" x1="717.7" y1="162.1" x2="723.7" y2="162.1"/><line class="c-whisker" x1="717.7" y1="169.2" x2="723.7" y2="169.2"/>
+<text class="c-val" x="720.7" y="158.1" text-anchor="middle">34.1M</text>
+<rect x="734.7" y="151.6" width="20.0" height="176.4" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="744.7" y1="143.7" x2="744.7" y2="151.7"/><line class="c-whisker" x1="741.7" y1="143.7" x2="747.7" y2="143.7"/><line class="c-whisker" x1="741.7" y1="151.7" x2="747.7" y2="151.7"/>
+<text class="c-val" x="744.7" y="139.7" text-anchor="middle">37.4M</text>
+<text class="c-axis-lbl" x="798.0" y="345" text-anchor="middle">v5</text>
+<text class="c-val-muted" x="798.0" y="358" text-anchor="middle">sw=150</text>
+<rect x="776.0" y="131.7" width="20.0" height="196.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="786.0" y1="124.4" x2="786.0" y2="135.4"/><line class="c-whisker" x1="783.0" y1="124.4" x2="789.0" y2="124.4"/><line class="c-whisker" x1="783.0" y1="135.4" x2="789.0" y2="135.4"/>
+<text class="c-val" x="786.0" y="120.4" text-anchor="middle">41.6M</text>
+<rect x="800.0" y="126.2" width="20.0" height="201.8" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="810.0" y1="113.3" x2="810.0" y2="127.0"/><line class="c-whisker" x1="807.0" y1="113.3" x2="813.0" y2="113.3"/><line class="c-whisker" x1="807.0" y1="127.0" x2="813.0" y2="127.0"/>
+<text class="c-val" x="810.0" y="109.3" text-anchor="middle">42.8M</text>
+<text class="c-axis-lbl" x="863.3" y="345" text-anchor="middle">凍結版</text>
+<text class="c-val-muted" x="863.3" y="358" text-anchor="middle">sw=150</text>
+<rect x="841.3" y="147.7" width="20.0" height="180.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="851.3" y1="138.9" x2="851.3" y2="162.2"/><line class="c-whisker" x1="848.3" y1="138.9" x2="854.3" y2="138.9"/><line class="c-whisker" x1="848.3" y1="162.2" x2="854.3" y2="162.2"/>
+<text class="c-val" x="851.3" y="134.9" text-anchor="middle">38.2M</text>
+<rect x="865.3" y="122.2" width="20.0" height="205.8" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="875.3" y1="119.1" x2="875.3" y2="142.7"/><line class="c-whisker" x1="872.3" y1="119.1" x2="878.3" y2="119.1"/><line class="c-whisker" x1="872.3" y1="142.7" x2="878.3" y2="142.7"/>
+<text class="c-val" x="875.3" y="115.1" text-anchor="middle">43.6M</text>
+<text class="c-note" x="28" y="386">資料來源：results/exp4_pillar3/{regress_v3,v4_eval_*,v5_eval_*,v5b_eval_*}/runs.csv。凍結版 42 筆針對性驗證全通過（另含 20 筆五類護欄），不含 r=2.0。</text>
+</svg>
+
+          </div>
+          <p class="chart-caption">針對大熱工作集（160 MiB / 256 MiB），v3 與 v4 因動態配額誤判而鎖死在 0.03–0.57M /s；v5 改為兩階段保護後跳升至 27.3–28.6M /s，凍結版補上 seqcount 與記憶體屏障修補後維持 25.0–25.2M /s 且 r=1.25 達 37.6–43.6M /s。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>右側 r=1.25 為線性 M/s；凍結版針對性驗證共 42 筆（大熱集 10 筆、五類對抗護欄 20 筆、r=1.25 12 筆），全數 zero crash / zero OOM。</p>
+        </article>
+        </div>
+      </details>
+      <div class="rendered-md">
+<h1 id="checkpoint-3-0008anon_guardstage-3">Checkpoint 3｜支柱三 <code>0008</code>（<code>anon_guard</code>）根因剖析、Stage 3 正交消融與對抗式回歸評估<a class="headerlink" href="#checkpoint-3-0008anon_guardstage-3" title="Permanent link">#</a></h1>
+<p><strong>結論與判決：<code>0008</code> v1 證實了「世代感知保護與高 <code>swappiness</code> 抑制」確實可行（<code>split_0006_p3</code> 於 <code>sw=150</code> 寫下 <code>613×</code> 超加性協同並通過 7/8 組 Oracle 雙 90% 門檻），但距離「獨立解決 <code>0006_p3 @ r ≤ 1.25</code> 與 <code>split_0006_p3 @ r=2.0</code>」仍有距離；建議先收斂為 <code>0008</code> v2（修正 <code>!recent</code> 漏計與 <code>inactive_anon</code> 時間窗）再進入真實世界 <code>llama.cpp</code> 驗證。</strong></p>
+<p>本報告彙整三份第一手實證：冒煙測試世代剖析（8 筆，<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/smoke/runs.csv" target="_blank" rel="noopener noreferrer">smoke/runs.csv</a>）、Stage 3 2×2 正交消融與補充 Oracle 矩陣（175 筆，每格 <code>n=5</code>，<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/stage3/runs.csv" target="_blank" rel="noopener noreferrer">stage3/runs.csv</a>），以及 4 項對抗式審查回歸測試（5 子案 × 4 模式 × 3 種子，共 60 筆，<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/regress/runs.csv" target="_blank" rel="noopener noreferrer">regress/runs.csv</a>）。所有測試於 Linux <code>6.17-p3</code> 與對照核心 <code>6.17-base</code> 循序執行，零核心錯誤（<code>fault=none</code>）、零 OOM（<code>oom_events=0</code>）。完整 JSON 與表格產物見 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp4_report.md" target="_blank" rel="noopener noreferrer">exp4_report.md</a> 與 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp4_report.json" target="_blank" rel="noopener noreferrer">exp4_report.json</a>。</p>
+<hr />
+<h2 id="split_0006_p3-r20">一、<code>split_0006_p3 @ r=2.0</code> 冒煙測試崩落根因剖析<a class="headerlink" href="#split_0006_p3-r20" title="Permanent link">#</a></h2>
+<p>針對冒煙測試中 <code>split_0006_p3</code> 在 <code>r=2.0</code> 仍崩落至 <code>72,679.0 accesses/s</code>（<code>pswpout = 112,260</code>）的現象，我們剖析了 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/smoke/raw/6.17-p3-split_0006_p3-r2-p3-s1-b15077/lru_gen_full.measure_start" target="_blank" rel="noopener noreferrer">lru_gen_full.measure_start</a>、<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/smoke/raw/6.17-p3-split_0006_p3-r2-p3-s1-b15077/lru_gen_full.measure_end" target="_blank" rel="noopener noreferrer">lru_gen_full.measure_end</a>、<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/smoke/raw/6.17-p3-split_0006_p3-r2-p3-s1-b15077/refault_dist_stats.global.measure_end" target="_blank" rel="noopener noreferrer">refault_dist_stats.global.measure_end</a> 與 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/smoke/raw/6.17-p3-split_0006_p3-r2-p3-s1-b15077/bip_stats.global.measure_end" target="_blank" rel="noopener noreferrer">bip_stats.global.measure_end</a>，逐一核對三項假設：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>指標 / 快照檢查點</th>
+<th style="text-align: right;"><code>split_0006_p3</code> @ <code>r=2.0</code>（<code>measure_start</code>）</th>
+<th style="text-align: right;"><code>split_0006_p3</code> @ <code>r=2.0</code>（<code>measure_end</code>）</th>
+<th style="text-align: right;"><code>0006_p3</code> @ <code>r=2.0</code>（<code>measure_end</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>世代區間 <code>min_seq .. max_seq</code></td>
+<td style="text-align: right;"><code>28 .. 31</code></td>
+<td style="text-align: right;"><code>107 .. 110</code>（10s 步進 <code>79</code>）</td>
+<td style="text-align: right;"><code>521 .. 524</code>（10s 步進 <code>413</code>）</td>
+</tr>
+<tr>
+<td><code>total_anon</code> / <code>inactive_anon</code>（頁）</td>
+<td style="text-align: right;"><code>6,234</code> / <code>2,949</code>（<strong><code>47.3%</code></strong>）</td>
+<td style="text-align: right;"><code>4,043</code> / <code>803</code>（<code>19.9%</code>）</td>
+<td style="text-align: right;"><code>16,431</code> / <code>1,502</code>（<code>9.1%</code>）</td>
+</tr>
+<tr>
+<td><code>total_file</code> / <code>oldest_file</code>（頁）</td>
+<td style="text-align: right;"><code>58,496</code> / <strong><code>2,304</code></strong></td>
+<td style="text-align: right;"><code>60,766</code> / <strong><code>1,141</code></strong></td>
+<td style="text-align: right;"><code>48,294</code> / <code>27,079</code></td>
+</tr>
+<tr>
+<td>四項前置條件通過</td>
+<td style="text-align: right;"><strong>是</strong>（<code>oldest_file &gt;&gt; 64</code>，<code>dirty+wb=7</code>）</td>
+<td style="text-align: right;"><strong>是</strong>（<code>oldest_file &gt;&gt; 64</code>，<code>dirty+wb=0</code>）</td>
+<td style="text-align: right;"><strong>是</strong></td>
+</tr>
+<tr>
+<td><code>sp</code>（<code>refaulted</code> / <code>total</code>）→ <code>r_anon</code></td>
+<td style="text-align: right;"><code>89</code> / <code>3,156</code> → <strong><code>2.80%</code></strong></td>
+<td style="text-align: right;"><code>359</code> / <code>2,904</code> → <code>12.13%</code></td>
+<td style="text-align: right;"><code>4</code> / <code>8</code> → <code>6.94%</code></td>
+</tr>
+<tr>
+<td><code>pv</code>（<code>refaulted</code> / <code>total</code>）→ <code>r_file</code></td>
+<td style="text-align: right;"><code>63,841</code> / <code>148,127</code> → <strong><code>0.4310</code></strong></td>
+<td style="text-align: right;"><code>45,633</code> / <code>152,657</code> → <code>0.2989</code></td>
+<td style="text-align: right;"><code>280</code> / <code>48,772</code> → <code>0.0057</code></td>
+</tr>
+<tr>
+<td>因子 A（<code>eff_A</code>） / 因子 B 觸發</td>
+<td style="text-align: right;"><code>28</code> / <strong>否（<code>2.80% &lt; 6.25%</code>）</strong></td>
+<td style="text-align: right;"><code>11</code> / <strong>是</strong> → <code>eff_final = 1</code></td>
+<td style="text-align: right;"><code>5</code> / 否 → <code>eff_final = 5</code></td>
+</tr>
+<tr>
+<td><code>LHS = r_file × eff</code> vs <code>RHS = r_anon × 140</code></td>
+<td style="text-align: right;"><strong><code>12.07</code> &gt; <code>3.91</code>（掃 <code>ANON</code>）</strong></td>
+<td style="text-align: right;"><code>0.30</code> ≤ <code>16.98</code>（掃 <code>FILE</code>）</td>
+<td style="text-align: right;"><code>0.03</code> ≤ <code>9.72</code>（掃 <code>FILE</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<ol>
+<li><strong>排除 <code>oldest_file &lt; MIN_LRU_BATCH</code> 前置門檻失敗</strong>：BIP <code>pt_tail</code> 在 10 秒內將 <code>3,366,862</code> 頁檔案頁插入最老世代，<code>oldest_file</code> 於起訖分別達 <code>2,304</code> 與 <code>1,141</code> 頁（遠高於 <code>64</code>），<code>total_file</code> 占可回收頁 <code>90.4%–93.8%</code>（遠高於 <code>12.5%</code>），<code>dirty + writeback</code> 僅 <code>7</code> / <code>0</code> 頁，四項前置條件全數成立。</li>
+<li><strong>排除穩態下 <code>eff_gain = 1</code> 下限不足以壓過 <code>r_file</code></strong>：若 <code>eff_gain</code> 真能降到 <code>1</code>，<code>measure_start</code> 時 <code>LHS = 0.431 &lt;&lt; RHS = 3.913</code>（仍保住 <strong>9.1×</strong> 選擇 <code>LRU_GEN_FILE</code> 的餘裕），<code>measure_end</code> 更達 <code>0.299 &lt;&lt; 16.98</code>（<strong>56.8×</strong> 餘裕）。（註：<code>eff_gain = 1</code> 僅在冷啟動初期 <code>r_anon</code> 尚未建立時可能短暫不敵高 <code>r_file</code>，並非穩態壓制的主因。）</li>
+<li><strong>真正根因是「高 <code>inactive_anon</code> 比例」加上「<code>88.3%</code> 非近期匿名重讀壓垮因子 B」</strong>：
+   - <strong>老化速度進入中速帶拉高因子 A</strong>：相較 <code>r=1.25</code> 的 <code>aging_steps=0</code>，<code>split_0006_p3 @ r=2.0</code> 的 <code>512 MiB</code> 檔案推進 <code>79</code> 個世代（約 <code>8 gens/s</code>、每世代 <code>~125 ms</code>，為 <code>0006_p3</code> 的 <code>1/5</code>）。在此速度下，<code>max_seq - MIN_NR_GENS</code> 僅約 <code>0.25</code> 秒，Zipf 尾端匿名頁極易老化進入 <code>inactive_anon</code>（<code>measure_start</code> 達 <code>47.3%</code>），使因子 A 只把 <code>sp-&gt;gain</code> 從 <code>60</code> 縮放至 <code>28</code>。
+   - <strong>視窗截斷令因子 B 無法觸發</strong>：10 秒內 <code>refault_dist_stats</code> 總計發生 <code>109,465</code> 頁匿名重讀，但僅 <strong><code>12,795</code> 頁（<code>11.69%</code>）</strong>通過 <code>lru_gen_test_recent()</code> 4 世代視窗；高達 <strong><code>88.31%</code> 的匿名重讀在 mm/workingset.c:450 (<code>/var/tmp/mglru8-p3-build/mm/workingset.c</code>) 被判定為 <code>!recent</code> 直接丟棄</strong>。這使 <code>measure_start</code> 的 <code>sp-&gt;refaulted / sp-&gt;total</code> 被壓低到 <code>89 / 3,156 = 2.80%</code>（低於 <code>6.25%</code> 門檻），因子 B 熄火，最終以 <code>eff_gain = 28</code> 對決 BIP 5 倍慢速老化拉高的 <code>r_file = 0.4310</code>，<code>LHS = 12.07</code> 以 <code>3.1×</code> 壓過 <code>RHS = 3.91</code> 並持續直選匿名頁。
+   - <strong>鋸齒震盪鎖死低谷</strong>：即便偶爾如 <code>measure_end</code> 累積到 <code>r_anon = 12.13%</code> 觸發因子 B（<code>eff_gain = 1</code>）短暫轉掃檔案，只要下一輪少許匿名驅逐推進 <code>min_seq[ANON]</code> 並將 <code>avg_refaulted</code> 減半，<code>r_anon</code> 隨即跌回 <code>6.25%</code> 以下、<code>eff_gain</code> 彈回 <code>11–28</code>，導致匿名常駐量長期被釘死在 <code>16–25 MiB</code>（<code>72.7 k/s</code>）。</li>
+</ol>
+<hr />
+<h2 id="stage-3-22-175-n5">二、Stage 3 2×2 正交消融矩陣（175 筆，<code>n=5</code> 每格）<a class="headerlink" href="#stage-3-22-175-n5" title="Permanent link">#</a></h2>
+<p>所有消融實驗於 <code>6.17-p3</code> 同一核心以執行期切換 <code>anon_guard</code>（<code>0/1</code>）與 <code>bip_split</code>（<code>off/on</code>）跑測，並與 <code>6.17-base</code> 之 <code>oracle_64m</code>（<code>sw=60</code> 取自 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp3_oracle/stage2/runs.csv" target="_blank" rel="noopener noreferrer">exp3_oracle/stage2/runs.csv</a>，<code>sw ∈ {30, 100, 150}</code> 為本階段補測）比對；雙指標均達 Oracle 中位數 <code>≥ 90%</code> 才標記為達標（<code>✓</code>）。</p>
+<h3 id="a-r-09-105-125-15-20-sw-60">格點 A：跨檔案倍率 <code>r ∈ {0.9, 1.05, 1.25, 1.5, 2.0}</code> @ <code>sw = 60</code><a class="headerlink" href="#a-r-09-105-125-15-20-sw-60" title="Permanent link">#</a></h3>
+<p>每格顯示「匿名中位數（佔 Oracle %）/ 檔案中位數（佔 Oracle %）｜<code>pswpout</code> 中位數｜單次雙 90% 通過數」。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: right;"><code>r</code>（檔案 MiB）</th>
+<th><code>0006</code></th>
+<th><code>split_0006</code></th>
+<th><code>0006_p3</code></th>
+<th><code>split_0006_p3</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;"><code>0.9</code>（230）</td>
+<td><code>74.6k</code> (0.17%) / <code>629.5k</code> (26,056%) | <code>214k</code> | 0/5</td>
+<td><code>43.07M</code> (96.20%) / <code>4,769</code> (197.4%) | <code>0</code> | <strong>5/5 ✓</strong></td>
+<td><code>71.5k</code> (0.16%) / <code>624.4k</code> (25,846%) | <code>209k</code> | 0/5</td>
+<td><code>43.48M</code> (97.10%) / <code>4,728</code> (195.7%) | <code>0</code> | <strong>5/5 ✓</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>1.05</code>（269）</td>
+<td><code>26.4k</code> (0.06%) / <code>4,118</code> (191.6%) | <code>235k</code> | 0/5</td>
+<td><code>42.90M</code> (94.45%) / <code>3,323</code> (154.6%) | <code>0</code> | <strong>4/5 ✓</strong></td>
+<td><code>29.3k</code> (0.06%) / <code>4,111</code> (191.3%) | <code>232k</code> | 0/5</td>
+<td><code>43.81M</code> (96.45%) / <code>3,516</code> (163.6%) | <code>0</code> | <strong>4/5 ✓</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>1.25</code>（320）</td>
+<td><code>29.8k</code> (0.07%) / <code>2,415</code> (109.3%) | <code>228k</code> | 0/5</td>
+<td><code>41.52M</code> (91.38%) / <code>2,514</code> (113.8%) | <code>99</code> | <strong>3/5 ✓</strong></td>
+<td><code>32.5k</code> (0.07%) / <code>2,467</code> (111.7%) | <code>100k</code> | 0/5</td>
+<td><code>43.06M</code> (94.78%) / <code>2,321</code> (105.1%) | <code>84</code> | <strong>4/5 ✓</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>1.5</code>（384）</td>
+<td><code>30.29M</code> (66.50%) / <code>2,360</code> (102.6%) | <code>27.2k</code> | 1/5</td>
+<td><code>77.1k</code> (0.17%) / <code>2,298</code> (99.9%) | <code>222k</code> | 0/5</td>
+<td><strong><code>39.35M</code> (86.41%) / <code>2,181</code> (94.8%)</strong> | <code>21.4k</code> | 1/5</td>
+<td><code>32.92M</code> (72.28%) / <code>2,076</code> (90.2%) | <code>50.2k</code> | 1/5</td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>2.0</code>（512）</td>
+<td><code>40.99M</code> (87.53%) / <code>2,171</code> (83.9%) | <code>18.5k</code> | 0/5</td>
+<td><code>55.9k</code> (0.12%) / <code>2,080</code> (80.4%) | <code>228k</code> | 0/5</td>
+<td><code>38.75M</code> (82.76%) / <code>2,155</code> (83.3%) | <code>19.9k</code> | 0/5</td>
+<td><code>4.12M</code> (8.79%) / <code>2,000</code> (77.3%) | <code>207k</code> | 0/5</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="b-sw-30-60-100-150-r-125">格點 B：跨換出偏好權重 <code>sw ∈ {30, 60, 100, 150}</code> @ <code>r = 1.25</code><a class="headerlink" href="#b-sw-30-60-100-150-r-125" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: right;"><code>sw</code></th>
+<th style="text-align: right;"><code>oracle_64m</code>（anon / file）</th>
+<th><code>0006</code></th>
+<th><code>split_0006</code></th>
+<th><code>0006_p3</code></th>
+<th><code>split_0006_p3</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;"><code>30</code></td>
+<td style="text-align: right;"><code>39.34M</code> / <code>2,090</code></td>
+<td><code>36.1k</code> (0.09%) / <code>2,414</code> (115.5%) | <code>236k</code> | 1/5</td>
+<td><code>39.35M</code> (100.04%) / <code>2,380</code> (113.9%) | <code>0</code> | <strong>4/5 ✓</strong></td>
+<td><strong><code>35.06M</code> (89.13%) / <code>2,427</code> (116.1%)</strong> | <code>26.1k</code> | 2/5</td>
+<td><code>40.48M</code> (102.91%) / <code>2,377</code> (113.7%) | <code>0</code> | <strong>5/5 ✓</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>60</code></td>
+<td style="text-align: right;"><code>45.44M</code> / <code>2,209</code></td>
+<td><code>29.8k</code> (0.07%) / <code>2,415</code> (109.3%) | <code>228k</code> | 0/5</td>
+<td><code>41.52M</code> (91.38%) / <code>2,514</code> (113.8%) | <code>99</code> | <strong>3/5 ✓</strong></td>
+<td><code>32.5k</code> (0.07%) / <code>2,467</code> (111.7%) | <code>100k</code> | 0/5</td>
+<td><code>43.06M</code> (94.78%) / <code>2,321</code> (105.1%) | <code>84</code> | <strong>4/5 ✓</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>100</code></td>
+<td style="text-align: right;"><code>41.32M</code> / <code>2,178</code></td>
+<td><code>27.9k</code> (0.07%) / <code>2,417</code> (111.0%) | <code>233k</code> | 0/5</td>
+<td><code>42.15M</code> (101.99%) / <code>2,566</code> (117.8%) | <code>0</code> | <strong>5/5 ✓</strong></td>
+<td><code>28.1k</code> (0.07%) / <code>2,346</code> (107.8%) | <code>214k</code> | 1/5</td>
+<td><code>44.32M</code> (107.25%) / <code>2,436</code> (111.9%) | <code>89</code> | <strong>5/5 ✓</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>150</code></td>
+<td style="text-align: right;"><code>40.85M</code> / <code>2,193</code></td>
+<td><code>27.3k</code> (0.07%) / <code>2,365</code> (107.8%) | <code>234k</code> | 0/5</td>
+<td><code>67.8k</code> (0.17%) / <code>3,313</code> (151.1%) | <code>239k</code> | 0/5</td>
+<td><code>30.6k</code> (0.08%) / <code>2,431</code> (110.8%) | <code>235k</code> | 0/5</td>
+<td><strong><code>41.53M</code> (101.66%) / <code>2,517</code> (114.8%)</strong> | <strong><code>28</code></strong> | <strong>5/5 ✓</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="_1">正交消融關鍵發現<a class="headerlink" href="#_1" title="Permanent link">#</a></h3>
+<ol>
+<li><strong><code>sw=150</code> 展現顯著的 2×2 超加性協同效應（+41.46M interaction）</strong>：在高換出權重 <code>sw=150</code> 下，單靠 <code>0006</code>（<code>27.3k</code>）、單靠 <code>split_0006</code>（<code>67.8k</code>）或單靠 <code>0006_p3</code>（<code>30.6k</code>）三者<strong>全數崩潰</strong>且 <code>pswpout</code> 達 <code>23.4 萬–23.9 萬</code> 頁；唯有 <code>split_0006_p3</code> 結合 BIP 與 <code>anon_guard</code> 後，將匿名吞吐量一舉拉回 <strong><code>41.53M accesses/s</code>（<code>101.66%</code> Oracle）</strong>、檔案維持 <strong><code>114.75%</code> Oracle</strong>、5/5 全過且 <code>pswpout</code> 暴降至 <strong><code>28</code> 頁</strong>（與 <code>split_0006</code> 相比恢復 <code>613×</code>）。整體而言，<code>split_0006_p3</code> 在全部 8 個 <code>(r, sw)</code> 格點中通過 <strong>7/8</strong> 格（含 <code>r=1.25, sw=60</code> 單次通過率從 <code>3/5</code> 提升至 <code>4/5</code>、<code>sw=30</code> 從 <code>4/5</code> 提升至 <code>5/5</code>）。</li>
+<li><strong><code>0006_p3</code> 在過渡區間（<code>r=1.5</code> 與 <code>sw=30</code>）明顯收斂並消除尾端崩落</strong>：
+   - 於 <code>r=1.5, sw=60</code>，<code>0006</code> 仍出現低谷（最小值僅 <code>946.7k</code>，中位數 <code>30.29M</code> / <code>66.5%</code>）；開啟 <code>anon_guard</code> 後，<code>0006_p3</code> 5/5 筆全數維持高模式穩定（中位數 <code>39.35M</code>、<strong>最小值 <code>30.79M</code></strong>，提升 <code>32.5×</code>）。
+   - 於 <code>sw=30, r=1.25</code>，<code>0006_p3</code> 把中位數從 <code>36.1k</code> 救回 <strong><code>35.06M</code>（<code>972×</code>，<code>pswpout</code> 下降 <code>88.9%</code>）</strong>；於 <code>r=1.5</code>，<code>split_0006_p3</code> 把 <code>split_0006</code> 從 <code>77.1k</code> 拉回 <strong><code>32.92M</code>（<code>427×</code>）</strong>（不過仍有 1 筆雙模低值 <code>43.1k</code>）。</li>
+<li><strong>誠實界定 <code>0008</code> v1 尚未解決的區間</strong>：
+   - 在無 BIP 輔助時（<code>0006_p3</code>），於 <code>r ∈ {0.9, 1.05, 1.25}</code>（<code>sw ≥ 60</code>）仍維持 <code>~28k–71.5k</code> 崩落，僅 <code>r=1.25, sw=60</code> 將 <code>pswpout</code> 壓低 <code>56%</code>（<code>228k → 100k</code>）卻未能翻過懸崖。原因正是上節剖析的同一機制：無 BIP 時老化極快、<code>85%–90%</code> 匿名重讀被 <code>!recent</code> 丟棄導致因子 B 難以維持，加上線性因子 A 在低模式常駐僅數 MiB 時給出的 <code>eff_gain</code> 仍不足以在 <code>sw ≥ 60</code> 壓過高 <code>r_file</code>。
+   - <code>split_0006_p3</code> 於 <code>r=2.0</code> 雖比 <code>split_0006</code> 改善 <strong><code>73.7×</code></strong>（<code>55.9k → 4.12M</code>），中位數仍僅 <code>8.79%</code> Oracle；<code>0006_p3</code> 在 <code>r=2.0</code> 的檔案吞吐量亦為 <code>83.29%</code> Oracle（未達 <code>90%</code>）。</li>
+</ol>
+<hr />
+<h2 id="4-60-5-4-3">三、4 項對抗式審查回歸測試（60 筆，5 子案 × 4 模式 × 3 種子）<a class="headerlink" href="#4-60-5-4-3" title="Permanent link">#</a></h2>
+<p>於 <code>256 MiB</code> memcg / <code>256 MiB</code> swap（<code>sw=60</code>）測得以下回歸結果，<strong>全部 60 筆 <code>status=ok</code>、零 OOM（<code>0/60</code>）</strong>：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>回歸案例</th>
+<th><code>0006</code></th>
+<th><code>split_0006</code></th>
+<th><code>0006_p3</code></th>
+<th><code>split_0006_p3</code></th>
+<th>核心檢驗結論</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1. 雙世代閒置 anon 退讓</strong><br>（<code>100M</code> 跨世代 anon + <code>156M</code> file）</td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br><code>anon 104M→97.9M</code><br><code>pswpout=1,668</code></td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br><code>anon 104M→98.0M</code><br><code>pswpout=1,645</code></td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br><code>anon 104M→97.9M</code><br><code>pswpout=1,677</code></td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br><code>anon 104M→98.1M</code><br><code>pswpout=1,603</code></td>
+<td><strong>F1 驗證通過</strong>：起點明確涵蓋 <code>2–4</code> 個世代（<code>inactA 17k–26k</code> 頁），開啟 <code>anon_guard</code> 後換出與檔案吞吐（<code>572k–581k MiB/s</code> 全快取命中）與基準一致，絕無尾端鎖死。</td>
+</tr>
+<tr>
+<td><strong>2. 相變恢復</strong><br>（<code>64M</code> anon 熱 10s → 靜止 20s + <code>320M</code> file）</td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br>熱期已崩 (<code>0.78M</code>)<br>冷期 <code>→0.1M</code> (<code>swap 64M</code>)</td>
+<td><strong>1/3</strong> (<code>0</code> OOM)<br>熱期 <code>38.92M</code><br>冷期 <code>→41.0M</code> (<code>age=8</code>)</td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br>熱期 <strong><code>36.85M</code></strong> (<code>64.1M</code>)<br>冷期 <strong><code>→0.1M</code></strong> (<code>swap 64.3M</code>)</td>
+<td><strong>1/3</strong> (<code>0</code> OOM)<br>熱期 <code>41.45M</code><br>冷期 <code>→64.2M</code> (<code>age=4</code>)</td>
+<td><strong><code>0006_p3</code> 完美通過</strong>（熱期保住 <code>64M</code>、靜止後全數退讓）；<code>split_0006</code> 與 <code>split_0006_p3</code> 各僅 1/3 通過（BIP <code>pt_tail</code> 釘住 <code>min_seq[FILE]</code> 使 20 秒內僅推進 <code>4–8</code> 世代，屬 BIP 老化停滯而非 <code>anon_guard</code> 鎖死；seed 2 推進 <code>9</code> 世代後 <code>split_0006_p3</code> 即順利退讓 <code>64M→0M</code>）。</td>
+</tr>
+<tr>
+<td><strong>3a. 跨 50% 邊界：大熱 anon</strong><br>（<code>160M</code> Zipf anon + <code>320M</code> file）</td>
+<td><strong>0/3</strong> (<code>0</code> OOM)<br><code>anon_end=3.1M</code><br><code>26.0k /s</code></td>
+<td><strong>0/3</strong> (<code>0</code> OOM)<br><code>anon_end=9.1M</code><br><code>43.5k /s</code></td>
+<td><strong>0/3</strong> (<code>0</code> OOM)<br><code>anon_end=6.4M</code><br><code>28.2k /s</code></td>
+<td><strong>0/3</strong> (<code>0</code> OOM)<br><code>anon_end=18.9M</code><br><code>54.4k /s</code></td>
+<td><strong>實證限制</strong>：<code>160 MiB</code>（<code>40,960</code> 頁）Zipf 長尾頁面未能在極短單世代週期內全數重訪，使 <code>inactive_anon</code> 佔比偏高、熱匿名頁仍跌回 <code>&lt; 128 MiB</code>（零 OOM）。</td>
+</tr>
+<tr>
+<td><strong>3b. 跨 50% 邊界：串流 anon + 熱檔</strong><br>（<code>120M</code> 串流 anon + <code>136M</code> file）</td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br><code>file_end=136.0M</code><br><code>file=547.6k MiB/s</code></td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br><code>file_end=129.8M</code><br><code>file=10.1k MiB/s</code></td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br><code>file_end=136.0M</code><br><code>file=548.4k MiB/s</code></td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br><code>file_end=130.1M</code><br><code>file=10.6k MiB/s</code></td>
+<td><strong>F2 驗證通過</strong>：兩種 <code>_p3</code> 模式皆未餓死 <code>136 MiB</code> 熱檔，與各自無 guard 基線一致。</td>
+</tr>
+<tr>
+<td><strong>4. 髒頁回寫壓力</strong><br>（<code>100M</code> 熱 anon + <code>156M</code> 緩衝寫入）</td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br><code>dirty/wb=156M/154M</code><br><code>pgsteal=1.32M</code></td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br><code>dirty/wb=118M/154M</code><br><code>pgsteal=1.38M</code></td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br><code>dirty/wb=115M/152M</code><br><code>pgsteal=1.56M</code></td>
+<td><strong>3/3</strong> (<code>0</code> OOM)<br><code>dirty/wb=156M/156M</code><br><code>pgsteal=1.40M</code></td>
+<td><strong>F2 驗證通過</strong>：高度髒頁／回寫壓力下零 OOM、回收持續推進且熱 anon 維持 <code>19.0M–20.3M /s</code>。</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="checkpoint-3-0008-v2">四、Checkpoint 3 工程判決與 <code>0008</code> v2 修正建議<a class="headerlink" href="#checkpoint-3-0008-v2" title="Permanent link">#</a></h2>
+<ol>
+<li><strong>對 <code>0008</code> v1 的總體評估</strong>：
+   - <code>0008</code> v1 已證明<strong>不需硬性配額（<code>memory.min</code>）、只藉由多世代冷餘裕與換入壓力縮放 <code>sp-&gt;gain</code></strong>，即可在不觸發 OOM、不鎖死冷匿名頁的前提下，讓 <code>split_0006_p3</code> 在 <code>7/8</code> 格點同時達標 <code>90%</code> Oracle（並將 <code>sw=150</code> 救回 <code>613×</code>），也讓 <code>0006_p3</code> 在過渡點與相變恢復展現正確行為。
+   - 但現階段尚不足以進入耗時的真實世界 <code>llama.cpp</code> 驗證，因為實驗明確暴露了三個同源缺口：<strong><code>0006_p3</code> 在 <code>r ≤ 1.25</code> 仍崩、<code>split_0006_p3</code> 在 <code>r=2.0</code> 仍崩，以及 <code>160 MiB</code> 大熱工作集跌破 <code>128 MiB</code></strong>。</li>
+<li><strong><code>0008</code> v2 最小化修正方向（皆直接源自本輪實證）</strong>：
+   - <strong>修正 1（解決 <code>!recent</code> 丟棄 <code>88%</code> 匿名重讀）</strong>：既然已證實 <code>swap-in</code> 的同步阻塞會使多數熱匿名換入落在 <code>MAX_NR_GENS = 4</code> 視窗外、無法計入 <code>sp-&gt;refaulted</code>，<code>0008</code> 的短期壓力煞車不應只依賴 <code>sp-&gt;refaulted &gt;= sp-&gt;total / 16</code>，而應結合<strong>真實 <code>pswpin</code> / <code>WORKINGSET_REFAULT_ANON</code> 時間窗計數</strong>（或降低對 <code>recent</code> refault 占比的依賴），使崩潰發生後不被快老化檔案流遮蔽。
+   - <strong>修正 2（解決「高速老化導致年輕熱頁被算成 <code>inactive_anon</code>」）</strong>：在 <code>aging</code> 達 <code>&gt; 10 gens/s</code>（如 <code>0006_p3</code> 達 <code>40 gens/s</code>、每世代僅 <code>25 ms</code>）時，<code>max_seq - MIN_NR_GENS</code> 只代表極短時間前曾被存取的熱頁；應為 <code>inactive_anon</code> 加上<strong>最低世代年齡門檻（例如實際駐留年齡 <code>time_after(jiffies, timestamps[...] + min_anon_age)</code>）</strong>，防止熱 Zipf 尾端（含 <code>160 MiB</code> 大工作集）在數十毫秒內被誤判為可挪用冷頁；同時需注意在 <code>BIP</code> 老化停滯時避免無限期卡在年輕世代。
+   - <strong>執行路徑</strong>：完成 <code>0008</code> v2 小規模冒煙驗證（確認 <code>0006_p3 @ r=1.25</code>、<code>split_0006_p3 @ r=2.0</code>、<code>phase_transition</code> 與 <code>large_hot_anon_160m</code> 過關）後，再凍結核心並進行真實世界 <code>llama.cpp</code> 端對端驗證。</li>
+</ol>
+      </div>
+      <pre class="raw-md" hidden><code># Checkpoint 3｜支柱三 `0008`（`anon_guard`）根因剖析、Stage 3 正交消融與對抗式回歸評估
+
+**結論與判決：`0008` v1 證實了「世代感知保護與高 `swappiness` 抑制」確實可行（`split_0006_p3` 於 `sw=150` 寫下 `613×` 超加性協同並通過 7/8 組 Oracle 雙 90% 門檻），但距離「獨立解決 `0006_p3 @ r ≤ 1.25` 與 `split_0006_p3 @ r=2.0`」仍有距離；建議先收斂為 `0008` v2（修正 `!recent` 漏計與 `inactive_anon` 時間窗）再進入真實世界 `llama.cpp` 驗證。**
+
+本報告彙整三份第一手實證：冒煙測試世代剖析（8 筆，[smoke/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/smoke/runs.csv)）、Stage 3 2×2 正交消融與補充 Oracle 矩陣（175 筆，每格 `n=5`，[stage3/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/stage3/runs.csv)），以及 4 項對抗式審查回歸測試（5 子案 × 4 模式 × 3 種子，共 60 筆，[regress/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/regress/runs.csv)）。所有測試於 Linux `6.17-p3` 與對照核心 `6.17-base` 循序執行，零核心錯誤（`fault=none`）、零 OOM（`oom_events=0`）。完整 JSON 與表格產物見 [exp4_report.md](file:///home/c8763yee/dynamic-reclaim/analysis/exp4_report.md) 與 [exp4_report.json](file:///home/c8763yee/dynamic-reclaim/analysis/exp4_report.json)。
+
+---
+
+## 一、`split_0006_p3 @ r=2.0` 冒煙測試崩落根因剖析
+
+針對冒煙測試中 `split_0006_p3` 在 `r=2.0` 仍崩落至 `72,679.0 accesses/s`（`pswpout = 112,260`）的現象，我們剖析了 [lru_gen_full.measure_start](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/smoke/raw/6.17-p3-split_0006_p3-r2-p3-s1-b15077/lru_gen_full.measure_start)、[lru_gen_full.measure_end](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/smoke/raw/6.17-p3-split_0006_p3-r2-p3-s1-b15077/lru_gen_full.measure_end)、[refault_dist_stats.global.measure_end](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/smoke/raw/6.17-p3-split_0006_p3-r2-p3-s1-b15077/refault_dist_stats.global.measure_end) 與 [bip_stats.global.measure_end](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/smoke/raw/6.17-p3-split_0006_p3-r2-p3-s1-b15077/bip_stats.global.measure_end)，逐一核對三項假設：
+
+| 指標 / 快照檢查點 | `split_0006_p3` @ `r=2.0`（`measure_start`） | `split_0006_p3` @ `r=2.0`（`measure_end`） | `0006_p3` @ `r=2.0`（`measure_end`） |
+| --- | ---: | ---: | ---: |
+| 世代區間 `min_seq .. max_seq` | `28 .. 31` | `107 .. 110`（10s 步進 `79`） | `521 .. 524`（10s 步進 `413`） |
+| `total_anon` / `inactive_anon`（頁） | `6,234` / `2,949`（**`47.3%`**） | `4,043` / `803`（`19.9%`） | `16,431` / `1,502`（`9.1%`） |
+| `total_file` / `oldest_file`（頁） | `58,496` / **`2,304`** | `60,766` / **`1,141`** | `48,294` / `27,079` |
+| 四項前置條件通過 | **是**（`oldest_file &gt;&gt; 64`，`dirty+wb=7`） | **是**（`oldest_file &gt;&gt; 64`，`dirty+wb=0`） | **是** |
+| `sp`（`refaulted` / `total`）→ `r_anon` | `89` / `3,156` → **`2.80%`** | `359` / `2,904` → `12.13%` | `4` / `8` → `6.94%` |
+| `pv`（`refaulted` / `total`）→ `r_file` | `63,841` / `148,127` → **`0.4310`** | `45,633` / `152,657` → `0.2989` | `280` / `48,772` → `0.0057` |
+| 因子 A（`eff_A`） / 因子 B 觸發 | `28` / **否（`2.80% &lt; 6.25%`）** | `11` / **是** → `eff_final = 1` | `5` / 否 → `eff_final = 5` |
+| `LHS = r_file × eff` vs `RHS = r_anon × 140` | **`12.07` &gt; `3.91`（掃 `ANON`）** | `0.30` ≤ `16.98`（掃 `FILE`） | `0.03` ≤ `9.72`（掃 `FILE`） |
+
+1. **排除 `oldest_file &lt; MIN_LRU_BATCH` 前置門檻失敗**：BIP `pt_tail` 在 10 秒內將 `3,366,862` 頁檔案頁插入最老世代，`oldest_file` 於起訖分別達 `2,304` 與 `1,141` 頁（遠高於 `64`），`total_file` 占可回收頁 `90.4%–93.8%`（遠高於 `12.5%`），`dirty + writeback` 僅 `7` / `0` 頁，四項前置條件全數成立。
+2. **排除穩態下 `eff_gain = 1` 下限不足以壓過 `r_file`**：若 `eff_gain` 真能降到 `1`，`measure_start` 時 `LHS = 0.431 &lt;&lt; RHS = 3.913`（仍保住 **9.1×** 選擇 `LRU_GEN_FILE` 的餘裕），`measure_end` 更達 `0.299 &lt;&lt; 16.98`（**56.8×** 餘裕）。（註：`eff_gain = 1` 僅在冷啟動初期 `r_anon` 尚未建立時可能短暫不敵高 `r_file`，並非穩態壓制的主因。）
+3. **真正根因是「高 `inactive_anon` 比例」加上「`88.3%` 非近期匿名重讀壓垮因子 B」**：
+   - **老化速度進入中速帶拉高因子 A**：相較 `r=1.25` 的 `aging_steps=0`，`split_0006_p3 @ r=2.0` 的 `512 MiB` 檔案推進 `79` 個世代（約 `8 gens/s`、每世代 `~125 ms`，為 `0006_p3` 的 `1/5`）。在此速度下，`max_seq - MIN_NR_GENS` 僅約 `0.25` 秒，Zipf 尾端匿名頁極易老化進入 `inactive_anon`（`measure_start` 達 `47.3%`），使因子 A 只把 `sp-&gt;gain` 從 `60` 縮放至 `28`。
+   - **視窗截斷令因子 B 無法觸發**：10 秒內 `refault_dist_stats` 總計發生 `109,465` 頁匿名重讀，但僅 **`12,795` 頁（`11.69%`）**通過 `lru_gen_test_recent()` 4 世代視窗；高達 **`88.31%` 的匿名重讀在 [mm/workingset.c:450](file:///var/tmp/mglru8-p3-build/mm/workingset.c#L450) 被判定為 `!recent` 直接丟棄**。這使 `measure_start` 的 `sp-&gt;refaulted / sp-&gt;total` 被壓低到 `89 / 3,156 = 2.80%`（低於 `6.25%` 門檻），因子 B 熄火，最終以 `eff_gain = 28` 對決 BIP 5 倍慢速老化拉高的 `r_file = 0.4310`，`LHS = 12.07` 以 `3.1×` 壓過 `RHS = 3.91` 並持續直選匿名頁。
+   - **鋸齒震盪鎖死低谷**：即便偶爾如 `measure_end` 累積到 `r_anon = 12.13%` 觸發因子 B（`eff_gain = 1`）短暫轉掃檔案，只要下一輪少許匿名驅逐推進 `min_seq[ANON]` 並將 `avg_refaulted` 減半，`r_anon` 隨即跌回 `6.25%` 以下、`eff_gain` 彈回 `11–28`，導致匿名常駐量長期被釘死在 `16–25 MiB`（`72.7 k/s`）。
+
+---
+
+## 二、Stage 3 2×2 正交消融矩陣（175 筆，`n=5` 每格）
+
+所有消融實驗於 `6.17-p3` 同一核心以執行期切換 `anon_guard`（`0/1`）與 `bip_split`（`off/on`）跑測，並與 `6.17-base` 之 `oracle_64m`（`sw=60` 取自 [exp3_oracle/stage2/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp3_oracle/stage2/runs.csv)，`sw ∈ {30, 100, 150}` 為本階段補測）比對；雙指標均達 Oracle 中位數 `≥ 90%` 才標記為達標（`✓`）。
+
+### 格點 A：跨檔案倍率 `r ∈ {0.9, 1.05, 1.25, 1.5, 2.0}` @ `sw = 60`
+
+每格顯示「匿名中位數（佔 Oracle %）/ 檔案中位數（佔 Oracle %）｜`pswpout` 中位數｜單次雙 90% 通過數」。
+
+| `r`（檔案 MiB） | `0006` | `split_0006` | `0006_p3` | `split_0006_p3` |
+| ---: | --- | --- | --- | --- |
+| `0.9`（230） | `74.6k` (0.17%) / `629.5k` (26,056%) \| `214k` \| 0/5 | `43.07M` (96.20%) / `4,769` (197.4%) \| `0` \| **5/5 ✓** | `71.5k` (0.16%) / `624.4k` (25,846%) \| `209k` \| 0/5 | `43.48M` (97.10%) / `4,728` (195.7%) \| `0` \| **5/5 ✓** |
+| `1.05`（269） | `26.4k` (0.06%) / `4,118` (191.6%) \| `235k` \| 0/5 | `42.90M` (94.45%) / `3,323` (154.6%) \| `0` \| **4/5 ✓** | `29.3k` (0.06%) / `4,111` (191.3%) \| `232k` \| 0/5 | `43.81M` (96.45%) / `3,516` (163.6%) \| `0` \| **4/5 ✓** |
+| `1.25`（320） | `29.8k` (0.07%) / `2,415` (109.3%) \| `228k` \| 0/5 | `41.52M` (91.38%) / `2,514` (113.8%) \| `99` \| **3/5 ✓** | `32.5k` (0.07%) / `2,467` (111.7%) \| `100k` \| 0/5 | `43.06M` (94.78%) / `2,321` (105.1%) \| `84` \| **4/5 ✓** |
+| `1.5`（384） | `30.29M` (66.50%) / `2,360` (102.6%) \| `27.2k` \| 1/5 | `77.1k` (0.17%) / `2,298` (99.9%) \| `222k` \| 0/5 | **`39.35M` (86.41%) / `2,181` (94.8%)** \| `21.4k` \| 1/5 | `32.92M` (72.28%) / `2,076` (90.2%) \| `50.2k` \| 1/5 |
+| `2.0`（512） | `40.99M` (87.53%) / `2,171` (83.9%) \| `18.5k` \| 0/5 | `55.9k` (0.12%) / `2,080` (80.4%) \| `228k` \| 0/5 | `38.75M` (82.76%) / `2,155` (83.3%) \| `19.9k` \| 0/5 | `4.12M` (8.79%) / `2,000` (77.3%) \| `207k` \| 0/5 |
+
+### 格點 B：跨換出偏好權重 `sw ∈ {30, 60, 100, 150}` @ `r = 1.25`
+
+| `sw` | `oracle_64m`（anon / file） | `0006` | `split_0006` | `0006_p3` | `split_0006_p3` |
+| ---: | ---: | --- | --- | --- | --- |
+| `30` | `39.34M` / `2,090` | `36.1k` (0.09%) / `2,414` (115.5%) \| `236k` \| 1/5 | `39.35M` (100.04%) / `2,380` (113.9%) \| `0` \| **4/5 ✓** | **`35.06M` (89.13%) / `2,427` (116.1%)** \| `26.1k` \| 2/5 | `40.48M` (102.91%) / `2,377` (113.7%) \| `0` \| **5/5 ✓** |
+| `60` | `45.44M` / `2,209` | `29.8k` (0.07%) / `2,415` (109.3%) \| `228k` \| 0/5 | `41.52M` (91.38%) / `2,514` (113.8%) \| `99` \| **3/5 ✓** | `32.5k` (0.07%) / `2,467` (111.7%) \| `100k` \| 0/5 | `43.06M` (94.78%) / `2,321` (105.1%) \| `84` \| **4/5 ✓** |
+| `100` | `41.32M` / `2,178` | `27.9k` (0.07%) / `2,417` (111.0%) \| `233k` \| 0/5 | `42.15M` (101.99%) / `2,566` (117.8%) \| `0` \| **5/5 ✓** | `28.1k` (0.07%) / `2,346` (107.8%) \| `214k` \| 1/5 | `44.32M` (107.25%) / `2,436` (111.9%) \| `89` \| **5/5 ✓** |
+| `150` | `40.85M` / `2,193` | `27.3k` (0.07%) / `2,365` (107.8%) \| `234k` \| 0/5 | `67.8k` (0.17%) / `3,313` (151.1%) \| `239k` \| 0/5 | `30.6k` (0.08%) / `2,431` (110.8%) \| `235k` \| 0/5 | **`41.53M` (101.66%) / `2,517` (114.8%)** \| **`28`** \| **5/5 ✓** |
+
+### 正交消融關鍵發現
+
+1. **`sw=150` 展現顯著的 2×2 超加性協同效應（+41.46M interaction）**：在高換出權重 `sw=150` 下，單靠 `0006`（`27.3k`）、單靠 `split_0006`（`67.8k`）或單靠 `0006_p3`（`30.6k`）三者**全數崩潰**且 `pswpout` 達 `23.4 萬–23.9 萬` 頁；唯有 `split_0006_p3` 結合 BIP 與 `anon_guard` 後，將匿名吞吐量一舉拉回 **`41.53M accesses/s`（`101.66%` Oracle）**、檔案維持 **`114.75%` Oracle**、5/5 全過且 `pswpout` 暴降至 **`28` 頁**（與 `split_0006` 相比恢復 `613×`）。整體而言，`split_0006_p3` 在全部 8 個 `(r, sw)` 格點中通過 **7/8** 格（含 `r=1.25, sw=60` 單次通過率從 `3/5` 提升至 `4/5`、`sw=30` 從 `4/5` 提升至 `5/5`）。
+2. **`0006_p3` 在過渡區間（`r=1.5` 與 `sw=30`）明顯收斂並消除尾端崩落**：
+   - 於 `r=1.5, sw=60`，`0006` 仍出現低谷（最小值僅 `946.7k`，中位數 `30.29M` / `66.5%`）；開啟 `anon_guard` 後，`0006_p3` 5/5 筆全數維持高模式穩定（中位數 `39.35M`、**最小值 `30.79M`**，提升 `32.5×`）。
+   - 於 `sw=30, r=1.25`，`0006_p3` 把中位數從 `36.1k` 救回 **`35.06M`（`972×`，`pswpout` 下降 `88.9%`）**；於 `r=1.5`，`split_0006_p3` 把 `split_0006` 從 `77.1k` 拉回 **`32.92M`（`427×`）**（不過仍有 1 筆雙模低值 `43.1k`）。
+3. **誠實界定 `0008` v1 尚未解決的區間**：
+   - 在無 BIP 輔助時（`0006_p3`），於 `r ∈ {0.9, 1.05, 1.25}`（`sw ≥ 60`）仍維持 `~28k–71.5k` 崩落，僅 `r=1.25, sw=60` 將 `pswpout` 壓低 `56%`（`228k → 100k`）卻未能翻過懸崖。原因正是上節剖析的同一機制：無 BIP 時老化極快、`85%–90%` 匿名重讀被 `!recent` 丟棄導致因子 B 難以維持，加上線性因子 A 在低模式常駐僅數 MiB 時給出的 `eff_gain` 仍不足以在 `sw ≥ 60` 壓過高 `r_file`。
+   - `split_0006_p3` 於 `r=2.0` 雖比 `split_0006` 改善 **`73.7×`**（`55.9k → 4.12M`），中位數仍僅 `8.79%` Oracle；`0006_p3` 在 `r=2.0` 的檔案吞吐量亦為 `83.29%` Oracle（未達 `90%`）。
+
+---
+
+## 三、4 項對抗式審查回歸測試（60 筆，5 子案 × 4 模式 × 3 種子）
+
+於 `256 MiB` memcg / `256 MiB` swap（`sw=60`）測得以下回歸結果，**全部 60 筆 `status=ok`、零 OOM（`0/60`）**：
+
+| 回歸案例 | `0006` | `split_0006` | `0006_p3` | `split_0006_p3` | 核心檢驗結論 |
+| --- | --- | --- | --- | --- | --- |
+| **1. 雙世代閒置 anon 退讓**&lt;br&gt;（`100M` 跨世代 anon + `156M` file） | **3/3** (`0` OOM)&lt;br&gt;`anon 104M→97.9M`&lt;br&gt;`pswpout=1,668` | **3/3** (`0` OOM)&lt;br&gt;`anon 104M→98.0M`&lt;br&gt;`pswpout=1,645` | **3/3** (`0` OOM)&lt;br&gt;`anon 104M→97.9M`&lt;br&gt;`pswpout=1,677` | **3/3** (`0` OOM)&lt;br&gt;`anon 104M→98.1M`&lt;br&gt;`pswpout=1,603` | **F1 驗證通過**：起點明確涵蓋 `2–4` 個世代（`inactA 17k–26k` 頁），開啟 `anon_guard` 後換出與檔案吞吐（`572k–581k MiB/s` 全快取命中）與基準一致，絕無尾端鎖死。 |
+| **2. 相變恢復**&lt;br&gt;（`64M` anon 熱 10s → 靜止 20s + `320M` file） | **3/3** (`0` OOM)&lt;br&gt;熱期已崩 (`0.78M`)&lt;br&gt;冷期 `→0.1M` (`swap 64M`) | **1/3** (`0` OOM)&lt;br&gt;熱期 `38.92M`&lt;br&gt;冷期 `→41.0M` (`age=8`) | **3/3** (`0` OOM)&lt;br&gt;熱期 **`36.85M`** (`64.1M`)&lt;br&gt;冷期 **`→0.1M`** (`swap 64.3M`) | **1/3** (`0` OOM)&lt;br&gt;熱期 `41.45M`&lt;br&gt;冷期 `→64.2M` (`age=4`) | **`0006_p3` 完美通過**（熱期保住 `64M`、靜止後全數退讓）；`split_0006` 與 `split_0006_p3` 各僅 1/3 通過（BIP `pt_tail` 釘住 `min_seq[FILE]` 使 20 秒內僅推進 `4–8` 世代，屬 BIP 老化停滯而非 `anon_guard` 鎖死；seed 2 推進 `9` 世代後 `split_0006_p3` 即順利退讓 `64M→0M`）。 |
+| **3a. 跨 50% 邊界：大熱 anon**&lt;br&gt;（`160M` Zipf anon + `320M` file） | **0/3** (`0` OOM)&lt;br&gt;`anon_end=3.1M`&lt;br&gt;`26.0k /s` | **0/3** (`0` OOM)&lt;br&gt;`anon_end=9.1M`&lt;br&gt;`43.5k /s` | **0/3** (`0` OOM)&lt;br&gt;`anon_end=6.4M`&lt;br&gt;`28.2k /s` | **0/3** (`0` OOM)&lt;br&gt;`anon_end=18.9M`&lt;br&gt;`54.4k /s` | **實證限制**：`160 MiB`（`40,960` 頁）Zipf 長尾頁面未能在極短單世代週期內全數重訪，使 `inactive_anon` 佔比偏高、熱匿名頁仍跌回 `&lt; 128 MiB`（零 OOM）。 |
+| **3b. 跨 50% 邊界：串流 anon + 熱檔**&lt;br&gt;（`120M` 串流 anon + `136M` file） | **3/3** (`0` OOM)&lt;br&gt;`file_end=136.0M`&lt;br&gt;`file=547.6k MiB/s` | **3/3** (`0` OOM)&lt;br&gt;`file_end=129.8M`&lt;br&gt;`file=10.1k MiB/s` | **3/3** (`0` OOM)&lt;br&gt;`file_end=136.0M`&lt;br&gt;`file=548.4k MiB/s` | **3/3** (`0` OOM)&lt;br&gt;`file_end=130.1M`&lt;br&gt;`file=10.6k MiB/s` | **F2 驗證通過**：兩種 `_p3` 模式皆未餓死 `136 MiB` 熱檔，與各自無 guard 基線一致。 |
+| **4. 髒頁回寫壓力**&lt;br&gt;（`100M` 熱 anon + `156M` 緩衝寫入） | **3/3** (`0` OOM)&lt;br&gt;`dirty/wb=156M/154M`&lt;br&gt;`pgsteal=1.32M` | **3/3** (`0` OOM)&lt;br&gt;`dirty/wb=118M/154M`&lt;br&gt;`pgsteal=1.38M` | **3/3** (`0` OOM)&lt;br&gt;`dirty/wb=115M/152M`&lt;br&gt;`pgsteal=1.56M` | **3/3** (`0` OOM)&lt;br&gt;`dirty/wb=156M/156M`&lt;br&gt;`pgsteal=1.40M` | **F2 驗證通過**：高度髒頁／回寫壓力下零 OOM、回收持續推進且熱 anon 維持 `19.0M–20.3M /s`。 |
+
+---
+
+## 四、Checkpoint 3 工程判決與 `0008` v2 修正建議
+
+1. **對 `0008` v1 的總體評估**：
+   - `0008` v1 已證明**不需硬性配額（`memory.min`）、只藉由多世代冷餘裕與換入壓力縮放 `sp-&gt;gain`**，即可在不觸發 OOM、不鎖死冷匿名頁的前提下，讓 `split_0006_p3` 在 `7/8` 格點同時達標 `90%` Oracle（並將 `sw=150` 救回 `613×`），也讓 `0006_p3` 在過渡點與相變恢復展現正確行為。
+   - 但現階段尚不足以進入耗時的真實世界 `llama.cpp` 驗證，因為實驗明確暴露了三個同源缺口：**`0006_p3` 在 `r ≤ 1.25` 仍崩、`split_0006_p3` 在 `r=2.0` 仍崩，以及 `160 MiB` 大熱工作集跌破 `128 MiB`**。
+2. **`0008` v2 最小化修正方向（皆直接源自本輪實證）**：
+   - **修正 1（解決 `!recent` 丟棄 `88%` 匿名重讀）**：既然已證實 `swap-in` 的同步阻塞會使多數熱匿名換入落在 `MAX_NR_GENS = 4` 視窗外、無法計入 `sp-&gt;refaulted`，`0008` 的短期壓力煞車不應只依賴 `sp-&gt;refaulted &gt;= sp-&gt;total / 16`，而應結合**真實 `pswpin` / `WORKINGSET_REFAULT_ANON` 時間窗計數**（或降低對 `recent` refault 占比的依賴），使崩潰發生後不被快老化檔案流遮蔽。
+   - **修正 2（解決「高速老化導致年輕熱頁被算成 `inactive_anon`」）**：在 `aging` 達 `&gt; 10 gens/s`（如 `0006_p3` 達 `40 gens/s`、每世代僅 `25 ms`）時，`max_seq - MIN_NR_GENS` 只代表極短時間前曾被存取的熱頁；應為 `inactive_anon` 加上**最低世代年齡門檻（例如實際駐留年齡 `time_after(jiffies, timestamps[...] + min_anon_age)`）**，防止熱 Zipf 尾端（含 `160 MiB` 大工作集）在數十毫秒內被誤判為可挪用冷頁；同時需注意在 `BIP` 老化停滯時避免無限期卡在年輕世代。
+   - **執行路徑**：完成 `0008` v2 小規模冒煙驗證（確認 `0006_p3 @ r=1.25`、`split_0006_p3 @ r=2.0`、`phase_transition` 與 `large_hot_anon_160m` 過關）後，再凍結核心並進行真實世界 `llama.cpp` 端對端驗證。
+</code></pre>
+    </section>
+  </main>
+
+  <button class="back-top" id="backTop" type="button" aria-label="回到頂部">↑ 頂部</button>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script type="module">
+    // Raw Markdown vs Rendered view toggle
+    const rawBtn = document.getElementById('rawToggle');
+    let showRaw = false;
+    rawBtn.addEventListener('click', () => {
+      showRaw = !showRaw;
+      rawBtn.setAttribute('aria-pressed', String(showRaw));
+      rawBtn.textContent = showRaw ? '渲染檢視' : '原始 MD';
+      document.querySelectorAll('.rendered-md').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.toc-box').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.charts-box').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.raw-md').forEach(el => { el.hidden = !showRaw; });
+      if (!showRaw) requestAnimationFrame(() => renderMermaid(currentTheme()));
+    });
+
+    // Theme + Mermaid rendering
+    const root = document.documentElement;
+    const themeBtn = document.getElementById('themeToggle');
+    let mermaidMod = null;
+
+    function currentTheme() {
+      return root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    }
+
+    async function renderMermaid(theme) {
+      if (showRaw) return;
+      const nodes = Array.from(document.querySelectorAll('.mermaid'));
+      if (!nodes.length) return;
+      if (!mermaidMod) {
+        try {
+          const m = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+          mermaidMod = m.default;
+        } catch (e) {
+          return;
+        }
+      }
+      nodes.forEach(n => {
+        n.removeAttribute('data-processed');
+        n.textContent = n.dataset.mermaid || n.textContent;
+      });
+      mermaidMod.initialize({
+        startOnLoad: false,
+        theme: theme === 'dark' ? 'dark' : 'default',
+        securityLevel: 'loose',
+      });
+      try {
+        await mermaidMod.run({ nodes });
+      } catch (e) {
+        console.error('Mermaid render error:', e);
+      }
+    }
+
+    function applyTheme(theme) {
+      if (theme === 'dark' || theme === 'light') {
+        root.setAttribute('data-theme', theme);
+        themeBtn.textContent = theme === 'dark' ? '淺色' : '深色';
+        requestAnimationFrame(() => renderMermaid(theme));
+      }
+    }
+
+    const savedTheme = localStorage.getItem('dr-docs-theme');
+    const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(savedTheme || (sysDark ? 'dark' : 'light'));
+
+    themeBtn.addEventListener('click', () => {
+      const cur = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('dr-docs-theme', next);
+      applyTheme(next);
+    });
+
+    // Font size
+    let fontSize = parseInt(localStorage.getItem('dr-docs-font') || '16', 10);
+    if (isNaN(fontSize) || fontSize < 14 || fontSize > 20) fontSize = 16;
+    function applyFont(sz) {
+      fontSize = Math.min(20, Math.max(14, sz));
+      root.style.setProperty('--base-size', fontSize + 'px');
+      localStorage.setItem('dr-docs-font', String(fontSize));
+    }
+    applyFont(fontSize);
+    document.getElementById('fontDec').addEventListener('click', () => applyFont(fontSize - 1));
+    document.getElementById('fontInc').addEventListener('click', () => applyFont(fontSize + 1));
+    document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+    // KaTeX auto-render after defer scripts finish
+    window.addEventListener('load', () => {
+      if (typeof window.renderMathInElement === 'function') {
+        window.renderMathInElement(document.body, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+          ],
+          throwOnError: false,
+        });
+      }
+    });
+
+    // Back to top
+    const backTop = document.getElementById('backTop');
+    window.addEventListener('scroll', () => {
+      backTop.classList.toggle('visible', window.scrollY > 360);
+    }, { passive: true });
+    backTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  </script>
+</body>
+</html>

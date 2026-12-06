@@ -6,4 +6,5 @@ __pycache__/
 *.log
 results/*/raw/
 results/*/*/raw/
+results/exp5_llamacpp/baremetal_state/
 .tmp/

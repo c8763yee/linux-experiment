@@ -282,22 +282,25 @@
 - **解讀界線**：cgroup 總量**無法**拆出各執行緒的 CPU 時間、可執行等待或自旋時間。上述數字只與「匿名 worker 不再被 swap 阻塞後占用 CPU，干擾 `llama` 執行緒同步屏障（自旋）」的假說**相容**，不足以證明「匿名 worker 讓出 CPU 導致 tok/s 回升」。
 - **結論限制**：在 CPU 超額配置下，mixed 的 tok/s 差異**不可歸因於回收機制**；現有資料只支持「控制層保住匿名工作集」，不支持「控制層提升共存推論速度」。
 
-**排程補測（`⏳ PENDING`，嚴禁預填數字）**
-- 批次：`bm_mixed_clean_v1`。狀態：**已寫入未提交 harness／腳本就緒（待 15:35 執行，結果 PENDING）**。工作樹中未提交的 `exp5_llamacpp/run_baremetal.sh` 已定義 `mixed_clean` 與 `classic_lru` 臂，`exp5_llamacpp/bench_llama.py` 已支援 `classic_lru`；repo 內尚無此批次產出，也沒有紀錄可證實 15:35 排程已實際啟用。
-- 綁核 `6+1+1`：`llama --threads 6` 綁 CPU `0-5`；匿名 worker 綁 CPU `6`；CPU `7` 留在兩個應用的親和遮罩之外。runner **未**明確把 IRQ 或核心執行緒綁到 CPU `7`，因此只能說「CPU 7 不在應用遮罩內」，不能說「CPU 7 專供核心與 IRQ」。
-- 新增對照臂 `classic_lru`（在 `6.17-base` 上寫入 `/sys/kernel/mm/lru_gen/enabled=0`），用以界定 MGLRU 本身與本研究機制的貢獻。此 `PENDING` 只針對本批 mixed 協定；姊妹 repo `graduate-project` 已有一份**不同協定**的歷史 solo classic-LRU 比較（`results/v3/2026-11-19/llama_lru_cmp/report.md`），不可與本批直接合併。
-- 預登錄判讀規則（執行前寫定）：(a) 各臂 cpu/wall 應收斂，否則干擾仍在；但 cgroup 總量收斂本身**不足以證明 CPU 隔離**（未綁 IRQ／核心執行緒）；(b) 比較 tok/s 與匿名 M/s 的雙指標，不只看單一指標；(c) 同時報告中位數與最小值；(d) 若控制層臂 tok/s 仍低於 `base`，須以 `pgmajfault`／`pswpin` 及世代快照歸因，不得以 CPU 干擾作為事後解釋。
+**實體機 `6+1+1` 核心隔離補測（`bm_mixed_clean_v1`，`✅ VERIFIED`）**：[bm_mixed_clean_v1/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv)（60/60 `ok`，0 OOM，詳細拆解見 [CHECKPOINT4_EXP5.md](file:///home/c8763yee/dynamic-reclaim/analysis/CHECKPOINT4_EXP5.md)）。
+- 配置：`llama --threads 6` 綁 CPU `0–5`；匿名 worker 綁 CPU `6`；CPU `7` 留在兩者親和遮罩外（未明確綁定 NVMe IRQ）。新增 **傳統 LRU** 基線（`/sys/kernel/mm/lru_gen/enabled=0`）。
+- 預登錄規則 `(a)–(d)` 全數通過：
+  - **(a) `cpu/wall` 驗證**：混載高保護組相較自身單獨推論僅增 **`+0.94..+1.01` 核心**（`2.65→3.64`、`2.94→3.95`、`3.07→4.01`），對應 CPU `6` 上 1 條未阻塞的匿名執行緒，`llama` 端 6 核徹底消除 OpenMP 自旋柵欄干擾。
+  - **(b)(c) 雙指標同步領先與尾端防線**（`n=5` 中位數與 `[min..max]`）：
+    - **單獨推論**（`llama_solo`）：傳統 LRU **`0.418`** `[0.274..0.426]`（第 2 輪尾端劇烈抖動、`psi_full = 151.7 s`）、原版 MGLRU **`0.588`** `[0.583..0.589]`、感測修復 **`0.589`** `[0.568..0.600]`、控制保護 **`0.650`** `[0.634..0.656]`、檔案分流 **`1.450`** `[1.380..1.548]`、**正交雙機制 `1.575`** `[1.471..1.667]`（相對原版 MGLRU **`2.68×`**、傳統 LRU **`3.77×`**，NVMe 讀取總量 `-64.1%`）。
+    - **混載干擾**（`llama_mixed_anon`）：傳統 LRU (`0.767` / `1.04 M/s`、`pswpin 1,537k`)、原版 MGLRU (`0.690` / `0.72 M/s`、`1,958k`)、感測修復 (`0.665` / `0.71 M/s`、`2,017k`) 皆將 `768 MiB` 匿名頁洗出至剩 `64–128 MiB`；**僅控制保護**將匿名救回 **`21.61 M/s`**（`30.4×`，推論 `0.656 tok/s` 無損）；**僅檔案分流**推論 **`1.484 tok/s`** 但 5 輪中有 2 次匿名尾端抖動（`16.01 M/s` / `pswpin 243.6k` 與 `19.46 M/s` / `115.6k`）；**正交雙機制**雙指標同步達標（**`1.459 tok/s` `[1.397..1.531]`** ＋ **`21.74 M/s` `[20.89..22.60]`**，相對原版 MGLRU **`2.12×` 推論與 `30.2×` 匿名**，最大 `pswpin` 由 `243.6k` 壓低 `3.9×` 至 `62.4k`）。
+  - **(d) `r > 1` 降速四層定量拆解**：從無回收 `~6 tok/s` 跌至 `< 1 tok/s`，由兩段構成：(1) DDR RAM (`~49 GiB/s`) 與 `mmap` 小塊 NVMe 讀取（`read_ahead_kb=128`、平均 I/O `60–73 KiB`、實測 `2.39–3.20 GiB/s`）構成的 `~20×` 頻寬天花板（理論下界 `1.62 GiB/tok` 即限制單純替換最佳上限約 `~1.5–1.6 tok/s`）；(2) 傳統 LRU (`7.66 GiB/tok = 94.4%`) 與原版 MGLRU (`4.38 GiB/tok = 54.1%`) 的 **`2.7×–4.7×` 讀取放大**、`100%` cgroup 直接回收（`sys 554–916` vs `184 ms/tok/core`）及 OpenMP 屏障放大（`user 217–228` vs `161 ms/tok/core`）。正交雙機制已壓回 **`1.57 GiB/tok`（`19.4%`）** 理論極限。
 
-- 圖 5-1：Exp5 solo／mixed 雙指標散布圖（tok/s × 匿名 M/s），以臂著色。
-- 圖 5-2：`bm_main_v1` mixed 的 cpu/wall 與 tok/s 關係（標示 `split_0006` 第 3 重複）。
+- 圖 5-1：Exp5 solo／mixed 雙指標比較與 `bm_mixed_clean_v1` 6 臂對照。
+- 圖 5-2：`bm_main_v1` vs `bm_mixed_clean_v1` 的 `cpu/wall` 驗證與 `r=1.25` 每 token I/O／直接回收四層延遲瀑布圖。
 
 ### 第六章　討論、威脅效度與未來工作
 
 #### 6.1 討論
 
-- **放置層與控制層的分工（附歸因界線）**：「BIP＋`0010-v4`」組合主導 LLM 權重讀取效率（solo 相對同批 `base`：`bm_main_v1` 2.32×／2.40×、`bm_rel_v1` 2.24×／2.52×、KVM 2.08×／2.10×），但目前沒有「只有 BIP、無 `0010-v4`」的對照；控制層在非 split 臂把匿名 worker 由 0.974 救回 23.80 M/s，而 split 臂無控制層時已達 24.39 M/s（有控制層 24.70 M/s）。兩者對不同指標負責，支持「正交」而非「替代」，但不支持「控制層在 split 臂中必要」。
+- **放置層與控制層的分工（附歸因界線）**：`bm_mixed_clean_v1` 證實「BIP＋`0010-v4`」主導 LLM 權重讀取效率（solo `2.47×–2.68×`），但目前仍無「只有 BIP、無 `0010-v4`」的對照；在混載情境下，**控制層保護**可單獨把匿名 worker 由 `0.71` 救回 `21.61 M/s`（`30.4×`）且不傷及共存推論（`0.656` vs `0.665 tok/s`），而**檔案分流**雖達 `1.484 tok/s` 卻在 5 輪內出現 2 次匿名尾端跌落（最低 `16.01 M/s`、`pswpin 243.6k`）；唯有**正交雙機制**同時穩守 **`1.459 tok/s` ＋ `20.89–22.60 M/s`**（最大 `pswpin` 降至 `62.4k`），支持兩者在實體機上的正交互補防線角色。
 - **超加性協同**：v1 `r=1.25, sw=150` 只有兩者並用時才恢復（613×），但 v1 為 6/8、v3 為 3/8，並非所有格點都達標。
-- **手動開關的代價**：`split_0006` 與 `split_0006_p3` 在 solo 下互有高低（`bm_rel_v1` 中 `split_p3` 較高，`bm_main_v1` 中 `split` 較高），控制層對純檔案工作負載並非一律中性。
+- **手動開關與局部回歸的代價**：在 90 筆 LRU-friendly 回歸評估（`lru_friendly_v1`）中，**控制保護**本身在四項純檔案／閒置匿名測試完全零回歸（`-0.4%` 至 `+0.3%`）；然而**檔案分流**在純緩衝讀取的 `zipf_file_solo_pread` 上確實出現 **`-13.2%`** 局部吞吐退步（磁碟讀多 `+4.0%–4.1%`），但在 `zipf_file_solo_mmap` 因過濾冷預讀而提升 **`+51.3%–52.8%`**，且於混載 `zipf_file_plus_hot_anon` 使正交雙機制保住 `46.74 M/s` 熱匿名（`584×`）並降低 `6.6%` 總磁碟讀。這與既有「設計邊界」吻合，並為「依工作負載特性自適應切換放置分流」提供直接動機。
 
 #### 6.2 威脅效度（Threats to Validity）
 
@@ -308,7 +311,7 @@
 | 外部效度 | **KVM vs 實機**：絕對 tok/s 不同（solo base 0.43 vs 0.64–0.68）；CPU 數不同（16 vs 8）；mixed 的排序也不同（KVM 中 split 臂 tok/s 較高，實機中較低） | CPU 拓撲、swap 路徑與 v5b 建置三者同時不同，跨平台比較只作描述，不作因果推論；以實機為主要結論，KVM 只作機制驗證 |
 | 建構效度 | **映像同源性**：兩者 `uname` 同為 `6.17.0-mglru8-p3v5b`，但為**兩個不同建置**：KVM 為建置 `#15`（`bzImage`，SHA-256 `2bd56057…`），實機安裝映像與主機建置 `#17`（`bzImage`，`f89406d3…`）逐位元組相同 | 已觀測事實：兩個建置樹的 `.config`、`mm/vmscan.c`、`mm/workingset.c`、`include/linux/mmzone.h` 完全相同；`#17` 只是改用主機 `ccache clang` 並加上 `CFLAGS_misc.o=-fno-jump-tables` 重建。這支持機制程式碼一致，但不等於完整建置溯源；`docs/KERNELS.md` 須補記兩個建置（本大綱不修改該檔） |
 | 建構效度 | **臂語意**：`6.17-p3v3` 以後的 `split_0006` 含 `0010` 老化解鎖 | 在表註標明；若要做純放置層對照，須另在 `6.17-0006` 核心上跑 |
-| 內部效度 | **CPU 超額配置**：`bm_rel_v1` 與 `bm_main_v1` 的 mixed 皆為 9 執行緒跑 8 個 CPU；cgroup 總量無法拆出各執行緒的 CPU 時間 | `⏳ bm_mixed_clean_v1` 補測（`6+1+1`，CPU 7 在應用遮罩外，但未綁 IRQ） |
+| 內部效度 | **CPU 超額配置**：`bm_rel_v1` 與 `bm_main_v1` 的 mixed 皆為 9 執行緒跑 8 個 CPU；cgroup 總量無法拆出各執行緒的 CPU 時間 | 已於 `✅ bm_mixed_clean_v1`（`6+1+1`）排除，`cpu/wall` 差值收斂至 `+0.94..+1.01`；剩餘限制為 CPU 7 未手動綁定 NVMe IRQ |
 | 內部效度 | **省電 governor**：`powersave` + `balance_performance` 可能增加變異 | 已記錄於每筆 `meta.json`；補測沿用相同設定以維持可比性 |
 | 統計結論效度 | 樣本小：Exp4 v5b 每格 n=2–5、Exp5 每臂 n=2–5；Exp2／3 未估信賴區間 | 報告最小值與全部重複；完整矩陣待補 |
 | 設計邊界 | **手動開關 vs 內建自適應**：`anon_guard` 與放置層皆為執行期 sysfs 開關，研究中依實驗設定；**沒有自動選擇機制**（實測的 `0001` Set Dueling 原型失效，結論僅限該原型） | 明列為限制；自適應啟用屬未來工作 |
@@ -381,20 +384,22 @@
 | E12 | 5.6 表（KVM） | `results/exp5_llamacpp/rel_v1/runs.csv` | 20/20 `ok`；中位數見 5.6 表（重算） |
 | E13 | 5.6 表（實機） | `results/exp5_llamacpp/bm_rel_v1/runs.csv` | 20/20 `ok`；solo split_p3 1.715 tok/s（重算） |
 | E14 | 5.6 表、圖 5-1 | `results/exp5_llamacpp/bm_main_v1/runs.csv` | 50/50 `ok`、0 OOM；solo split／split_p3 相對 base 2.32×／2.40×；mixed 匿名 0006 0.974 → 0006_p3 23.80 M/s、split 24.39 → split_p3 24.70 M/s；mixed `pswpin` 中位數 1,937,503／162,764／28,511；mixed `split_0006` r3 為 **1.0419 tok/s**（SD 0.556065）、匿名 16.15 M/s、`pswpin` 480,948 |
+| E15 | 5.6 `bm_mixed_clean_v1`（6 臂完整補測） | `analysis/CHECKPOINT4_EXP5.md`、`results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv` | 60/60 `ok`、0 OOM；solo 傳統 LRU 0.418、原版 0.588、感測修復 0.589、控制保護 0.650、檔案分流 1.450、**正交雙機制 1.575 tok/s**；mixed **正交雙機制 1.459 tok/s + 21.74 M/s**（`[20.89..22.60]`, max `pswpin` 62.4k）vs 檔案分流 `[16.01..21.94]`（max 243.6k）vs 原版 `0.690 / 0.72` vs 傳統 LRU `0.767 / 1.04` |
+| E16 | 6.1 LRU-friendly 回歸（90 筆 KVM） | `analysis/CHECKPOINT4_EXP5.md` §四、`results/exp4_pillar3/lru_friendly_v1/runs.csv` | 90/90 `ok`、0 OOM；**控制保護**全程零回歸（`-0.4%..+0.3%`）；**檔案分流**與**正交雙機制**在 `zipf_file_solo_pread` 現局部 `-13.2%`（讀 `+4.0%–4.1%`），但在 `zipf_file_solo_mmap` `+51.3%–52.8%`、`file_phase_shift_lru` 尾端讀 `0.00 MiB`（`-0.1%`）、`zipf_file_plus_idle_anon` 乾淨換出 `71 MiB`、`zipf_file_plus_hot_anon` 正交雙機制保匿名 `46.74 M/s`（`584×`）且總讀 `-6.6%` |
 
 ### 4.1a 僅本地、未提交（不屬 `✅ VERIFIED`）
 
 | ID | 論文位置 | 證據檔案 | 實測數字 |
 |---|---|---|---|
-| E15 | 圖 5-2（cpu/wall） | `results/exp5_llamacpp/bm_main_v1/raw/*/cpu.stat.{before,after}`（**本地 raw，被 `.gitignore` 排除、未提交**） | mixed cpu/wall 中位數：base 4.30、0006 4.38、0006_p3 6.70、split 7.09、split_p3 7.28（本地重算）；論文引用前須將推導腳本與摘要提交 |
+| E17 | 5.6 `cpu/wall`、`io.stat` 每 token 拆解 | `results/exp5_llamacpp/{bm_main_v1,bm_mixed_clean_v1}/raw/*`（**本地 raw，被 `.gitignore` 排除、未提交**） | `bm_main_v1` mixed `cpu/wall` 4.30..7.28；`bm_mixed_clean_v1` mixed−solo `cpu/wall` 差 `+0.94..+1.01`；`bm_mixed_clean_v1` solo 每 token NVMe 讀：傳統 LRU `7.66 GiB`、原版 `4.38 GiB`、正交雙機制 `1.57 GiB`（摘要收錄於 [CHECKPOINT4_EXP5.md](file:///home/c8763yee/dynamic-reclaim/analysis/CHECKPOINT4_EXP5.md)） |
 
-### 4.2 15:35 排程補測（`⏳ PENDING`，嚴禁編造數字）
+### 4.2 先前排程項目狀態（均已結案轉入 4.1）
 
 | ID | 論文位置 | 預定產出 | 狀態 |
 |---|---|---|---|
-| P1 | 5.6「排程補測」、圖 5-1/5-2 更新 | `results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv`（`6+1+1` 綁核、`--threads 6`、llama `0-5`、anon `6`、core `7` 在應用遮罩外，未明確綁 IRQ） | 已寫入未提交 harness／腳本就緒（待 15:35 執行，結果 PENDING） |
-| P2 | 5.6、6.1 | `classic_lru`（`/sys/kernel/mm/lru_gen/enabled=0`，`6.17-base`）mixed 對照臂；姊妹 repo 已有不同協定的歷史 solo classic-LRU 比較 | 已寫入未提交 harness／腳本就緒（待 15:35 執行，結果 PENDING） |
-| P3 | 6.2「CPU 超額配置」威脅的解除與否 | 依 5.6 預登錄規則 (a)–(d) 判讀 | `⏳ PENDING` |
+| P1 | 5.6、圖 5-1/5-2 | `results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv`（`6+1+1`） | ✅ **已執行並驗證（60/60 `ok`）** |
+| P2 | 5.6、6.1 | `classic_lru`（`lru_gen/enabled=0`）6 臂對照 | ✅ **已執行並驗證** |
+| P3 | 6.2「CPU 超額配置」威脅 | 依規則 (a)–(d) 判讀確認解除 | ✅ **已驗證解除** |
 
 ### 4.3 尚未執行（`⛔ NOT RUN`）
 

@@ -92,6 +92,7 @@ else
     cp "$proj/$bench" "$root/proj/$exp/"
 fi
 cc -O2 -Wall -Wextra -Werror -pthread "$proj/tools/zipf_anon_steady.c" -lm -o "$root/proj/tools/zipf_anon_steady"
+cc -O2 -Wall -Wextra -Werror -pthread "$proj/tools/zipf_file_steady.c" -lm -o "$root/proj/tools/zipf_file_steady"
 cc -O2 -Wall -Wextra -Werror -pthread "$proj/tools/loopread_steady.c" -o "$root/proj/tools/loopread_steady"
 ldd "$root"/usr/bin/* "$root"/proj/tools/*_steady "$root$stdlib"/lib-dynload/*.so |
     awk '$2 == "=>" && $3 ~ /^\// {print $3} $1 ~ /^\// && NF == 2 {print $1}' |

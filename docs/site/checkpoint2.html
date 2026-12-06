@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Checkpoint 2 實證 — Linux MGLRU 論文與實證文件 (dynamic-reclaim)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b5bdb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='15' font-family='monospace' fill='white'%3EM%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-2: #f1f4f9;
+      --text: #1b2230;
+      --text-muted: #596579;
+      --border: #dfe4ec;
+      --accent: #3b5bdb;
+      --accent-soft: rgba(59, 91, 219, 0.10);
+      --outline: #e11d48;
+      --outline-soft: rgba(225, 29, 72, 0.11);
+      --proposal: #3b5bdb;
+      --proposal-soft: rgba(59, 91, 219, 0.12);
+      --charts: #db2777;
+      --charts-soft: rgba(219, 39, 119, 0.11);
+      --architecture: #0ca678;
+      --architecture-soft: rgba(12, 166, 120, 0.12);
+      --design0008: #0284c7;
+      --design0008-soft: rgba(2, 132, 199, 0.12);
+      --checkpoint1: #d97706;
+      --checkpoint1-soft: rgba(217, 119, 6, 0.12);
+      --checkpoint2: #7c3aed;
+      --checkpoint2-soft: rgba(124, 58, 237, 0.12);
+      --checkpoint3: #059669;
+      --checkpoint3-soft: rgba(5, 150, 105, 0.12);
+      --checkpoint4: #0891b2;
+      --checkpoint4-soft: rgba(8, 145, 178, 0.12);
+      --code-bg: #eef2f7;
+      --blockquote-bg: #f3f6fc;
+      --shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      --base-size: 16px;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0e1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --text: #e6edf3;
+      --text-muted: #9ba7b4;
+      --border: #2c3543;
+      --accent: #748ffc;
+      --accent-soft: rgba(116, 143, 252, 0.14);
+      --outline: #fb7185;
+      --outline-soft: rgba(251, 113, 133, 0.16);
+      --proposal: #748ffc;
+      --proposal-soft: rgba(116, 143, 252, 0.16);
+      --charts: #f472b6;
+      --charts-soft: rgba(244, 114, 182, 0.15);
+      --architecture: #38d9a9;
+      --architecture-soft: rgba(56, 217, 169, 0.14);
+      --design0008: #38bdf8;
+      --design0008-soft: rgba(56, 189, 248, 0.15);
+      --checkpoint1: #fbbf24;
+      --checkpoint1-soft: rgba(251, 191, 36, 0.14);
+      --checkpoint2: #c084fc;
+      --checkpoint2-soft: rgba(192, 132, 252, 0.14);
+      --checkpoint3: #34d399;
+      --checkpoint3-soft: rgba(52, 211, 153, 0.15);
+      --checkpoint4: #22d3ee;
+      --checkpoint4-soft: rgba(34, 211, 238, 0.15);
+      --code-bg: #222a36;
+      --blockquote-bg: #1a2232;
+      --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: var(--base-size); scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      line-height: 1.75;
+      padding-bottom: 4.5rem;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.95rem 1.2rem;
+    }
+    .topbar-inner {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .title-block h1 { margin: 0; font-size: 1.22rem; line-height: 1.35; }
+    .meta-line { margin-top: 0.25rem; font-size: 0.8rem; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.38rem 0.68rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 36px;
+    }
+    .ctrl-btn[aria-pressed="true"] {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .tabs-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 0.48rem 1rem;
+    }
+    .tabs {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      gap: 0.48rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      appearance: none;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 0.42rem 0.9rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+    }
+    .tab-btn:hover { border-color: var(--accent); color: var(--text); }
+    .tab-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: 0.8; }
+    .tab-btn[aria-current="page"] { color: var(--text); background: var(--accent-soft); border-color: var(--accent); }
+    .tab-btn[data-tab="outline"][aria-current="page"] { color: var(--outline); background: var(--outline-soft); border-color: var(--outline); }
+    .tab-btn[data-tab="proposal"][aria-current="page"] { color: var(--proposal); background: var(--proposal-soft); border-color: var(--proposal); }
+    .tab-btn[data-tab="charts"][aria-current="page"] { color: var(--charts); background: var(--charts-soft); border-color: var(--charts); }
+    .tab-btn[data-tab="architecture"][aria-current="page"] { color: var(--architecture); background: var(--architecture-soft); border-color: var(--architecture); }
+    .tab-btn[data-tab="design0008"][aria-current="page"] { color: var(--design0008); background: var(--design0008-soft); border-color: var(--design0008); }
+    .tab-btn[data-tab="checkpoint1"][aria-current="page"] { color: var(--checkpoint1); background: var(--checkpoint1-soft); border-color: var(--checkpoint1); }
+    .tab-btn[data-tab="checkpoint2"][aria-current="page"] { color: var(--checkpoint2); background: var(--checkpoint2-soft); border-color: var(--checkpoint2); }
+    .tab-btn[data-tab="checkpoint3"][aria-current="page"] { color: var(--checkpoint3); background: var(--checkpoint3-soft); border-color: var(--checkpoint3); }
+    .tab-btn[data-tab="checkpoint4"][aria-current="page"] { color: var(--checkpoint4); background: var(--checkpoint4-soft); border-color: var(--checkpoint4); }
+
+    main { max-width: 980px; margin: 0 auto; padding: 1.15rem 1rem; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem 1.6rem;
+      margin-bottom: 1.25rem;
+      box-shadow: var(--shadow);
+    }
+    .panel[hidden] { display: none; }
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding-bottom: 0.75rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .badge { font-size: 0.82rem; font-weight: 700; padding: 0.24rem 0.7rem; border-radius: 999px; }
+    .badge-outline { color: var(--outline); background: var(--outline-soft); }
+    .badge-proposal { color: var(--proposal); background: var(--proposal-soft); }
+    .badge-charts { color: var(--charts); background: var(--charts-soft); }
+    .badge-architecture { color: var(--architecture); background: var(--architecture-soft); }
+    .badge-design0008 { color: var(--design0008); background: var(--design0008-soft); }
+    .badge-checkpoint1 { color: var(--checkpoint1); background: var(--checkpoint1-soft); }
+    .badge-checkpoint2 { color: var(--checkpoint2); background: var(--checkpoint2-soft); }
+    .badge-checkpoint3 { color: var(--checkpoint3); background: var(--checkpoint3-soft); }
+    .badge-checkpoint4 { color: var(--checkpoint4); background: var(--checkpoint4-soft); }
+    .panel-sub { font-size: 0.78rem; color: var(--text-muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+    .toc-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
+      margin-bottom: 1.2rem;
+      font-size: 0.88rem;
+    }
+    .toc-box summary { font-weight: 700; cursor: pointer; color: var(--text); }
+    .toc-box ul { margin: 0.45rem 0 0.2rem; padding-left: 1.25rem; }
+    .toc-box li { margin: 0.2rem 0; }
+    .toc-box a { text-decoration: none; }
+
+    .rendered-md h1 { font-size: 1.45rem; margin: 0.4rem 0 0.8rem; line-height: 1.35; }
+    .rendered-md h2 {
+      font-size: 1.18rem;
+      margin: 1.6rem 0 0.65rem;
+      padding-left: 0.6rem;
+      border-left: 3px solid var(--accent);
+    }
+    .panel[data-page="outline"] .rendered-md h2 { border-left-color: var(--outline); }
+    .panel[data-page="proposal"] .rendered-md h2 { border-left-color: var(--proposal); }
+    .panel[data-page="charts"] .rendered-md h2 { border-left-color: var(--charts); }
+    .panel[data-page="architecture"] .rendered-md h2 { border-left-color: var(--architecture); }
+    .panel[data-page="design0008"] .rendered-md h2 { border-left-color: var(--design0008); }
+    .panel[data-page="checkpoint1"] .rendered-md h2 { border-left-color: var(--checkpoint1); }
+    .panel[data-page="checkpoint2"] .rendered-md h2 { border-left-color: var(--checkpoint2); }
+    .panel[data-page="checkpoint3"] .rendered-md h2 { border-left-color: var(--checkpoint3); }
+    .panel[data-page="checkpoint4"] .rendered-md h2 { border-left-color: var(--checkpoint4); }
+    .rendered-md h3 { font-size: 1.03rem; margin: 1.2rem 0 0.45rem; }
+    .headerlink { opacity: 0; margin-left: 0.4rem; text-decoration: none; font-size: 0.85em; color: var(--text-muted); }
+    h1:hover .headerlink, h2:hover .headerlink, h3:hover .headerlink { opacity: 0.75; }
+
+    p { margin: 0.6rem 0; }
+    ul, ol { margin: 0.5rem 0 0.85rem; padding-left: 1.4rem; }
+    li { margin: 0.38rem 0; }
+    blockquote {
+      margin: 0.9rem 0;
+      padding: 0.75rem 1rem;
+      background: var(--blockquote-bg);
+      border-left: 4px solid var(--accent);
+      border-radius: 0 10px 10px 0;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.87em;
+      background: var(--code-bg);
+      padding: 0.12em 0.38em;
+      border-radius: 5px;
+    }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+    pre code { background: transparent; padding: 0; }
+    .raw-md { font-size: 0.84rem; white-space: pre-wrap; word-break: break-word; }
+    a { color: var(--accent); text-underline-offset: 2px; word-break: break-word; }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 0.85rem 0 1.1rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; line-height: 1.55; min-width: 520px; }
+    th, td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { background: var(--surface-2); font-weight: 700; }
+    tr:last-child td { border-bottom: none; }
+
+    .mermaid-wrap {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      margin: 1rem 0;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .mermaid { min-width: 320px; }
+    .math-block { margin: 0.9rem 0; overflow-x: auto; text-align: center; }
+
+    .charts-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.75rem 1rem 1rem;
+      margin-bottom: 1.35rem;
+    }
+    .charts-box > summary {
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--text);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .charts-all-link { font-size: 0.84rem; font-weight: 600; text-decoration: none; }
+    .charts-grid { display: flex; flex-direction: column; gap: 1rem; margin-top: 0.85rem; }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1rem;
+    }
+    .chart-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.65rem;
+    }
+    .chart-card-title { margin: 0; font-size: 1rem; color: var(--text); }
+    .chart-dl {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 0.22rem 0.6rem;
+      border-radius: 7px;
+    }
+    .chart-dl:hover { border-color: var(--accent); color: var(--accent); }
+    .chart-frame { width: 100%; overflow-x: auto; }
+    .chart-svg { width: 100%; height: auto; min-width: 560px; display: block; }
+    html[data-theme="light"] .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+    }
+    html[data-theme="dark"] .chart-svg {
+      --c-bg: #161b22;
+      --c-surface: #1f2630;
+      --c-text: #e6edf3;
+      --c-muted: #9ba7b4;
+      --c-grid: #2c3543;
+      --c-axis: #64748b;
+      --c-border: #303a49;
+      --c-badge-bg: #3b121f;
+      --c-badge-fg: #fda4af;
+    }
+    .chart-caption { margin: 0.65rem 0 0.25rem; font-size: 0.9rem; color: var(--text); }
+    .chart-caveat { margin: 0; font-size: 0.82rem; color: var(--text-muted); }
+
+    .back-top {
+      position: fixed;
+      right: 1rem;
+      bottom: 1rem;
+      z-index: 40;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 0.55rem 0.9rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .back-top.visible { opacity: 1; pointer-events: auto; }
+
+    @media (max-width: 640px) {
+      .panel { padding: 1rem 0.95rem; }
+    }
+    @media print {
+      .topbar .controls, .tabs-wrap, .back-top, .toc-box { display: none !important; }
+      .panel { display: block !important; box-shadow: none; border: none; padding: 0; page-break-after: always; }
+      body { background: #fff; color: #000; padding-bottom: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="title-block">
+        <h1>Linux MGLRU 碩士論文大綱、企劃書與系統架構</h1>
+        <div class="meta-line">
+          <span>專案：<code>dynamic-reclaim</code></span>
+          <span>·</span>
+          <span>2026-12-06（各分頁獨立 HTML 版）</span>
+        </div>
+      </div>
+      <div class="controls" aria-label="閱讀設定">
+        <button class="ctrl-btn" id="rawToggle" type="button" aria-pressed="false" title="切換渲染檢視或原始 Markdown 語法">原始 MD</button>
+        <button class="ctrl-btn" id="fontDec" type="button" title="縮小字體">A-</button>
+        <button class="ctrl-btn" id="fontInc" type="button" title="放大字體">A+</button>
+        <button class="ctrl-btn" id="themeToggle" type="button" title="切換深色／淺色模式">主題</button>
+        <button class="ctrl-btn" id="printBtn" type="button" title="列印或存成 PDF">列印</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs-wrap" aria-label="文件切換">
+    <div class="tabs">
+      <a class="tab-btn" href="outline.html" data-tab="outline">
+        <span class="tab-dot"></span>論文大綱
+      </a>
+      <a class="tab-btn" href="proposal.html" data-tab="proposal">
+        <span class="tab-dot"></span>論文企劃書
+      </a>
+      <a class="tab-btn" href="charts.html" data-tab="charts">
+        <span class="tab-dot"></span>效能圖表
+      </a>
+      <a class="tab-btn" href="architecture.html" data-tab="architecture">
+        <span class="tab-dot"></span>系統架構設計
+      </a>
+      <a class="tab-btn" href="design0008.html" data-tab="design0008">
+        <span class="tab-dot"></span>支柱三設計
+      </a>
+      <a class="tab-btn" href="checkpoint1.html" data-tab="checkpoint1">
+        <span class="tab-dot"></span>Checkpoint 1 實證
+      </a>
+      <a class="tab-btn" href="checkpoint2.html" data-tab="checkpoint2" aria-current="page">
+        <span class="tab-dot"></span>Checkpoint 2 實證
+      </a>
+      <a class="tab-btn" href="checkpoint3.html" data-tab="checkpoint3">
+        <span class="tab-dot"></span>Checkpoint 3 實證
+      </a>
+      <a class="tab-btn" href="checkpoint4.html" data-tab="checkpoint4">
+        <span class="tab-dot"></span>Checkpoint 4 實證
+      </a>
+    </div>
+  </nav>
+
+  <main>
+    <section class="panel" id="panel-checkpoint2" data-page="checkpoint2">
+      <div class="panel-header">
+        <span class="badge badge-checkpoint2">Stage 2 實測</span>
+        <span class="panel-sub">analysis/CHECKPOINT2_STAGE2.md · Exp 2 歸因、Exp 3 互補失效與支柱三決策</span>
+      </div>
+      <details class="toc-box" open>
+        <summary>目錄導覽</summary>
+        <div class="toc">
+<ul>
+<li><a href="#exp-2pid">一、Exp 2｜PID 平衡式與匿名頁回收路徑</a><ul>
+<li><a href="#sw100">平衡式只在 sw=100 通過</a></li>
+<li><a href="#pi0">pi=0 的匿名頁來源與世代跳過率</a></li>
+<li><a href="#pi1">pi=1 在八個條件都提高中位數，恢復幅度隨原始模式而變</a></li>
+</ul>
+</li>
+<li><a href="#exp-3-oracle">二、Exp 3｜檔案容量轉折與 Oracle 比較</a><ul>
+<li><a href="#r">跨 r 的工作集轉折</a></li>
+<li><a href="#192-mib">固定工作集的配額掃描在 192 MiB 前仍有讀取量收益</a></li>
+<li><a href="#oracle_64m-90">同時達到 oracle_64m 雙指標 90% 的策略</a></li>
+</ul>
+</li>
+<li><a href="#0008gono-go">三、支柱三 0008｜Go／No-Go 與設計空間</a><ul>
+<li><a href="#ratio_r-swappiness">先做哪些 (ratio_r, swappiness)</a></li>
+<li><a href="#_1">原型應驗證的設計選擇</a></li>
+</ul>
+</li>
+</ul>
+</div>
+
+      </details>
+      <details class="charts-box" open>
+        <summary><span>相關效能比較圖表（2 張）</span><a class="charts-all-link" href="charts.html">檢視全部 7 張效能圖表 →</a></summary>
+        <div class="charts-grid">
+        <article class="chart-card" id="chart-exp2_symmetric_causality">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Exp 2｜雙向三臂訊號封鎖因果驗證</h3>
+            <a class="chart-dl" href="charts/exp2_symmetric_causality.svg" download="exp2_symmetric_causality.svg">下載 SVG</a>
+          </div>
+          <div class="chart-frame">
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 400" role="img" aria-label="Exp 2 雙向三臂訊號封鎖因果驗證">
+  <title>Exp 2 雙向三臂訊號封鎖因果驗證</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="920" height="400" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 2｜雙向三臂訊號封鎖因果驗證（診斷儀表核心，120 筆，n=5／柱，對數尺度）</text>
+<text class="c-sub" x="28" y="49">封鎖檔案重讀訊號使 8/8 組全數恢復 42.2M–43.5M /s；反向封鎖匿名訊號使 8/8 組全面崩潰至 24.1k–27.4k /s</text>
+<rect x="28.0" y="62.0" width="11" height="11" rx="2.5" fill="#64748b"/><text class="c-axis-lbl" x="43.0" y="71.0">原始雙向回饋</text><rect x="268.0" y="62.0" width="11" height="11" rx="2.5" fill="#0284c7"/><text class="c-axis-lbl" x="283.0" y="71.0">封鎖檔案訊號（僅留匿名）</text><rect x="508.0" y="62.0" width="11" height="11" rx="2.5" fill="#e11d48"/><text class="c-axis-lbl" x="523.0" y="71.0">封鎖匿名訊號（僅留檔案）</text>
+<rect class="c-panel" x="76" y="86" width="816" height="234" rx="4"/>
+<line class="c-grid" x1="76" y1="320.0" x2="892" y2="320.0"/>
+<text class="c-tick" x="68" y="323.5" text-anchor="end">10k</text>
+<line class="c-grid" x1="76" y1="261.5" x2="892" y2="261.5"/>
+<text class="c-tick" x="68" y="265.0" text-anchor="end">100k</text>
+<line class="c-grid" x1="76" y1="203.0" x2="892" y2="203.0"/>
+<text class="c-tick" x="68" y="206.5" text-anchor="end">1M</text>
+<line class="c-grid" x1="76" y1="144.5" x2="892" y2="144.5"/>
+<text class="c-tick" x="68" y="148.0" text-anchor="end">10M</text>
+<line class="c-grid" x1="76" y1="86.0" x2="892" y2="86.0"/>
+<text class="c-tick" x="68" y="89.5" text-anchor="end">100M</text>
+<text class="c-axis-lbl" transform="rotate(-90 22 203.0)" x="22" y="203.0" text-anchor="middle">匿名工作集吞吐量 (accesses/s, log10)</text>
+<text class="c-axis-lbl" x="127.0" y="338" text-anchor="middle">sw=30</text>
+<text class="c-val-muted" x="127.0" y="351" text-anchor="middle">原感測</text>
+<rect x="91.5" y="108.4" width="21.0" height="211.6" rx="2.5" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="102.0" y="103.4" text-anchor="middle">41.4M</text>
+<rect x="116.5" y="107.7" width="21.0" height="212.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="127.0" y="100.0" text-anchor="middle">42.6M</text>
+<rect x="141.5" y="294.4" width="21.0" height="25.6" rx="2.5" fill="#e11d48" fill-opacity="0.88"/>
+<text class="c-val" x="152.0" y="290.4" text-anchor="middle">27.4k</text>
+<text class="c-axis-lbl" x="229.0" y="338" text-anchor="middle">sw=30</text>
+<text class="c-val-muted" x="229.0" y="351" text-anchor="middle">含修復</text>
+<rect x="193.5" y="113.1" width="21.0" height="206.9" rx="2.5" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="204.0" y="108.1" text-anchor="middle">34.4M</text>
+<rect x="218.5" y="107.3" width="21.0" height="212.7" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="229.0" y="100.0" text-anchor="middle">43.3M</text>
+<rect x="243.5" y="294.9" width="21.0" height="25.1" rx="2.5" fill="#e11d48" fill-opacity="0.88"/>
+<text class="c-val" x="254.0" y="290.9" text-anchor="middle">26.8k</text>
+<text class="c-axis-lbl" x="331.0" y="338" text-anchor="middle">sw=60</text>
+<text class="c-val-muted" x="331.0" y="351" text-anchor="middle">原感測</text>
+<rect x="295.5" y="107.7" width="21.0" height="212.3" rx="2.5" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="306.0" y="102.7" text-anchor="middle">42.5M</text>
+<rect x="320.5" y="107.6" width="21.0" height="212.4" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="331.0" y="100.0" text-anchor="middle">42.7M</text>
+<rect x="345.5" y="297.7" width="21.0" height="22.3" rx="2.5" fill="#e11d48" fill-opacity="0.88"/>
+<text class="c-val" x="356.0" y="293.7" text-anchor="middle">24.1k</text>
+<text class="c-axis-lbl" x="433.0" y="338" text-anchor="middle">sw=60</text>
+<text class="c-val-muted" x="433.0" y="351" text-anchor="middle">含修復</text>
+<rect x="397.5" y="290.4" width="21.0" height="29.6" rx="2.5" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="408.0" y="286.4" text-anchor="middle">32.1k</text>
+<rect x="422.5" y="107.4" width="21.0" height="212.6" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="433.0" y="100.0" text-anchor="middle">43.0M</text>
+<rect x="447.5" y="295.5" width="21.0" height="24.5" rx="2.5" fill="#e11d48" fill-opacity="0.88"/>
+<text class="c-val" x="458.0" y="291.5" text-anchor="middle">26.2k</text>
+<text class="c-axis-lbl" x="535.0" y="338" text-anchor="middle">sw=100</text>
+<text class="c-val-muted" x="535.0" y="351" text-anchor="middle">原感測</text>
+<rect x="499.5" y="211.4" width="21.0" height="108.6" rx="2.5" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="510.0" y="207.4" text-anchor="middle">717.1k</text>
+<rect x="524.5" y="107.9" width="21.0" height="212.1" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="535.0" y="100.0" text-anchor="middle">42.2M</text>
+<rect x="549.5" y="294.7" width="21.0" height="25.3" rx="2.5" fill="#e11d48" fill-opacity="0.88"/>
+<text class="c-val" x="560.0" y="290.7" text-anchor="middle">27.0k</text>
+<text class="c-axis-lbl" x="637.0" y="338" text-anchor="middle">sw=100</text>
+<text class="c-val-muted" x="637.0" y="351" text-anchor="middle">含修復</text>
+<rect x="601.5" y="292.7" width="21.0" height="27.3" rx="2.5" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="612.0" y="288.7" text-anchor="middle">29.2k</text>
+<rect x="626.5" y="107.2" width="21.0" height="212.8" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="637.0" y="100.0" text-anchor="middle">43.5M</text>
+<rect x="651.5" y="295.1" width="21.0" height="24.9" rx="2.5" fill="#e11d48" fill-opacity="0.88"/>
+<text class="c-val" x="662.0" y="291.1" text-anchor="middle">26.6k</text>
+<text class="c-axis-lbl" x="739.0" y="338" text-anchor="middle">sw=150</text>
+<text class="c-val-muted" x="739.0" y="351" text-anchor="middle">原感測</text>
+<rect x="703.5" y="294.4" width="21.0" height="25.6" rx="2.5" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="714.0" y="290.4" text-anchor="middle">27.4k</text>
+<rect x="728.5" y="107.8" width="21.0" height="212.2" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="739.0" y="100.0" text-anchor="middle">42.5M</text>
+<rect x="753.5" y="296.3" width="21.0" height="23.7" rx="2.5" fill="#e11d48" fill-opacity="0.88"/>
+<text class="c-val" x="764.0" y="292.3" text-anchor="middle">25.4k</text>
+<text class="c-axis-lbl" x="841.0" y="338" text-anchor="middle">sw=150</text>
+<text class="c-val-muted" x="841.0" y="351" text-anchor="middle">含修復</text>
+<rect x="805.5" y="294.2" width="21.0" height="25.8" rx="2.5" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="816.0" y="290.2" text-anchor="middle">27.6k</text>
+<rect x="830.5" y="107.9" width="21.0" height="212.1" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="841.0" y="100.0" text-anchor="middle">42.3M</text>
+<rect x="855.5" y="295.8" width="21.0" height="24.2" rx="2.5" fill="#e11d48" fill-opacity="0.88"/>
+<text class="c-val" x="866.0" y="291.8" text-anchor="middle">25.9k</text>
+<text class="c-note" x="28" y="382">資料來源：results/exp2_pid_diag/stage2/runs.csv（80 筆）與 anon_ignore/runs.csv（40 筆）。各柱顯示中位數（n=5）。</text>
+</svg>
+
+          </div>
+          <p class="chart-caption">正向封鎖檔案重讀訊號後，8/8 組測試設定立即恢復 42.2M–43.5M /s（最高 1,551×）；反向封鎖匿名重讀訊號則連原本撐在高模式的低交換權重（sw=30/60）組別也全數崩至 24.1k–27.4k /s。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>使用診斷儀表核心實測。正式否證閘門判定類型選擇具雙向因果效應，但拒絕將「比例控制器對容量斷崖失明」視為唯一普遍機制。</p>
+        </article>
+        <article class="chart-card" id="chart-exp3_complementary_failure">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Exp 3｜跨檔案倍率之互補性失效</h3>
+            <a class="chart-dl" href="charts/exp3_complementary_failure.svg" download="exp3_complementary_failure.svg">下載 SVG</a>
+          </div>
+          <div class="chart-frame">
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 405" role="img" aria-label="Exp 3 跨檔案倍率互補性失效">
+  <title>Exp 3 跨檔案倍率互補性失效</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="920" height="405" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 3｜跨檔案倍率 r ∈ [0.9, 2.0] 之「互補性失效」（相對 Oracle %，sw=60）</text>
+<text class="c-sub" x="28" y="49">沒有現成單一策略能同時在整個掃描範圍通過雙 90% 門檻：原版與感測修復在 r ≤ 1.25 殺死匿名；檔案放置分流則在 r ≥ 1.5 翻船</text>
+<rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#64748b"/><text class="c-axis-lbl" x="43.0" y="72.0">原版 MGLRU</text><rect x="193.0" y="63.0" width="11" height="11" rx="2.5" fill="#d97706"/><text class="c-axis-lbl" x="208.0" y="72.0">感測對帳修復</text><rect x="358.0" y="63.0" width="11" height="11" rx="2.5" fill="#7c3aed"/><text class="c-axis-lbl" x="373.0" y="72.0">檔案放置分流</text>
+<rect class="c-panel" x="64" y="92" width="380" height="234" rx="4"/>
+<rect class="c-panel" x="514" y="92" width="380" height="234" rx="4"/>
+<text class="c-panel-title" x="254.0" y="82" text-anchor="middle">匿名運算工作集吞吐量（% of Oracle）</text>
+<text class="c-panel-title" x="704.0" y="82" text-anchor="middle">檔案快取循序吞吐量（% of Oracle，上方截斷標註溢位）</text>
+<line class="c-grid" x1="64" y1="326.0" x2="444" y2="326.0"/>
+<text class="c-tick" x="58" y="329.5" text-anchor="end">0%</text>
+<line class="c-grid" x1="64" y1="267.5" x2="444" y2="267.5"/>
+<text class="c-tick" x="58" y="271.0" text-anchor="end">30%</text>
+<line class="c-grid" x1="64" y1="209.0" x2="444" y2="209.0"/>
+<text class="c-tick" x="58" y="212.5" text-anchor="end">60%</text>
+<line class="c-grid" x1="64" y1="150.5" x2="444" y2="150.5"/>
+<text class="c-tick" x="58" y="154.0" text-anchor="end">90%</text>
+<line class="c-grid" x1="64" y1="92.0" x2="444" y2="92.0"/>
+<text class="c-tick" x="58" y="95.5" text-anchor="end">120%</text>
+<line class="c-ref" x1="64" y1="150.5" x2="444" y2="150.5"/>
+<text class="c-ref-lbl" x="70" y="146.5">90% 達標線</text>
+<line class="c-grid" x1="514" y1="326.0" x2="894" y2="326.0"/>
+<text class="c-tick" x="508" y="329.5" text-anchor="end">0%</text>
+<line class="c-grid" x1="514" y1="275.1" x2="894" y2="275.1"/>
+<text class="c-tick" x="508" y="278.6" text-anchor="end">50%</text>
+<line class="c-grid" x1="514" y1="224.3" x2="894" y2="224.3"/>
+<text class="c-tick" x="508" y="227.8" text-anchor="end">100%</text>
+<line class="c-grid" x1="514" y1="173.4" x2="894" y2="173.4"/>
+<text class="c-tick" x="508" y="176.9" text-anchor="end">150%</text>
+<line class="c-grid" x1="514" y1="122.5" x2="894" y2="122.5"/>
+<text class="c-tick" x="508" y="126.0" text-anchor="end">200%</text>
+<line class="c-ref" x1="514" y1="234.4" x2="894" y2="234.4"/>
+<text class="c-ref-lbl" x="888" y="230.4" text-anchor="end">90% 達標線</text>
+<text class="c-axis-lbl" x="102.0" y="344" text-anchor="middle">r=0.9</text>
+<text class="c-axis-lbl" x="552.0" y="344" text-anchor="middle">r=0.9</text>
+<rect x="70.5" y="325.7" width="19.0" height="1.0" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="80.0" y="321.7" text-anchor="middle">0%</text>
+<rect x="520.5" y="104.2" width="19.0" height="221.8" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-badge-txt" x="530.0" y="100.2" text-anchor="middle">~26k%</text>
+<rect x="92.5" y="325.7" width="19.0" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="102.0" y="321.7" text-anchor="middle">0%</text>
+<rect x="542.5" y="104.2" width="19.0" height="221.8" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-badge-txt" x="552.0" y="100.2" text-anchor="middle">~26k%</text>
+<rect x="114.5" y="122.2" width="19.0" height="203.8" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="124.0" y="118.2" text-anchor="middle">105%</text>
+<rect x="564.5" y="122.9" width="19.0" height="203.1" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="574.0" y="118.9" text-anchor="middle">200%</text>
+<text class="c-axis-lbl" x="178.0" y="344" text-anchor="middle">r=1.05</text>
+<text class="c-axis-lbl" x="628.0" y="344" text-anchor="middle">r=1.05</text>
+<rect x="146.5" y="325.9" width="19.0" height="1.0" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="156.0" y="321.9" text-anchor="middle">0%</text>
+<rect x="596.5" y="126.1" width="19.0" height="199.9" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="606.0" y="122.1" text-anchor="middle">196%</text>
+<rect x="168.5" y="325.9" width="19.0" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="178.0" y="321.9" text-anchor="middle">0%</text>
+<rect x="618.5" y="128.5" width="19.0" height="197.5" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="628.0" y="124.5" text-anchor="middle">194%</text>
+<rect x="190.5" y="124.4" width="19.0" height="201.6" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="200.0" y="120.4" text-anchor="middle">103%</text>
+<rect x="640.5" y="163.9" width="19.0" height="162.1" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="650.0" y="159.9" text-anchor="middle">159%</text>
+<text class="c-axis-lbl" x="254.0" y="344" text-anchor="middle">r=1.25</text>
+<text class="c-axis-lbl" x="704.0" y="344" text-anchor="middle">r=1.25</text>
+<rect x="222.5" y="145.5" width="19.0" height="180.5" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="232.0" y="141.5" text-anchor="middle">93%</text>
+<rect x="672.5" y="216.1" width="19.0" height="109.9" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="682.0" y="212.1" text-anchor="middle">108%</text>
+<rect x="244.5" y="325.9" width="19.0" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="254.0" y="321.9" text-anchor="middle">0%</text>
+<rect x="694.5" y="206.5" width="19.0" height="119.5" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="704.0" y="202.5" text-anchor="middle">117%</text>
+<rect x="266.5" y="122.5" width="19.0" height="203.5" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="276.0" y="118.5" text-anchor="middle">104%</text>
+<rect x="716.5" y="210.1" width="19.0" height="115.9" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="726.0" y="206.1" text-anchor="middle">114%</text>
+<text class="c-axis-lbl" x="330.0" y="344" text-anchor="middle">r=1.5</text>
+<text class="c-axis-lbl" x="780.0" y="344" text-anchor="middle">r=1.5</text>
+<rect x="298.5" y="140.0" width="19.0" height="186.0" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="308.0" y="136.0" text-anchor="middle">95%</text>
+<rect x="748.5" y="226.7" width="19.0" height="99.3" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="758.0" y="222.7" text-anchor="middle">98%</text>
+<rect x="320.5" y="142.2" width="19.0" height="183.8" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="330.0" y="138.2" text-anchor="middle">94%</text>
+<rect x="770.5" y="226.7" width="19.0" height="99.3" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="780.0" y="222.7" text-anchor="middle">98%</text>
+<rect x="342.5" y="325.7" width="19.0" height="1.0" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="352.0" y="321.7" text-anchor="middle">0%</text>
+<rect x="792.5" y="218.5" width="19.0" height="107.5" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="802.0" y="214.5" text-anchor="middle">106%</text>
+<text class="c-axis-lbl" x="406.0" y="344" text-anchor="middle">r=2.0</text>
+<text class="c-axis-lbl" x="856.0" y="344" text-anchor="middle">r=2.0</text>
+<rect x="374.5" y="144.1" width="19.0" height="181.9" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="384.0" y="140.1" text-anchor="middle">93%</text>
+<rect x="824.5" y="239.5" width="19.0" height="86.5" rx="2" fill="#64748b" fill-opacity="0.88"/>
+<text class="c-val" x="834.0" y="235.5" text-anchor="middle">85%</text>
+<rect x="396.5" y="147.1" width="19.0" height="178.9" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="406.0" y="143.1" text-anchor="middle">92%</text>
+<rect x="846.5" y="239.4" width="19.0" height="86.6" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="856.0" y="235.4" text-anchor="middle">85%</text>
+<rect x="418.5" y="325.8" width="19.0" height="1.0" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="428.0" y="321.8" text-anchor="middle">0%</text>
+<rect x="868.5" y="241.1" width="19.0" height="84.9" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="878.0" y="237.1" text-anchor="middle">83%</text>
+<text class="c-note" x="28" y="384">資料來源：results/exp3_oracle/stage2/runs.csv（n=5／格）。註：r=0.9 時原版與感測修復皆踢出匿名頁留住整檔（26,006% / 25,980%），匿名僅 0.17% 不及格。</text>
+</svg>
+
+          </div>
+          <p class="chart-caption">原版 MGLRU 與感測對帳修復在 r ≤ 1.25 時犧牲熱匿名工作集（0.06%–0.17% Oracle，僅原版 r=1.25 不穩）；檔案放置分流雖在 r ≤ 1.25 雙贏，卻於 r ≥ 1.5 使匿名崩至 0.16% / 0.13%；r=2.0 三者皆未同時過 90%。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>右圖在 r=0.9 對超出 230% 的原版（26,006%）與感測對帳修復（25,980%）以截斷標註處理，以便其餘 r=1.05–2.0 的 83%–200% 差異清楚可讀。</p>
+        </article>
+        </div>
+      </details>
+      <div class="rendered-md">
+<h1 id="checkpoint-2-stage-2pid">Checkpoint 2 Stage 2｜PID 歸因、容量斷崖與支柱三決策<a class="headerlink" href="#checkpoint-2-stage-2pid" title="Permanent link">#</a></h1>
+<p><strong><code>0008</code> 原型與消融驗證有條件 Go。</strong> 首要測點是 <code>(ratio_r=2.0, swappiness=60)</code>，三個現有策略都未達 <code>oracle_64m</code> 的雙指標 90%。<code>(1.25, 100–150)</code> 適合驗證能否抑制高 <code>swappiness</code> 的匿名頁交換抖動，這裡的 Stage 2 證據來自 Exp 2 的診斷介入。對全面啟用 <code>0008</code>、以及把 PID 對容量斷崖失明視為普遍主因，判定 <strong>No-Go</strong>。Exp 2 正式閘門為 <code>REJECT_PID_CLIFF_BLINDNESS</code>，Exp 3 容量斷崖閘門為 <code>INSUFFICIENT_DATA</code>。</p>
+<p>Exp 2 納入 80 次量測，每個 <code>recheck_shadow</code> × <code>pid_ignore_file_type_ctrl</code> × <code>swappiness</code> 組合各 5 次。Exp 3 納入主矩陣 100 次與配額掃描 24 次，分別每組 5 次、3 次。兩實驗皆使用 <code>stock</code> 觀測、循序 <code>mmap</code>、3 秒預熱與 20 秒量測，沒有因狀態、OOM 或分組欄位排除的資料。共用條件為 256 MiB 記憶體上限、64 MiB 匿名工作集與 256 MiB swap 上限。Exp 2 的檔案工作集固定 320 MiB，相當於 Exp 3 的 <code>r=1.25</code>。Exp 3 只測 <code>sw=60</code>，依策略使用各自的核心與 cgroup 配置。兩個實驗的證據需依各自的介入方式解讀。下文的吞吐量比較使用組內中位數，頁數與事件比率使用組內加總。結果描述這批重複量測，沒有估計統計信賴區間。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp2_report.md" target="_blank" rel="noopener noreferrer">Exp 2 Markdown</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp2_report.json" target="_blank" rel="noopener noreferrer">Exp 2 JSON</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp3_report.md" target="_blank" rel="noopener noreferrer">Exp 3 Markdown</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp3_report.json" target="_blank" rel="noopener noreferrer">Exp 3 JSON</a></p>
+<h2 id="exp-2pid">一、Exp 2｜PID 平衡式與匿名頁回收路徑<a class="headerlink" href="#exp-2pid" title="Permanent link">#</a></h2>
+<h3 id="sw100">平衡式只在 <code>sw=100</code> 通過<a class="headerlink" href="#sw100" title="Permanent link">#</a></h3>
+<p>下表把 <code>pi=0</code> 每次量測的 <code>r_anon_pid / r_file_pid</code> 取中位數，再列出分析器逐次比較所得的通過數。理論值為 <span class="math-inline">$q=\text{sw}/(200-\text{sw})$</span>，每次量測須落在 <span class="math-inline">$[0.7q,1.3q]$</span>。觀測比值中位數依 JSON 的 <code>observed_over_expected.median × q</code> 換算，保留原本逐次配對的分母。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: right;">sw</th>
+<th style="text-align: right;">理論比值</th>
+<th style="text-align: right;">±30% 範圍</th>
+<th style="text-align: right;"><code>recheck=0</code> 觀測中位數</th>
+<th style="text-align: right;">通過</th>
+<th style="text-align: right;"><code>recheck=1</code> 觀測中位數</th>
+<th style="text-align: right;">通過</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">30</td>
+<td style="text-align: right;">0.1765</td>
+<td style="text-align: right;">0.1235–0.2294</td>
+<td style="text-align: right;">29.1202</td>
+<td style="text-align: right;">0/5</td>
+<td style="text-align: right;">2.8986</td>
+<td style="text-align: right;">0/5</td>
+</tr>
+<tr>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">0.4286</td>
+<td style="text-align: right;">0.3000–0.5571</td>
+<td style="text-align: right;">38.3314</td>
+<td style="text-align: right;">0/5</td>
+<td style="text-align: right;">0.5903</td>
+<td style="text-align: right;">0/5</td>
+</tr>
+<tr>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">1.0000</td>
+<td style="text-align: right;">0.7000–1.3000</td>
+<td style="text-align: right;">0.8297</td>
+<td style="text-align: right;">5/5</td>
+<td style="text-align: right;">0.8013</td>
+<td style="text-align: right;">5/5</td>
+</tr>
+<tr>
+<td style="text-align: right;">150</td>
+<td style="text-align: right;">3.0000</td>
+<td style="text-align: right;">2.1000–3.9000</td>
+<td style="text-align: right;">0.9907</td>
+<td style="text-align: right;">0/5</td>
+<td style="text-align: right;">1.2104</td>
+<td style="text-align: right;">0/5</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>理論式描述逐次決策的近似分界。</strong> 實際 <code>positive_ctrl_err()</code> 在 <code>file.refaulted &lt; MIN_LRU_BATCH</code> 時直接選 file，否則比較 <code>file.refaulted × (anon.total + MIN_LRU_BATCH) × sw</code> 與 <code>(anon.refaulted + 1) × file.total × (200 − sw)</code>，左側小於等於右側時選 file。<code>+1</code> 與分母補批次項在匿名樣本稀少時可能改變分界。報表的兩個 <code>r_*_pid</code> 各自使用樣本值加總後相除，沒有每次決策的四項聯合輸入，無法量化平滑項各自造成多少偏差。即使 <code>sw=100</code> 全數通過，匿名吞吐量中位數仍只有 717,134 /s（<code>recheck=0</code>）與 29,247.5 /s（<code>recheck=1</code>）。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/exp2_pid_diag/0007-mm-mglru-pid-diag.patch" target="_blank" rel="noopener noreferrer">0007 診斷補丁</a> · 實測核心比較式 (<code>/var/tmp/mglru7-diag-build/mm/vmscan.c:3281</code>)</li>
+<li><strong><code>sw=30、60</code> 的高吞吐量模式會拉高觀測比值。</strong> <code>pi=0</code> 下，全組短路率依 <code>recheck=0／1</code> 分別是 <code>sw=30</code> 的 9.60%／8.97% 與 <code>sw=60</code> 的 13.46%／3.25%。在 <code>recheck=1, sw=60</code>，唯一的高模式達 41.04 M accesses/s，<code>r_file_pid=0.008947</code>，短路率 18.02%。另 4 次約 31–32 k accesses/s，<code>r_file_pid=0.259845–0.278581</code>，短路皆為 0，仍全數超出容許上限。短路與高模式共現，低模式的偏差也確實存在。<code>sw=30</code> 對照同樣呈現高、低模式，且 <code>recheck=1</code> 有一筆介於兩模式的 34.38 M accesses/s。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp2_report.json" target="_blank" rel="noopener noreferrer">Exp 2 JSON</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp2_pid_diag/stage2/runs.csv" target="_blank" rel="noopener noreferrer">Exp 2 runs.csv</a></li>
+<li><strong><code>sw=150</code> 的偏差方向相反。</strong> 兩個 <code>pi=0</code> 組的觀測值分別只有理論的 0.330×、0.403×，短路率只有 0.20%、1.13%，所有重複都處在約 25.5–28.2 k accesses/s 的低吞吐量。這組不符合以高模式或大量短路解釋偏差的型態。大量匿名頁由 PID 直接選中，且 swap 計數很高，符合匿名交換抖動下的持續偏向。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp2_report.json" target="_blank" rel="noopener noreferrer">Exp 2 JSON</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp2_pid_diag/stage2/runs.csv" target="_blank" rel="noopener noreferrer">Exp 2 runs.csv</a></li>
+</ul>
+<h3 id="pi0"><code>pi=0</code> 的匿名頁來源與世代跳過率<a class="headerlink" href="#pi0" title="Permanent link">#</a></h3>
+<p><code>0007</code> 對回收掃描隔離的匿名頁與來自 <code>fallback_file_to_anon</code> 的子集各自計數。PID 直接選中頁數取兩計數的差。括號內百分比的分母皆為該組隔離匿名頁總數。最後一欄的分母是 <code>type_pick_anon + fallback_file_to_anon</code>，代表匿名掃描嘗試次數的代理值。事件率可以描述回收路徑，頁來源占比則依頁數加總。分析器把缺少的冷啟動頁數在 3 秒預熱條件下視為 0，Stage 2 沒有冷啟動組可交叉驗證。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: right;">recheck</th>
+<th style="text-align: right;">sw</th>
+<th style="text-align: right;">PID 直接選中頁數</th>
+<th style="text-align: right;">file→anon fallback 頁數</th>
+<th style="text-align: right;"><code>anon_min_gens_skip</code> 事件／嘗試</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">30</td>
+<td style="text-align: right;">837,805（14.05%）</td>
+<td style="text-align: right;">5,123,533（85.95%）</td>
+<td style="text-align: right;">28 / 168,621（0.0166%）</td>
+</tr>
+<tr>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">930,367（12.82%）</td>
+<td style="text-align: right;">6,324,295（87.18%）</td>
+<td style="text-align: right;">51 / 189,819（0.0269%）</td>
+</tr>
+<tr>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">2,712,087（87.26%）</td>
+<td style="text-align: right;">396,066（12.74%）</td>
+<td style="text-align: right;">1,498 / 729,268（0.2054%）</td>
+</tr>
+<tr>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">150</td>
+<td style="text-align: right;">2,888,059（98.06%）</td>
+<td style="text-align: right;">57,053（1.94%）</td>
+<td style="text-align: right;">1,664 / 1,049,367（0.1586%）</td>
+</tr>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">30</td>
+<td style="text-align: right;">893,189（15.33%）</td>
+<td style="text-align: right;">4,933,154（84.67%）</td>
+<td style="text-align: right;">15 / 166,014（0.0090%）</td>
+</tr>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">1,899,306（49.62%）</td>
+<td style="text-align: right;">1,928,239（50.38%）</td>
+<td style="text-align: right;">389 / 315,092（0.1235%）</td>
+</tr>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">2,782,041（96.34%）</td>
+<td style="text-align: right;">105,621（3.66%）</td>
+<td style="text-align: right;">1,262 / 792,073（0.1593%）</td>
+</tr>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">150</td>
+<td style="text-align: right;">2,767,287（96.01%）</td>
+<td style="text-align: right;">115,070（3.99%）</td>
+<td style="text-align: right;">1,003 / 925,884（0.1083%）</td>
+</tr>
+</tbody>
+</table></div>
+<p>合併所有 <code>pi=0</code> 組，fallback 隔離 18,983,031 / 34,693,172 頁（54.72%），PID 直接選中占 45.28%，世代下限跳過為 5,910 / 4,336,138 次（0.1363%）。分組結果顯示明顯的 <code>sw</code> 差異。<code>recheck=1, sw=60</code> 的 50.38% 也不能代表典型低模式。原始計數中，seed 1 的低模式僅有 93,522 / 547,764 頁來自 fallback，seed 2 的高模式則有 1,535,366 / 1,655,772 頁。每組的 <code>anon_min_gens_skip</code> 都低於 0.21%，沒有跡象顯示這個世代下限是主要瓶頸。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp2_report.md" target="_blank" rel="noopener noreferrer">Exp 2 Markdown</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp2_report.json" target="_blank" rel="noopener noreferrer">Exp 2 JSON</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp2_pid_diag/stage2/raw/6.17-diag-rs1-pi0-sw60-p3-stock-s1-862c4d/pid_diag_stats.measure_end" target="_blank" rel="noopener noreferrer">低模式 PID 快照</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp2_pid_diag/stage2/raw/6.17-diag-rs1-pi0-sw60-p3-stock-s2-0d2b15/pid_diag_stats.measure_end" target="_blank" rel="noopener noreferrer">高模式 PID 快照</a></p>
+<h3 id="pi1"><code>pi=1</code> 在八個條件都提高中位數，恢復幅度隨原始模式而變<a class="headerlink" href="#pi1" title="Permanent link">#</a></h3>
+<p>吞吐量、倍率與檔案吞吐量相對變化取自 JSON <code>factorial_effects</code>。<code>pswpin</code>、<code>pswpout</code> 為同一組分析器輸入 <code>runs.csv</code> 中的量測窗頁數中位數，因為 Exp 2 分析器未輸出這兩欄。箭頭由 <code>pi=0</code> 指向 <code>pi=1</code>，全表維持各列的 <code>sw</code> 與 <code>recheck</code>。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: right;">sw</th>
+<th style="text-align: right;">recheck</th>
+<th style="text-align: right;">匿名吞吐量（accesses/s）</th>
+<th style="text-align: right;">恢復倍率</th>
+<th style="text-align: right;"><code>pswpin</code>（頁）</th>
+<th style="text-align: right;"><code>pswpout</code>（頁）</th>
+<th style="text-align: right;">檔案吞吐量變化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">30</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">41.38 M → 42.61 M</td>
+<td style="text-align: right;">1.02974×</td>
+<td style="text-align: right;">7,614 → 7,474</td>
+<td style="text-align: right;">25,647 → 25,112</td>
+<td style="text-align: right;">−1.49%</td>
+</tr>
+<tr>
+<td style="text-align: right;">30</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">34.38 M → 43.29 M</td>
+<td style="text-align: right;">1.259×</td>
+<td style="text-align: right;">41,912 → 7,092</td>
+<td style="text-align: right;">73,186 → 25,613</td>
+<td style="text-align: right;">−0.72%</td>
+</tr>
+<tr>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">42.54 M → 42.68 M</td>
+<td style="text-align: right;">1.00321×</td>
+<td style="text-align: right;">8,254 → 7,147</td>
+<td style="text-align: right;">27,569 → 25,640</td>
+<td style="text-align: right;">−0.26%</td>
+</tr>
+<tr>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">32.10 k → 42.99 M</td>
+<td style="text-align: right;">1,339.13×</td>
+<td style="text-align: right;">242,296 → 7,128</td>
+<td style="text-align: right;">240,772 → 25,508</td>
+<td style="text-align: right;">−6.25%</td>
+</tr>
+<tr>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">717.13 k → 42.22 M</td>
+<td style="text-align: right;">58.8756×</td>
+<td style="text-align: right;">209,126 → 7,539</td>
+<td style="text-align: right;">225,325 → 26,448</td>
+<td style="text-align: right;">−0.81%</td>
+</tr>
+<tr>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">29.25 k → 43.46 M</td>
+<td style="text-align: right;">1,485.89×</td>
+<td style="text-align: right;">241,413 → 7,083</td>
+<td style="text-align: right;">240,177 → 25,776</td>
+<td style="text-align: right;">−3.53%</td>
+</tr>
+<tr>
+<td style="text-align: right;">150</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">27.38 k → 42.48 M</td>
+<td style="text-align: right;">1,551.47×</td>
+<td style="text-align: right;">236,037 → 6,900</td>
+<td style="text-align: right;">234,750 → 25,249</td>
+<td style="text-align: right;">−2.09%</td>
+</tr>
+<tr>
+<td style="text-align: right;">150</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">27.57 k → 42.30 M</td>
+<td style="text-align: right;">1,534.18×</td>
+<td style="text-align: right;">233,592 → 7,491</td>
+<td style="text-align: right;">232,621 → 25,811</td>
+<td style="text-align: right;">−1.08%</td>
+</tr>
+</tbody>
+</table></div>
+<p>8/8 組的屏蔽後匿名吞吐量中位數落在 42.22–43.46 M accesses/s，40 筆屏蔽量測落在 36.97–44.30 M accesses/s。同 seed 有 34/40 對正向，6 筆例外都在低 <code>sw</code> 的 3 組（<code>30/0</code>、<code>30/1</code>、<code>60/0</code>，順序為 <code>sw/recheck</code>）。<code>recheck=1, sw=60</code> 與 <code>sw=100、150</code> 兩側的 <code>pswpin</code> 中位數下降約 96.4–97.1%，<code>pswpout</code> 下降約 88.3–89.4%。這些組的隔離匿名頁中位數同時增加 2.73–3.01×，顯示隔離頁數不能代替換出量。<code>recheck=1, sw=60, seed=1</code> 的原始計數顯示，屏蔽後 PID 短路由 0 / 261,484 次改為 229,226 / 229,226 次，匿名首選由 74,258 次降至 0。<code>memory.stat</code> 與時間序列也確認量測窗內交換量下降、匿名存取持續恢復。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp2_report.json" target="_blank" rel="noopener noreferrer">Exp 2 JSON</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp2_pid_diag/stage2/runs.csv" target="_blank" rel="noopener noreferrer">Exp 2 runs.csv</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp2_pid_diag/stage2/raw/6.17-diag-rs1-pi1-sw60-p3-stock-s1-bc63ad/timeseries.csv" target="_blank" rel="noopener noreferrer">屏蔽組原始時間序列</a></p>
+<p><strong>歸因結論。</strong> <code>pi=1</code> 將類型比較用的 file refault 設為 0，40 筆皆沿短路先選 file，匿名頁隔離 100% 來自 fallback。這個介入支持「類型選擇會影響該工作負載的匿名崩落」，其效果包含掃描路徑重排。正式規則仍觸發 6 個平衡式拒絕組和 4 個 fallback 頁數超過 50% 的組。在 <code>sw=150</code>，固定 <code>pi=1</code> 只切換 recheck 時，中位數減少 178,403 accesses/s（約 0.42%），因此觸發 <code>FAILS_TO_PREVENT_DROP</code>。同一 <code>sw</code> 下固定 recheck 再比較 <code>pi=1／0</code>，兩組各自仍恢復逾 1,500×。兩種比較回答不同的介入問題。整體結果支持類型選擇有因果作用，尚不足以把這個作用單獨歸因於容量斷崖。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp2_report.md" target="_blank" rel="noopener noreferrer">Exp 2 Markdown</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp2_report.json" target="_blank" rel="noopener noreferrer">Exp 2 JSON</a></p>
+<h2 id="exp-3-oracle">二、Exp 3｜檔案容量轉折與 Oracle 比較<a class="headerlink" href="#exp-3-oracle" title="Permanent link">#</a></h2>
+<h3 id="r">跨 <code>r</code> 的工作集轉折<a class="headerlink" href="#r" title="Permanent link">#</a></h3>
+<p><code>r</code> 是檔案工作集除以 256 MiB 上限。下表每格是「每趟 cgroup 讀取量（十進位 MB/pass）／檔案邏輯吞吐量（MiB/s）」的兩個中位數。<code>cg_read_bytes_per_pass</code> 與檔案大小的比率可作為讀取量代理值，會受 readahead 與 I/O 行為影響。這批資料沒有逐頁 miss-ratio 曲線。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>r（檔案 MiB）</th>
+<th style="text-align: right;"><code>default</code></th>
+<th style="text-align: right;"><code>0006</code></th>
+<th style="text-align: right;"><code>split_0006</code></th>
+<th style="text-align: right;"><code>oracle_64m</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.9（230）</td>
+<td style="text-align: right;">0.000101 / 628,299.37</td>
+<td style="text-align: right;">0.000009 / 627,650.63</td>
+<td style="text-align: right;">52.70 / 4,823.60</td>
+<td style="text-align: right;">129.09 / 2,415.94</td>
+</tr>
+<tr>
+<td>1.05（269）</td>
+<td style="text-align: right;">83.04 / 4,221.54</td>
+<td style="text-align: right;">83.26 / 4,172.68</td>
+<td style="text-align: right;">89.42 / 3,424.48</td>
+<td style="text-align: right;">186.10 / 2,149.01</td>
+</tr>
+<tr>
+<td>1.25（320）</td>
+<td style="text-align: right;">200.43 / 2,386.45</td>
+<td style="text-align: right;">223.82 / 2,594.39</td>
+<td style="text-align: right;">142.22 / 2,515.61</td>
+<td style="text-align: right;">256.65 / 2,208.65</td>
+</tr>
+<tr>
+<td>1.5（384）</td>
+<td style="text-align: right;">287.70 / 2,244.78</td>
+<td style="text-align: right;">288.58 / 2,245.31</td>
+<td style="text-align: right;">185.83 / 2,430.66</td>
+<td style="text-align: right;">343.53 / 2,300.70</td>
+</tr>
+<tr>
+<td>2.0（512）</td>
+<td style="text-align: right;">458.01 / 2,200.20</td>
+<td style="text-align: right;">456.88 / 2,203.01</td>
+<td style="text-align: right;">365.10 / 2,158.43</td>
+<td style="text-align: right;">516.37 / 2,587.55</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>共享 cgroup 的首次明顯轉折落在 <code>0.9→1.05</code>。</strong> <code>default</code>、<code>0006</code> 從接近全命中走到每趟約 83 MB 讀取。<code>r=0.9</code> 的超高邏輯吞吐量對應熱頁快取。<code>default</code> seed 1 在 <code>memory.stat</code> 的量測起訖都記錄了 241,176,576 B 檔案頁，時間序列裡邏輯掃描量大幅增加、cgroup 讀取量只小幅增加，匿名吞吐量維持低模式。這格的高檔案比率應依頁快取循環解讀。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp3_report.json" target="_blank" rel="noopener noreferrer">Exp 3 JSON</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp3_oracle/stage2/raw/6.17-base-default-r0.9-p3-s1-0936cf/timeseries.csv" target="_blank" rel="noopener noreferrer">r=0.9 原始時間序列</a></li>
+<li><strong><code>1.05→1.25</code> 是兩個非 BIP 策略的下一個急降區間。</strong> <code>default</code>、<code>0006</code> 的讀取量增至 2.41×、2.69×，吞吐量下降 43.47%、37.82%，同段 <code>split_0006</code> 下降 26.54%。之後 <code>default</code> 與 <code>0006</code> 在 <code>r=1.5、2.0</code> 的吞吐量趨近 2,200–2,245 MiB/s，讀取量占檔案大小則由 <code>r=1.25</code> 的 59.73%／66.70% 升至 <code>r=2.0</code> 的 85.31%／85.10%。Oracle 的讀取量占檔案大小從 <code>r=0.9</code> 的 53.53% 升至 <code>r=2.0</code> 的 96.18%，<code>r=1.05→2.0</code> 的吞吐量反而增加 20.41%。改變 <code>r</code> 同時改變檔案大小、工作負載與讀取行為，轉折位置只能界定在量測點之間。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp3_report.md" target="_blank" rel="noopener noreferrer">Exp 3 Markdown</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp3_report.json" target="_blank" rel="noopener noreferrer">Exp 3 JSON</a></li>
+</ul>
+<h3 id="192-mib">固定工作集的配額掃描在 192 MiB 前仍有讀取量收益<a class="headerlink" href="#192-mib" title="Permanent link">#</a></h3>
+<p>配額 <code>q</code> 是 <code>file_cg.memory.max</code>。下表比較同一 <code>r</code> 的相鄰配額，讀取量降幅為正代表每趟少讀，邊際值採十進位 MB/pass／每增加 1 MiB 配額。匿名吞吐量與 swap 欄記錄各步終點的中位數。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: right;">r</th>
+<th>q（MiB）</th>
+<th style="text-align: right;">讀取量（MB/pass）</th>
+<th style="text-align: right;">讀取量降幅</th>
+<th style="text-align: right;">邊際少讀</th>
+<th style="text-align: right;">檔案吞吐量（MiB/s）</th>
+<th style="text-align: right;">吞吐量變化</th>
+<th style="text-align: right;">終點 anon（M accesses/s）／<code>pswpout</code>（頁）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1.05</td>
+<td>128→160</td>
+<td style="text-align: right;">248.19→217.12</td>
+<td style="text-align: right;">12.52%</td>
+<td style="text-align: right;">0.971</td>
+<td style="text-align: right;">2,419.97→2,178.04</td>
+<td style="text-align: right;">−10.00%</td>
+<td style="text-align: right;">45.84 / 762</td>
+</tr>
+<tr>
+<td style="text-align: right;">1.05</td>
+<td>160→192</td>
+<td style="text-align: right;">217.12→183.14</td>
+<td style="text-align: right;">15.65%</td>
+<td style="text-align: right;">1.062</td>
+<td style="text-align: right;">2,178.04→2,014.32</td>
+<td style="text-align: right;">−7.52%</td>
+<td style="text-align: right;">41.60 / 21,144</td>
+</tr>
+<tr>
+<td style="text-align: right;">1.05</td>
+<td>192→224</td>
+<td style="text-align: right;">183.14→182.57</td>
+<td style="text-align: right;">0.31%</td>
+<td style="text-align: right;">0.018</td>
+<td style="text-align: right;">2,014.32→2,008.34</td>
+<td style="text-align: right;">−0.30%</td>
+<td style="text-align: right;">40.89 / 23,040</td>
+</tr>
+<tr>
+<td style="text-align: right;">1.25</td>
+<td>128→160</td>
+<td style="text-align: right;">315.16→285.51</td>
+<td style="text-align: right;">9.41%</td>
+<td style="text-align: right;">0.926</td>
+<td style="text-align: right;">2,590.67→2,329.52</td>
+<td style="text-align: right;">−10.08%</td>
+<td style="text-align: right;">46.20 / 714</td>
+</tr>
+<tr>
+<td style="text-align: right;">1.25</td>
+<td>160→192</td>
+<td style="text-align: right;">285.51→252.95</td>
+<td style="text-align: right;">11.41%</td>
+<td style="text-align: right;">1.018</td>
+<td style="text-align: right;">2,329.52→2,049.23</td>
+<td style="text-align: right;">−12.03%</td>
+<td style="text-align: right;">41.95 / 16,889</td>
+</tr>
+<tr>
+<td style="text-align: right;">1.25</td>
+<td>192→224</td>
+<td style="text-align: right;">252.95→252.05</td>
+<td style="text-align: right;">0.35%</td>
+<td style="text-align: right;">0.028</td>
+<td style="text-align: right;">2,049.23→2,015.72</td>
+<td style="text-align: right;">−1.64%</td>
+<td style="text-align: right;">41.28 / 21,157</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>128→192 MiB</code> 累計少讀 26.21%（<code>r=1.05</code>）及 19.74%（<code>r=1.25</code>），同期檔案吞吐量下降 16.76%、20.90%。兩條曲線在 <code>192→224 MiB</code> 才呈現近乎平坦的 I/O 邊際效益。<code>160→192 MiB</code> 已同時出現匿名吞吐量下降和 <code>pswpout</code> 上升，<code>224 MiB</code> 也有明顯尾端風險。<code>r=1.25, q=224</code> 雖然匿名中位數還有 41.28 M accesses/s，最低一次只剩 125,386.1 accesses/s。抽查該次的 <code>memory.stat</code> 和 <code>lru_gen_full</code>，量測結束時 <code>anon_cg</code> 只剩約 31 MiB 匿名常駐量。相同 seed 的 <code>q=160</code> 約有 64 MiB 匿名頁常駐，世代快照也吻合。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp3_report.json" target="_blank" rel="noopener noreferrer">Exp 3 JSON</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp3_oracle/quota/raw/6.17-base-quota_sweep-q224-r1.25-p3-s1-1a93a8/anon_cg.memory.stat.measure_end" target="_blank" rel="noopener noreferrer">q=224 匿名 memory.stat</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp3_oracle/quota/raw/6.17-base-quota_sweep-q224-r1.25-p3-s1-1a93a8/lru_gen_full.measure_end" target="_blank" rel="noopener noreferrer">q=224 世代快照</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp3_oracle/quota/raw/6.17-base-quota_sweep-q160-r1.25-p3-s1-1fa982/lru_gen_full.measure_end" target="_blank" rel="noopener noreferrer">q=160 世代快照</a></p>
+<p><strong>容量閘門仍未定案。</strong> 兩條 <code>quota_sweep</code> 曲線的 <code>anon_min_mib=0</code>，分析器因此以 256 MiB 名目上限標示各步 <code>within_headroom=true</code>。真正符合正式閘門的 Oracle 條件需要 <code>anon_min_mib=64</code> 和可比較的配額點，名目可用上限為 <code>256−64=192 MiB</code>，還須負擔其他記憶體開銷。<code>oracle_64m</code> 各 <code>r</code> 沒有顯式檔案配額序列，<code>r=0.9、1.5、2.0</code> 也完全缺少配額掃描。JSON 的合格比較數是 0。無保護組在較低配額下有明顯 I/O 收益，較高配額看見報酬遞減。在 64 MiB 匿名保護下，現有資料無法判定可挪用範圍內是否有檔案吞吐量增加 &gt;10% 或每趟讀取量下降 ≥10%。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp3_report.md" target="_blank" rel="noopener noreferrer">Exp 3 Markdown</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp3_report.json" target="_blank" rel="noopener noreferrer">Exp 3 JSON</a></p>
+<h3 id="oracle_64m-90">同時達到 <code>oracle_64m</code> 雙指標 90% 的策略<a class="headerlink" href="#oracle_64m-90" title="Permanent link">#</a></h3>
+<p>每格為 <code>anon_accesses_s / file_mib_s</code> 各自相對同 <code>r</code> Oracle 中位數的百分比，兩者皆 ≥90% 才通過。<code>oracle_64m</code> 採獨立的 anon/file 子 cgroup 和 64 MiB <code>memory.min</code>，是靜態保護的實測參考。<code>split_0006</code> 則是同一個 cgroup 使用 BIP 分流設定。多個策略可以實測超過這個參考值。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: right;">r</th>
+<th><code>default</code>（anon / file）</th>
+<th><code>0006</code>（anon / file）</th>
+<th><code>split_0006</code>（anon / file）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0.9</td>
+<td>0.17% / 26,006.47% ✗</td>
+<td>0.17% / 25,979.62% ✗</td>
+<td>104.50% / 199.66% ✓</td>
+</tr>
+<tr>
+<td style="text-align: right;">1.05</td>
+<td>0.06% / 196.44% ✗</td>
+<td>0.06% / 194.17% ✗</td>
+<td>103.41% / 159.35% ✓</td>
+</tr>
+<tr>
+<td style="text-align: right;">1.25</td>
+<td>92.58% / 108.05% ✓</td>
+<td>0.07% / 117.46% ✗</td>
+<td>104.38% / 113.90% ✓</td>
+</tr>
+<tr>
+<td style="text-align: right;">1.5</td>
+<td>95.40% / 97.57% ✓</td>
+<td>94.25% / 97.59% ✓</td>
+<td>0.16% / 105.65% ✗</td>
+</tr>
+<tr>
+<td style="text-align: right;">2.0</td>
+<td>93.30% / 85.03% ✗</td>
+<td>91.75% / 85.14% ✗</td>
+<td>0.13% / 83.42% ✗</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>split_0006</code> 在 <code>r=0.9、1.05、1.25</code> 雙指標均超過 Oracle。<code>r=1.25</code> 的 <code>default</code> 雖以中位數通過，5 次中有 2 次匿名吞吐量只剩約 31–32 k accesses/s。<code>split_0006</code> 的 5 次則皆在 47.39–47.56 M accesses/s。這格的穩定性應和達標率一起評估。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp3_report.json" target="_blank" rel="noopener noreferrer">Exp 3 JSON</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp3_oracle/stage2/runs.csv" target="_blank" rel="noopener noreferrer">主矩陣 runs.csv</a></li>
+<li><code>split_0006</code> 在 <code>r=1.5</code> 檔案仍超過 Oracle 5.65%，卻只剩 72,242.3 anon accesses/s，<code>pswpout</code> 中位數 234,220 頁。<code>r=2.0</code> 檔案也落到 83.42%，anon 只剩 59,467.3 accesses/s，<code>pswpout</code> 中位數 243,341 頁。<code>r=2.0</code> 的 seed 1 在量測開始時約有 64 MiB 匿名頁常駐，結束約剩 16 MiB，時間序列顯示匿名存取在窗內崩落。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp3_report.json" target="_blank" rel="noopener noreferrer">Exp 3 JSON</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp3_oracle/stage2/raw/6.17-0006-split_0006-r2-p3-s1-79ee93/timeseries.csv" target="_blank" rel="noopener noreferrer">split r=2.0 原始時間序列</a></li>
+<li><code>quota_sweep</code> 兩個 <code>r</code> 的 8 個配額組以中位數皆達 90%，其中 <code>q=128、160</code> 的雙指標都超過各自的 Oracle。<code>q=224</code> 在 <code>r=1.05</code> 的匿名中位數只剩 Oracle 的 90.04%，在 <code>r=1.25</code> 則是 90.86%，兩組都有明顯低值。這些格子提供固定配額對照，也凸顯只看中位數會掩蓋匿名崩落。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp3_report.md" target="_blank" rel="noopener noreferrer">Exp 3 Markdown</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp3_report.json" target="_blank" rel="noopener noreferrer">Exp 3 JSON</a></li>
+</ul>
+<h2 id="0008gono-go">三、支柱三 <code>0008</code>｜Go／No-Go 與設計空間<a class="headerlink" href="#0008gono-go" title="Permanent link">#</a></h2>
+<h3 id="ratio_r-swappiness">先做哪些 <code>(ratio_r, swappiness)</code><a class="headerlink" href="#ratio_r-swappiness" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>量測點或待驗區間</th>
+<th>決策與依據</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>(2.0, 60)</code></strong></td>
+<td><strong>原型首選。</strong> <code>default</code>、<code>0006</code> 已保住 Oracle 匿名吞吐量的 93.30%、91.75%，但檔案只達 85.03%、85.14%。固定 Oracle 分母時，兩者距檔案 90% 門檻分別差 128.60、125.78 MiB/s。<code>split_0006</code> 兩端都失守。這是可量測的性能缺口。該點沒有配額曲線，增加檔案常駐能否補足缺口仍待驗證。</td>
+</tr>
+<tr>
+<td><strong><code>(1.25, 100–150)</code>，先測兩個端點</strong></td>
+<td><strong>高 <code>sw</code> 的匿名保護驗證。</strong> Exp 2 在同檔案工作集測得約 59–1,551× 的屏蔽恢復倍率（兩種 <code>recheck</code>），檔案中位數同時下降約 0.81–3.53%。<code>sw=150</code> 尤其要分開測試診斷屏蔽與保留原有 <code>sw</code> 權衡的 <code>0008</code>。此區間的 Oracle 雙指標與中間 <code>sw</code> 值尚未量測。</td>
+</tr>
+<tr>
+<td><strong><code>(1.25, 60)</code></strong></td>
+<td><strong>驗證穩定性的次優先點。</strong> Exp 2 的 <code>recheck=1</code> 從 32.10 k 恢復到 42.99 M accesses/s，代價是檔案吞吐量下降 6.25%。<code>recheck=0</code> 只增 1.00321×。Exp 3 已有兼顧雙指標和重複穩定性的 <code>split_0006</code>，應要求原型提供超出既有方案的收益。</td>
+</tr>
+<tr>
+<td><strong><code>(0.9–1.05, 60)</code>，已測端點</strong></td>
+<td><strong>現有策略達標，列為回歸對照。</strong> <code>split_0006</code> 雙指標過關。尤其 <code>r=1.05</code> 的 <code>default</code>、<code>0006</code> 檔案吞吐量約為 Oracle 的 2 倍，匿名卻只有 0.06%。提高檔案配額可降低每趟 I/O，仍可能減少檔案吞吐量並增加 swap。此區間禁止以單一檔案比率決定是否讓出匿名容量。</td>
+</tr>
+<tr>
+<td><strong><code>(1.5, 60)</code> 與 <code>(1.25, 30)</code></strong></td>
+<td><strong>低優先或回歸對照。</strong> 前者已有 <code>default</code>、<code>0006</code> 過關，適合測 <code>split_0006</code> 與 <code>0008</code> 的交互作用。後者屏蔽倍率較小（1.03×／1.26×），且約 85% 的隔離匿名頁原本就來自 fallback。</td>
+</tr>
+<tr>
+<td><strong><code>r=1.5、2.0</code> 搭配 <code>sw=100、150</code></strong></td>
+<td><strong>待驗的外推格點。</strong> Exp 3 的高 <code>r</code> 缺口與 Exp 2 的高 <code>sw</code> 交換抖動來自兩條不同掃描。可排入後續測試，現階段無法認定兩者疊加會帶來顯著收益。</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="_1">原型應驗證的設計選擇<a class="headerlink" href="#_1" title="Permanent link">#</a></h3>
+<ol>
+<li><strong>先估計安全可挪用的匿名頁。</strong> 以 <code>lruvec</code> 為單位，使用較老世代的可回收匿名頁、世代年齡及連續觀測窗的變化估計冷頁餘裕。把單次世代頁數當作上限線索，並用匿名 refault、swap 交換率與吞吐量確認較老頁是否真的閒置。原始快照只顯示分布與存量，尤其在頻繁交換時，匿名常駐量可以接近工作集大小而交換量仍很大。原型以短期 swap/refault 回升作為撤銷條件，限制每次調整的頁數，並保留 MGLRU 世代、換出資格與回收進度約束。</li>
+<li><strong>只在有可避免 refault 的證據時調節 <code>get_type_to_scan()</code>。</strong> 以小幅檔案容量變動前後的每趟讀取量、檔案吞吐量與匿名成本判斷邊際收益，先驗證這些可觀測訊號能否建立門檻。安全可挪用的冷匿名頁足以換得檔案收益時，允許在限額內偏向回收冷匿名頁。冷頁餘裕不足，或檔案已處於近乎平坦的區段時，抑制因高 file refault 而驅逐熱匿名頁的偏向。資料量不足或負載相變時回到原本的類型選擇，再累積觀測。保留 <code>swappiness</code> 權重，將 <code>0007 pi=1</code> 留作診斷對照。原型驗證應包含掃描首選、fallback、隔離頁來源與真正換出量。</li>
+<li><strong>將 <code>split_0006</code> 與 <code>0008</code> 視為可獨立消融的控制。</strong> 前者改變檔案頁進入與保留的行為，後者調整掃描類型選擇。建議在相同的 <code>0006</code> 基礎核心比較 BIP off/on × <code>0008</code> off/on，並對照 <code>default</code>、靜態 Oracle 與固定配額。重點是 <code>r=1.25</code> 已有強基準，<code>r=1.5</code> 的 BIP 交互作用可能傷害匿名，<code>r=2.0</code> 需要在改善檔案時保住原有匿名吞吐量。</li>
+<li><strong>補齊正式容量閘門，再決定是否繼續擴大實作。</strong> 在 64 MiB 匿名保護下比較 <code>q=128、160、192 MiB</code>，以實際常駐量核對可分配區間。用 <code>r=1.05、1.25</code> 對照現有曲線，加上主要候選 <code>r=2.0</code>，需要時以 <code>r=1.5</code> 界定交界。<code>q=224</code> 可保留為無保護的壓力對照。原型至少要在目標格達到雙指標 90%，同時檢查逐次量測的最低值與時間序列，避免由中位數掩蓋交換抖動。若簡單的固定配額、BIP 開關或既有策略在相同條件已穩定達標，該格維持 No-Go。若受保護曲線顯示有顯著邊際收益，依正式閘門修正斷崖假設和 <code>0008</code> 的介入方向。</li>
+</ol>
+<p>設計評估沿用專案的 Checkpoint 閘門。 <a href="/view?path=/home/c8763yee/dynamic-reclaim/docs/SPEC.md" target="_blank" rel="noopener noreferrer">Checkpoint 規格</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp2_report.json" target="_blank" rel="noopener noreferrer">Exp 2 JSON</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp3_report.json" target="_blank" rel="noopener noreferrer">Exp 3 JSON</a></p>
+      </div>
+      <pre class="raw-md" hidden><code># Checkpoint 2 Stage 2｜PID 歸因、容量斷崖與支柱三決策
+
+**`0008` 原型與消融驗證有條件 Go。** 首要測點是 `(ratio_r=2.0, swappiness=60)`，三個現有策略都未達 `oracle_64m` 的雙指標 90%。`(1.25, 100–150)` 適合驗證能否抑制高 `swappiness` 的匿名頁交換抖動，這裡的 Stage 2 證據來自 Exp 2 的診斷介入。對全面啟用 `0008`、以及把 PID 對容量斷崖失明視為普遍主因，判定 **No-Go**。Exp 2 正式閘門為 `REJECT_PID_CLIFF_BLINDNESS`，Exp 3 容量斷崖閘門為 `INSUFFICIENT_DATA`。
+
+Exp 2 納入 80 次量測，每個 `recheck_shadow` × `pid_ignore_file_type_ctrl` × `swappiness` 組合各 5 次。Exp 3 納入主矩陣 100 次與配額掃描 24 次，分別每組 5 次、3 次。兩實驗皆使用 `stock` 觀測、循序 `mmap`、3 秒預熱與 20 秒量測，沒有因狀態、OOM 或分組欄位排除的資料。共用條件為 256 MiB 記憶體上限、64 MiB 匿名工作集與 256 MiB swap 上限。Exp 2 的檔案工作集固定 320 MiB，相當於 Exp 3 的 `r=1.25`。Exp 3 只測 `sw=60`，依策略使用各自的核心與 cgroup 配置。兩個實驗的證據需依各自的介入方式解讀。下文的吞吐量比較使用組內中位數，頁數與事件比率使用組內加總。結果描述這批重複量測，沒有估計統計信賴區間。 [Exp 2 Markdown](exp2_report.md) · [Exp 2 JSON](exp2_report.json) · [Exp 3 Markdown](exp3_report.md) · [Exp 3 JSON](exp3_report.json)
+
+## 一、Exp 2｜PID 平衡式與匿名頁回收路徑
+
+### 平衡式只在 `sw=100` 通過
+
+下表把 `pi=0` 每次量測的 `r_anon_pid / r_file_pid` 取中位數，再列出分析器逐次比較所得的通過數。理論值為 $q=\text{sw}/(200-\text{sw})$，每次量測須落在 $[0.7q,1.3q]$。觀測比值中位數依 JSON 的 `observed_over_expected.median × q` 換算，保留原本逐次配對的分母。
+
+| sw | 理論比值 | ±30% 範圍 | `recheck=0` 觀測中位數 | 通過 | `recheck=1` 觀測中位數 | 通過 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 30 | 0.1765 | 0.1235–0.2294 | 29.1202 | 0/5 | 2.8986 | 0/5 |
+| 60 | 0.4286 | 0.3000–0.5571 | 38.3314 | 0/5 | 0.5903 | 0/5 |
+| 100 | 1.0000 | 0.7000–1.3000 | 0.8297 | 5/5 | 0.8013 | 5/5 |
+| 150 | 3.0000 | 2.1000–3.9000 | 0.9907 | 0/5 | 1.2104 | 0/5 |
+
+- **理論式描述逐次決策的近似分界。** 實際 `positive_ctrl_err()` 在 `file.refaulted &lt; MIN_LRU_BATCH` 時直接選 file，否則比較 `file.refaulted × (anon.total + MIN_LRU_BATCH) × sw` 與 `(anon.refaulted + 1) × file.total × (200 − sw)`，左側小於等於右側時選 file。`+1` 與分母補批次項在匿名樣本稀少時可能改變分界。報表的兩個 `r_*_pid` 各自使用樣本值加總後相除，沒有每次決策的四項聯合輸入，無法量化平滑項各自造成多少偏差。即使 `sw=100` 全數通過，匿名吞吐量中位數仍只有 717,134 /s（`recheck=0`）與 29,247.5 /s（`recheck=1`）。 [0007 診斷補丁](../exp2_pid_diag/0007-mm-mglru-pid-diag.patch) · [實測核心比較式](/var/tmp/mglru7-diag-build/mm/vmscan.c:3281)
+- **`sw=30、60` 的高吞吐量模式會拉高觀測比值。** `pi=0` 下，全組短路率依 `recheck=0／1` 分別是 `sw=30` 的 9.60%／8.97% 與 `sw=60` 的 13.46%／3.25%。在 `recheck=1, sw=60`，唯一的高模式達 41.04 M accesses/s，`r_file_pid=0.008947`，短路率 18.02%。另 4 次約 31–32 k accesses/s，`r_file_pid=0.259845–0.278581`，短路皆為 0，仍全數超出容許上限。短路與高模式共現，低模式的偏差也確實存在。`sw=30` 對照同樣呈現高、低模式，且 `recheck=1` 有一筆介於兩模式的 34.38 M accesses/s。 [Exp 2 JSON](exp2_report.json) · [Exp 2 runs.csv](../results/exp2_pid_diag/stage2/runs.csv)
+- **`sw=150` 的偏差方向相反。** 兩個 `pi=0` 組的觀測值分別只有理論的 0.330×、0.403×，短路率只有 0.20%、1.13%，所有重複都處在約 25.5–28.2 k accesses/s 的低吞吐量。這組不符合以高模式或大量短路解釋偏差的型態。大量匿名頁由 PID 直接選中，且 swap 計數很高，符合匿名交換抖動下的持續偏向。 [Exp 2 JSON](exp2_report.json) · [Exp 2 runs.csv](../results/exp2_pid_diag/stage2/runs.csv)
+
+### `pi=0` 的匿名頁來源與世代跳過率
+
+`0007` 對回收掃描隔離的匿名頁與來自 `fallback_file_to_anon` 的子集各自計數。PID 直接選中頁數取兩計數的差。括號內百分比的分母皆為該組隔離匿名頁總數。最後一欄的分母是 `type_pick_anon + fallback_file_to_anon`，代表匿名掃描嘗試次數的代理值。事件率可以描述回收路徑，頁來源占比則依頁數加總。分析器把缺少的冷啟動頁數在 3 秒預熱條件下視為 0，Stage 2 沒有冷啟動組可交叉驗證。
+
+| recheck | sw | PID 直接選中頁數 | file→anon fallback 頁數 | `anon_min_gens_skip` 事件／嘗試 |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 30 | 837,805（14.05%） | 5,123,533（85.95%） | 28 / 168,621（0.0166%） |
+| 0 | 60 | 930,367（12.82%） | 6,324,295（87.18%） | 51 / 189,819（0.0269%） |
+| 0 | 100 | 2,712,087（87.26%） | 396,066（12.74%） | 1,498 / 729,268（0.2054%） |
+| 0 | 150 | 2,888,059（98.06%） | 57,053（1.94%） | 1,664 / 1,049,367（0.1586%） |
+| 1 | 30 | 893,189（15.33%） | 4,933,154（84.67%） | 15 / 166,014（0.0090%） |
+| 1 | 60 | 1,899,306（49.62%） | 1,928,239（50.38%） | 389 / 315,092（0.1235%） |
+| 1 | 100 | 2,782,041（96.34%） | 105,621（3.66%） | 1,262 / 792,073（0.1593%） |
+| 1 | 150 | 2,767,287（96.01%） | 115,070（3.99%） | 1,003 / 925,884（0.1083%） |
+
+合併所有 `pi=0` 組，fallback 隔離 18,983,031 / 34,693,172 頁（54.72%），PID 直接選中占 45.28%，世代下限跳過為 5,910 / 4,336,138 次（0.1363%）。分組結果顯示明顯的 `sw` 差異。`recheck=1, sw=60` 的 50.38% 也不能代表典型低模式。原始計數中，seed 1 的低模式僅有 93,522 / 547,764 頁來自 fallback，seed 2 的高模式則有 1,535,366 / 1,655,772 頁。每組的 `anon_min_gens_skip` 都低於 0.21%，沒有跡象顯示這個世代下限是主要瓶頸。 [Exp 2 Markdown](exp2_report.md) · [Exp 2 JSON](exp2_report.json) · [低模式 PID 快照](../results/exp2_pid_diag/stage2/raw/6.17-diag-rs1-pi0-sw60-p3-stock-s1-862c4d/pid_diag_stats.measure_end) · [高模式 PID 快照](../results/exp2_pid_diag/stage2/raw/6.17-diag-rs1-pi0-sw60-p3-stock-s2-0d2b15/pid_diag_stats.measure_end)
+
+### `pi=1` 在八個條件都提高中位數，恢復幅度隨原始模式而變
+
+吞吐量、倍率與檔案吞吐量相對變化取自 JSON `factorial_effects`。`pswpin`、`pswpout` 為同一組分析器輸入 `runs.csv` 中的量測窗頁數中位數，因為 Exp 2 分析器未輸出這兩欄。箭頭由 `pi=0` 指向 `pi=1`，全表維持各列的 `sw` 與 `recheck`。
+
+| sw | recheck | 匿名吞吐量（accesses/s） | 恢復倍率 | `pswpin`（頁） | `pswpout`（頁） | 檔案吞吐量變化 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 30 | 0 | 41.38 M → 42.61 M | 1.02974× | 7,614 → 7,474 | 25,647 → 25,112 | −1.49% |
+| 30 | 1 | 34.38 M → 43.29 M | 1.259× | 41,912 → 7,092 | 73,186 → 25,613 | −0.72% |
+| 60 | 0 | 42.54 M → 42.68 M | 1.00321× | 8,254 → 7,147 | 27,569 → 25,640 | −0.26% |
+| 60 | 1 | 32.10 k → 42.99 M | 1,339.13× | 242,296 → 7,128 | 240,772 → 25,508 | −6.25% |
+| 100 | 0 | 717.13 k → 42.22 M | 58.8756× | 209,126 → 7,539 | 225,325 → 26,448 | −0.81% |
+| 100 | 1 | 29.25 k → 43.46 M | 1,485.89× | 241,413 → 7,083 | 240,177 → 25,776 | −3.53% |
+| 150 | 0 | 27.38 k → 42.48 M | 1,551.47× | 236,037 → 6,900 | 234,750 → 25,249 | −2.09% |
+| 150 | 1 | 27.57 k → 42.30 M | 1,534.18× | 233,592 → 7,491 | 232,621 → 25,811 | −1.08% |
+
+8/8 組的屏蔽後匿名吞吐量中位數落在 42.22–43.46 M accesses/s，40 筆屏蔽量測落在 36.97–44.30 M accesses/s。同 seed 有 34/40 對正向，6 筆例外都在低 `sw` 的 3 組（`30/0`、`30/1`、`60/0`，順序為 `sw/recheck`）。`recheck=1, sw=60` 與 `sw=100、150` 兩側的 `pswpin` 中位數下降約 96.4–97.1%，`pswpout` 下降約 88.3–89.4%。這些組的隔離匿名頁中位數同時增加 2.73–3.01×，顯示隔離頁數不能代替換出量。`recheck=1, sw=60, seed=1` 的原始計數顯示，屏蔽後 PID 短路由 0 / 261,484 次改為 229,226 / 229,226 次，匿名首選由 74,258 次降至 0。`memory.stat` 與時間序列也確認量測窗內交換量下降、匿名存取持續恢復。 [Exp 2 JSON](exp2_report.json) · [Exp 2 runs.csv](../results/exp2_pid_diag/stage2/runs.csv) · [屏蔽組原始時間序列](../results/exp2_pid_diag/stage2/raw/6.17-diag-rs1-pi1-sw60-p3-stock-s1-bc63ad/timeseries.csv)
+
+**歸因結論。** `pi=1` 將類型比較用的 file refault 設為 0，40 筆皆沿短路先選 file，匿名頁隔離 100% 來自 fallback。這個介入支持「類型選擇會影響該工作負載的匿名崩落」，其效果包含掃描路徑重排。正式規則仍觸發 6 個平衡式拒絕組和 4 個 fallback 頁數超過 50% 的組。在 `sw=150`，固定 `pi=1` 只切換 recheck 時，中位數減少 178,403 accesses/s（約 0.42%），因此觸發 `FAILS_TO_PREVENT_DROP`。同一 `sw` 下固定 recheck 再比較 `pi=1／0`，兩組各自仍恢復逾 1,500×。兩種比較回答不同的介入問題。整體結果支持類型選擇有因果作用，尚不足以把這個作用單獨歸因於容量斷崖。 [Exp 2 Markdown](exp2_report.md) · [Exp 2 JSON](exp2_report.json)
+
+## 二、Exp 3｜檔案容量轉折與 Oracle 比較
+
+### 跨 `r` 的工作集轉折
+
+`r` 是檔案工作集除以 256 MiB 上限。下表每格是「每趟 cgroup 讀取量（十進位 MB/pass）／檔案邏輯吞吐量（MiB/s）」的兩個中位數。`cg_read_bytes_per_pass` 與檔案大小的比率可作為讀取量代理值，會受 readahead 與 I/O 行為影響。這批資料沒有逐頁 miss-ratio 曲線。
+
+| r（檔案 MiB） | `default` | `0006` | `split_0006` | `oracle_64m` |
+| --- | ---: | ---: | ---: | ---: |
+| 0.9（230） | 0.000101 / 628,299.37 | 0.000009 / 627,650.63 | 52.70 / 4,823.60 | 129.09 / 2,415.94 |
+| 1.05（269） | 83.04 / 4,221.54 | 83.26 / 4,172.68 | 89.42 / 3,424.48 | 186.10 / 2,149.01 |
+| 1.25（320） | 200.43 / 2,386.45 | 223.82 / 2,594.39 | 142.22 / 2,515.61 | 256.65 / 2,208.65 |
+| 1.5（384） | 287.70 / 2,244.78 | 288.58 / 2,245.31 | 185.83 / 2,430.66 | 343.53 / 2,300.70 |
+| 2.0（512） | 458.01 / 2,200.20 | 456.88 / 2,203.01 | 365.10 / 2,158.43 | 516.37 / 2,587.55 |
+
+- **共享 cgroup 的首次明顯轉折落在 `0.9→1.05`。** `default`、`0006` 從接近全命中走到每趟約 83 MB 讀取。`r=0.9` 的超高邏輯吞吐量對應熱頁快取。`default` seed 1 在 `memory.stat` 的量測起訖都記錄了 241,176,576 B 檔案頁，時間序列裡邏輯掃描量大幅增加、cgroup 讀取量只小幅增加，匿名吞吐量維持低模式。這格的高檔案比率應依頁快取循環解讀。 [Exp 3 JSON](exp3_report.json) · [r=0.9 原始時間序列](../results/exp3_oracle/stage2/raw/6.17-base-default-r0.9-p3-s1-0936cf/timeseries.csv)
+- **`1.05→1.25` 是兩個非 BIP 策略的下一個急降區間。** `default`、`0006` 的讀取量增至 2.41×、2.69×，吞吐量下降 43.47%、37.82%，同段 `split_0006` 下降 26.54%。之後 `default` 與 `0006` 在 `r=1.5、2.0` 的吞吐量趨近 2,200–2,245 MiB/s，讀取量占檔案大小則由 `r=1.25` 的 59.73%／66.70% 升至 `r=2.0` 的 85.31%／85.10%。Oracle 的讀取量占檔案大小從 `r=0.9` 的 53.53% 升至 `r=2.0` 的 96.18%，`r=1.05→2.0` 的吞吐量反而增加 20.41%。改變 `r` 同時改變檔案大小、工作負載與讀取行為，轉折位置只能界定在量測點之間。 [Exp 3 Markdown](exp3_report.md) · [Exp 3 JSON](exp3_report.json)
+
+### 固定工作集的配額掃描在 192 MiB 前仍有讀取量收益
+
+配額 `q` 是 `file_cg.memory.max`。下表比較同一 `r` 的相鄰配額，讀取量降幅為正代表每趟少讀，邊際值採十進位 MB/pass／每增加 1 MiB 配額。匿名吞吐量與 swap 欄記錄各步終點的中位數。
+
+| r | q（MiB） | 讀取量（MB/pass） | 讀取量降幅 | 邊際少讀 | 檔案吞吐量（MiB/s） | 吞吐量變化 | 終點 anon（M accesses/s）／`pswpout`（頁） |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.05 | 128→160 | 248.19→217.12 | 12.52% | 0.971 | 2,419.97→2,178.04 | −10.00% | 45.84 / 762 |
+| 1.05 | 160→192 | 217.12→183.14 | 15.65% | 1.062 | 2,178.04→2,014.32 | −7.52% | 41.60 / 21,144 |
+| 1.05 | 192→224 | 183.14→182.57 | 0.31% | 0.018 | 2,014.32→2,008.34 | −0.30% | 40.89 / 23,040 |
+| 1.25 | 128→160 | 315.16→285.51 | 9.41% | 0.926 | 2,590.67→2,329.52 | −10.08% | 46.20 / 714 |
+| 1.25 | 160→192 | 285.51→252.95 | 11.41% | 1.018 | 2,329.52→2,049.23 | −12.03% | 41.95 / 16,889 |
+| 1.25 | 192→224 | 252.95→252.05 | 0.35% | 0.028 | 2,049.23→2,015.72 | −1.64% | 41.28 / 21,157 |
+
+`128→192 MiB` 累計少讀 26.21%（`r=1.05`）及 19.74%（`r=1.25`），同期檔案吞吐量下降 16.76%、20.90%。兩條曲線在 `192→224 MiB` 才呈現近乎平坦的 I/O 邊際效益。`160→192 MiB` 已同時出現匿名吞吐量下降和 `pswpout` 上升，`224 MiB` 也有明顯尾端風險。`r=1.25, q=224` 雖然匿名中位數還有 41.28 M accesses/s，最低一次只剩 125,386.1 accesses/s。抽查該次的 `memory.stat` 和 `lru_gen_full`，量測結束時 `anon_cg` 只剩約 31 MiB 匿名常駐量。相同 seed 的 `q=160` 約有 64 MiB 匿名頁常駐，世代快照也吻合。 [Exp 3 JSON](exp3_report.json) · [q=224 匿名 memory.stat](../results/exp3_oracle/quota/raw/6.17-base-quota_sweep-q224-r1.25-p3-s1-1a93a8/anon_cg.memory.stat.measure_end) · [q=224 世代快照](../results/exp3_oracle/quota/raw/6.17-base-quota_sweep-q224-r1.25-p3-s1-1a93a8/lru_gen_full.measure_end) · [q=160 世代快照](../results/exp3_oracle/quota/raw/6.17-base-quota_sweep-q160-r1.25-p3-s1-1fa982/lru_gen_full.measure_end)
+
+**容量閘門仍未定案。** 兩條 `quota_sweep` 曲線的 `anon_min_mib=0`，分析器因此以 256 MiB 名目上限標示各步 `within_headroom=true`。真正符合正式閘門的 Oracle 條件需要 `anon_min_mib=64` 和可比較的配額點，名目可用上限為 `256−64=192 MiB`，還須負擔其他記憶體開銷。`oracle_64m` 各 `r` 沒有顯式檔案配額序列，`r=0.9、1.5、2.0` 也完全缺少配額掃描。JSON 的合格比較數是 0。無保護組在較低配額下有明顯 I/O 收益，較高配額看見報酬遞減。在 64 MiB 匿名保護下，現有資料無法判定可挪用範圍內是否有檔案吞吐量增加 &gt;10% 或每趟讀取量下降 ≥10%。 [Exp 3 Markdown](exp3_report.md) · [Exp 3 JSON](exp3_report.json)
+
+### 同時達到 `oracle_64m` 雙指標 90% 的策略
+
+每格為 `anon_accesses_s / file_mib_s` 各自相對同 `r` Oracle 中位數的百分比，兩者皆 ≥90% 才通過。`oracle_64m` 採獨立的 anon/file 子 cgroup 和 64 MiB `memory.min`，是靜態保護的實測參考。`split_0006` 則是同一個 cgroup 使用 BIP 分流設定。多個策略可以實測超過這個參考值。
+
+| r | `default`（anon / file） | `0006`（anon / file） | `split_0006`（anon / file） |
+| ---: | --- | --- | --- |
+| 0.9 | 0.17% / 26,006.47% ✗ | 0.17% / 25,979.62% ✗ | 104.50% / 199.66% ✓ |
+| 1.05 | 0.06% / 196.44% ✗ | 0.06% / 194.17% ✗ | 103.41% / 159.35% ✓ |
+| 1.25 | 92.58% / 108.05% ✓ | 0.07% / 117.46% ✗ | 104.38% / 113.90% ✓ |
+| 1.5 | 95.40% / 97.57% ✓ | 94.25% / 97.59% ✓ | 0.16% / 105.65% ✗ |
+| 2.0 | 93.30% / 85.03% ✗ | 91.75% / 85.14% ✗ | 0.13% / 83.42% ✗ |
+
+- `split_0006` 在 `r=0.9、1.05、1.25` 雙指標均超過 Oracle。`r=1.25` 的 `default` 雖以中位數通過，5 次中有 2 次匿名吞吐量只剩約 31–32 k accesses/s。`split_0006` 的 5 次則皆在 47.39–47.56 M accesses/s。這格的穩定性應和達標率一起評估。 [Exp 3 JSON](exp3_report.json) · [主矩陣 runs.csv](../results/exp3_oracle/stage2/runs.csv)
+- `split_0006` 在 `r=1.5` 檔案仍超過 Oracle 5.65%，卻只剩 72,242.3 anon accesses/s，`pswpout` 中位數 234,220 頁。`r=2.0` 檔案也落到 83.42%，anon 只剩 59,467.3 accesses/s，`pswpout` 中位數 243,341 頁。`r=2.0` 的 seed 1 在量測開始時約有 64 MiB 匿名頁常駐，結束約剩 16 MiB，時間序列顯示匿名存取在窗內崩落。 [Exp 3 JSON](exp3_report.json) · [split r=2.0 原始時間序列](../results/exp3_oracle/stage2/raw/6.17-0006-split_0006-r2-p3-s1-79ee93/timeseries.csv)
+- `quota_sweep` 兩個 `r` 的 8 個配額組以中位數皆達 90%，其中 `q=128、160` 的雙指標都超過各自的 Oracle。`q=224` 在 `r=1.05` 的匿名中位數只剩 Oracle 的 90.04%，在 `r=1.25` 則是 90.86%，兩組都有明顯低值。這些格子提供固定配額對照，也凸顯只看中位數會掩蓋匿名崩落。 [Exp 3 Markdown](exp3_report.md) · [Exp 3 JSON](exp3_report.json)
+
+## 三、支柱三 `0008`｜Go／No-Go 與設計空間
+
+### 先做哪些 `(ratio_r, swappiness)`
+
+| 量測點或待驗區間 | 決策與依據 |
+| --- | --- |
+| **`(2.0, 60)`** | **原型首選。** `default`、`0006` 已保住 Oracle 匿名吞吐量的 93.30%、91.75%，但檔案只達 85.03%、85.14%。固定 Oracle 分母時，兩者距檔案 90% 門檻分別差 128.60、125.78 MiB/s。`split_0006` 兩端都失守。這是可量測的性能缺口。該點沒有配額曲線，增加檔案常駐能否補足缺口仍待驗證。 |
+| **`(1.25, 100–150)`，先測兩個端點** | **高 `sw` 的匿名保護驗證。** Exp 2 在同檔案工作集測得約 59–1,551× 的屏蔽恢復倍率（兩種 `recheck`），檔案中位數同時下降約 0.81–3.53%。`sw=150` 尤其要分開測試診斷屏蔽與保留原有 `sw` 權衡的 `0008`。此區間的 Oracle 雙指標與中間 `sw` 值尚未量測。 |
+| **`(1.25, 60)`** | **驗證穩定性的次優先點。** Exp 2 的 `recheck=1` 從 32.10 k 恢復到 42.99 M accesses/s，代價是檔案吞吐量下降 6.25%。`recheck=0` 只增 1.00321×。Exp 3 已有兼顧雙指標和重複穩定性的 `split_0006`，應要求原型提供超出既有方案的收益。 |
+| **`(0.9–1.05, 60)`，已測端點** | **現有策略達標，列為回歸對照。** `split_0006` 雙指標過關。尤其 `r=1.05` 的 `default`、`0006` 檔案吞吐量約為 Oracle 的 2 倍，匿名卻只有 0.06%。提高檔案配額可降低每趟 I/O，仍可能減少檔案吞吐量並增加 swap。此區間禁止以單一檔案比率決定是否讓出匿名容量。 |
+| **`(1.5, 60)` 與 `(1.25, 30)`** | **低優先或回歸對照。** 前者已有 `default`、`0006` 過關，適合測 `split_0006` 與 `0008` 的交互作用。後者屏蔽倍率較小（1.03×／1.26×），且約 85% 的隔離匿名頁原本就來自 fallback。 |
+| **`r=1.5、2.0` 搭配 `sw=100、150`** | **待驗的外推格點。** Exp 3 的高 `r` 缺口與 Exp 2 的高 `sw` 交換抖動來自兩條不同掃描。可排入後續測試，現階段無法認定兩者疊加會帶來顯著收益。 |
+
+### 原型應驗證的設計選擇
+
+1. **先估計安全可挪用的匿名頁。** 以 `lruvec` 為單位，使用較老世代的可回收匿名頁、世代年齡及連續觀測窗的變化估計冷頁餘裕。把單次世代頁數當作上限線索，並用匿名 refault、swap 交換率與吞吐量確認較老頁是否真的閒置。原始快照只顯示分布與存量，尤其在頻繁交換時，匿名常駐量可以接近工作集大小而交換量仍很大。原型以短期 swap/refault 回升作為撤銷條件，限制每次調整的頁數，並保留 MGLRU 世代、換出資格與回收進度約束。
+2. **只在有可避免 refault 的證據時調節 `get_type_to_scan()`。** 以小幅檔案容量變動前後的每趟讀取量、檔案吞吐量與匿名成本判斷邊際收益，先驗證這些可觀測訊號能否建立門檻。安全可挪用的冷匿名頁足以換得檔案收益時，允許在限額內偏向回收冷匿名頁。冷頁餘裕不足，或檔案已處於近乎平坦的區段時，抑制因高 file refault 而驅逐熱匿名頁的偏向。資料量不足或負載相變時回到原本的類型選擇，再累積觀測。保留 `swappiness` 權重，將 `0007 pi=1` 留作診斷對照。原型驗證應包含掃描首選、fallback、隔離頁來源與真正換出量。
+3. **將 `split_0006` 與 `0008` 視為可獨立消融的控制。** 前者改變檔案頁進入與保留的行為，後者調整掃描類型選擇。建議在相同的 `0006` 基礎核心比較 BIP off/on × `0008` off/on，並對照 `default`、靜態 Oracle 與固定配額。重點是 `r=1.25` 已有強基準，`r=1.5` 的 BIP 交互作用可能傷害匿名，`r=2.0` 需要在改善檔案時保住原有匿名吞吐量。
+4. **補齊正式容量閘門，再決定是否繼續擴大實作。** 在 64 MiB 匿名保護下比較 `q=128、160、192 MiB`，以實際常駐量核對可分配區間。用 `r=1.05、1.25` 對照現有曲線，加上主要候選 `r=2.0`，需要時以 `r=1.5` 界定交界。`q=224` 可保留為無保護的壓力對照。原型至少要在目標格達到雙指標 90%，同時檢查逐次量測的最低值與時間序列，避免由中位數掩蓋交換抖動。若簡單的固定配額、BIP 開關或既有策略在相同條件已穩定達標，該格維持 No-Go。若受保護曲線顯示有顯著邊際收益，依正式閘門修正斷崖假設和 `0008` 的介入方向。
+
+設計評估沿用專案的 Checkpoint 閘門。 [Checkpoint 規格](../docs/SPEC.md) · [Exp 2 JSON](exp2_report.json) · [Exp 3 JSON](exp3_report.json)
+</code></pre>
+    </section>
+  </main>
+
+  <button class="back-top" id="backTop" type="button" aria-label="回到頂部">↑ 頂部</button>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script type="module">
+    // Raw Markdown vs Rendered view toggle
+    const rawBtn = document.getElementById('rawToggle');
+    let showRaw = false;
+    rawBtn.addEventListener('click', () => {
+      showRaw = !showRaw;
+      rawBtn.setAttribute('aria-pressed', String(showRaw));
+      rawBtn.textContent = showRaw ? '渲染檢視' : '原始 MD';
+      document.querySelectorAll('.rendered-md').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.toc-box').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.charts-box').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.raw-md').forEach(el => { el.hidden = !showRaw; });
+      if (!showRaw) requestAnimationFrame(() => renderMermaid(currentTheme()));
+    });
+
+    // Theme + Mermaid rendering
+    const root = document.documentElement;
+    const themeBtn = document.getElementById('themeToggle');
+    let mermaidMod = null;
+
+    function currentTheme() {
+      return root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    }
+
+    async function renderMermaid(theme) {
+      if (showRaw) return;
+      const nodes = Array.from(document.querySelectorAll('.mermaid'));
+      if (!nodes.length) return;
+      if (!mermaidMod) {
+        try {
+          const m = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+          mermaidMod = m.default;
+        } catch (e) {
+          return;
+        }
+      }
+      nodes.forEach(n => {
+        n.removeAttribute('data-processed');
+        n.textContent = n.dataset.mermaid || n.textContent;
+      });
+      mermaidMod.initialize({
+        startOnLoad: false,
+        theme: theme === 'dark' ? 'dark' : 'default',
+        securityLevel: 'loose',
+      });
+      try {
+        await mermaidMod.run({ nodes });
+      } catch (e) {
+        console.error('Mermaid render error:', e);
+      }
+    }
+
+    function applyTheme(theme) {
+      if (theme === 'dark' || theme === 'light') {
+        root.setAttribute('data-theme', theme);
+        themeBtn.textContent = theme === 'dark' ? '淺色' : '深色';
+        requestAnimationFrame(() => renderMermaid(theme));
+      }
+    }
+
+    const savedTheme = localStorage.getItem('dr-docs-theme');
+    const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(savedTheme || (sysDark ? 'dark' : 'light'));
+
+    themeBtn.addEventListener('click', () => {
+      const cur = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('dr-docs-theme', next);
+      applyTheme(next);
+    });
+
+    // Font size
+    let fontSize = parseInt(localStorage.getItem('dr-docs-font') || '16', 10);
+    if (isNaN(fontSize) || fontSize < 14 || fontSize > 20) fontSize = 16;
+    function applyFont(sz) {
+      fontSize = Math.min(20, Math.max(14, sz));
+      root.style.setProperty('--base-size', fontSize + 'px');
+      localStorage.setItem('dr-docs-font', String(fontSize));
+    }
+    applyFont(fontSize);
+    document.getElementById('fontDec').addEventListener('click', () => applyFont(fontSize - 1));
+    document.getElementById('fontInc').addEventListener('click', () => applyFont(fontSize + 1));
+    document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+    // KaTeX auto-render after defer scripts finish
+    window.addEventListener('load', () => {
+      if (typeof window.renderMathInElement === 'function') {
+        window.renderMathInElement(document.body, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+          ],
+          throwOnError: false,
+        });
+      }
+    });
+
+    // Back to top
+    const backTop = document.getElementById('backTop');
+    window.addEventListener('scroll', () => {
+      backTop.classList.toggle('visible', window.scrollY > 360);
+    }, { passive: true });
+    backTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  </script>
+</body>
+</html>

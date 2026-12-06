@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>支柱三設計 — Linux MGLRU 論文與實證文件 (dynamic-reclaim)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b5bdb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='15' font-family='monospace' fill='white'%3EM%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-2: #f1f4f9;
+      --text: #1b2230;
+      --text-muted: #596579;
+      --border: #dfe4ec;
+      --accent: #3b5bdb;
+      --accent-soft: rgba(59, 91, 219, 0.10);
+      --outline: #e11d48;
+      --outline-soft: rgba(225, 29, 72, 0.11);
+      --proposal: #3b5bdb;
+      --proposal-soft: rgba(59, 91, 219, 0.12);
+      --charts: #db2777;
+      --charts-soft: rgba(219, 39, 119, 0.11);
+      --architecture: #0ca678;
+      --architecture-soft: rgba(12, 166, 120, 0.12);
+      --design0008: #0284c7;
+      --design0008-soft: rgba(2, 132, 199, 0.12);
+      --checkpoint1: #d97706;
+      --checkpoint1-soft: rgba(217, 119, 6, 0.12);
+      --checkpoint2: #7c3aed;
+      --checkpoint2-soft: rgba(124, 58, 237, 0.12);
+      --checkpoint3: #059669;
+      --checkpoint3-soft: rgba(5, 150, 105, 0.12);
+      --checkpoint4: #0891b2;
+      --checkpoint4-soft: rgba(8, 145, 178, 0.12);
+      --code-bg: #eef2f7;
+      --blockquote-bg: #f3f6fc;
+      --shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      --base-size: 16px;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0e1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --text: #e6edf3;
+      --text-muted: #9ba7b4;
+      --border: #2c3543;
+      --accent: #748ffc;
+      --accent-soft: rgba(116, 143, 252, 0.14);
+      --outline: #fb7185;
+      --outline-soft: rgba(251, 113, 133, 0.16);
+      --proposal: #748ffc;
+      --proposal-soft: rgba(116, 143, 252, 0.16);
+      --charts: #f472b6;
+      --charts-soft: rgba(244, 114, 182, 0.15);
+      --architecture: #38d9a9;
+      --architecture-soft: rgba(56, 217, 169, 0.14);
+      --design0008: #38bdf8;
+      --design0008-soft: rgba(56, 189, 248, 0.15);
+      --checkpoint1: #fbbf24;
+      --checkpoint1-soft: rgba(251, 191, 36, 0.14);
+      --checkpoint2: #c084fc;
+      --checkpoint2-soft: rgba(192, 132, 252, 0.14);
+      --checkpoint3: #34d399;
+      --checkpoint3-soft: rgba(52, 211, 153, 0.15);
+      --checkpoint4: #22d3ee;
+      --checkpoint4-soft: rgba(34, 211, 238, 0.15);
+      --code-bg: #222a36;
+      --blockquote-bg: #1a2232;
+      --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: var(--base-size); scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      line-height: 1.75;
+      padding-bottom: 4.5rem;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.95rem 1.2rem;
+    }
+    .topbar-inner {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .title-block h1 { margin: 0; font-size: 1.22rem; line-height: 1.35; }
+    .meta-line { margin-top: 0.25rem; font-size: 0.8rem; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.38rem 0.68rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 36px;
+    }
+    .ctrl-btn[aria-pressed="true"] {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .tabs-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 0.48rem 1rem;
+    }
+    .tabs {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      gap: 0.48rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      appearance: none;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 0.42rem 0.9rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+    }
+    .tab-btn:hover { border-color: var(--accent); color: var(--text); }
+    .tab-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: 0.8; }
+    .tab-btn[aria-current="page"] { color: var(--text); background: var(--accent-soft); border-color: var(--accent); }
+    .tab-btn[data-tab="outline"][aria-current="page"] { color: var(--outline); background: var(--outline-soft); border-color: var(--outline); }
+    .tab-btn[data-tab="proposal"][aria-current="page"] { color: var(--proposal); background: var(--proposal-soft); border-color: var(--proposal); }
+    .tab-btn[data-tab="charts"][aria-current="page"] { color: var(--charts); background: var(--charts-soft); border-color: var(--charts); }
+    .tab-btn[data-tab="architecture"][aria-current="page"] { color: var(--architecture); background: var(--architecture-soft); border-color: var(--architecture); }
+    .tab-btn[data-tab="design0008"][aria-current="page"] { color: var(--design0008); background: var(--design0008-soft); border-color: var(--design0008); }
+    .tab-btn[data-tab="checkpoint1"][aria-current="page"] { color: var(--checkpoint1); background: var(--checkpoint1-soft); border-color: var(--checkpoint1); }
+    .tab-btn[data-tab="checkpoint2"][aria-current="page"] { color: var(--checkpoint2); background: var(--checkpoint2-soft); border-color: var(--checkpoint2); }
+    .tab-btn[data-tab="checkpoint3"][aria-current="page"] { color: var(--checkpoint3); background: var(--checkpoint3-soft); border-color: var(--checkpoint3); }
+    .tab-btn[data-tab="checkpoint4"][aria-current="page"] { color: var(--checkpoint4); background: var(--checkpoint4-soft); border-color: var(--checkpoint4); }
+
+    main { max-width: 980px; margin: 0 auto; padding: 1.15rem 1rem; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem 1.6rem;
+      margin-bottom: 1.25rem;
+      box-shadow: var(--shadow);
+    }
+    .panel[hidden] { display: none; }
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding-bottom: 0.75rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .badge { font-size: 0.82rem; font-weight: 700; padding: 0.24rem 0.7rem; border-radius: 999px; }
+    .badge-outline { color: var(--outline); background: var(--outline-soft); }
+    .badge-proposal { color: var(--proposal); background: var(--proposal-soft); }
+    .badge-charts { color: var(--charts); background: var(--charts-soft); }
+    .badge-architecture { color: var(--architecture); background: var(--architecture-soft); }
+    .badge-design0008 { color: var(--design0008); background: var(--design0008-soft); }
+    .badge-checkpoint1 { color: var(--checkpoint1); background: var(--checkpoint1-soft); }
+    .badge-checkpoint2 { color: var(--checkpoint2); background: var(--checkpoint2-soft); }
+    .badge-checkpoint3 { color: var(--checkpoint3); background: var(--checkpoint3-soft); }
+    .badge-checkpoint4 { color: var(--checkpoint4); background: var(--checkpoint4-soft); }
+    .panel-sub { font-size: 0.78rem; color: var(--text-muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+    .toc-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
+      margin-bottom: 1.2rem;
+      font-size: 0.88rem;
+    }
+    .toc-box summary { font-weight: 700; cursor: pointer; color: var(--text); }
+    .toc-box ul { margin: 0.45rem 0 0.2rem; padding-left: 1.25rem; }
+    .toc-box li { margin: 0.2rem 0; }
+    .toc-box a { text-decoration: none; }
+
+    .rendered-md h1 { font-size: 1.45rem; margin: 0.4rem 0 0.8rem; line-height: 1.35; }
+    .rendered-md h2 {
+      font-size: 1.18rem;
+      margin: 1.6rem 0 0.65rem;
+      padding-left: 0.6rem;
+      border-left: 3px solid var(--accent);
+    }
+    .panel[data-page="outline"] .rendered-md h2 { border-left-color: var(--outline); }
+    .panel[data-page="proposal"] .rendered-md h2 { border-left-color: var(--proposal); }
+    .panel[data-page="charts"] .rendered-md h2 { border-left-color: var(--charts); }
+    .panel[data-page="architecture"] .rendered-md h2 { border-left-color: var(--architecture); }
+    .panel[data-page="design0008"] .rendered-md h2 { border-left-color: var(--design0008); }
+    .panel[data-page="checkpoint1"] .rendered-md h2 { border-left-color: var(--checkpoint1); }
+    .panel[data-page="checkpoint2"] .rendered-md h2 { border-left-color: var(--checkpoint2); }
+    .panel[data-page="checkpoint3"] .rendered-md h2 { border-left-color: var(--checkpoint3); }
+    .panel[data-page="checkpoint4"] .rendered-md h2 { border-left-color: var(--checkpoint4); }
+    .rendered-md h3 { font-size: 1.03rem; margin: 1.2rem 0 0.45rem; }
+    .headerlink { opacity: 0; margin-left: 0.4rem; text-decoration: none; font-size: 0.85em; color: var(--text-muted); }
+    h1:hover .headerlink, h2:hover .headerlink, h3:hover .headerlink { opacity: 0.75; }
+
+    p { margin: 0.6rem 0; }
+    ul, ol { margin: 0.5rem 0 0.85rem; padding-left: 1.4rem; }
+    li { margin: 0.38rem 0; }
+    blockquote {
+      margin: 0.9rem 0;
+      padding: 0.75rem 1rem;
+      background: var(--blockquote-bg);
+      border-left: 4px solid var(--accent);
+      border-radius: 0 10px 10px 0;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.87em;
+      background: var(--code-bg);
+      padding: 0.12em 0.38em;
+      border-radius: 5px;
+    }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+    pre code { background: transparent; padding: 0; }
+    .raw-md { font-size: 0.84rem; white-space: pre-wrap; word-break: break-word; }
+    a { color: var(--accent); text-underline-offset: 2px; word-break: break-word; }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 0.85rem 0 1.1rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; line-height: 1.55; min-width: 520px; }
+    th, td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { background: var(--surface-2); font-weight: 700; }
+    tr:last-child td { border-bottom: none; }
+
+    .mermaid-wrap {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      margin: 1rem 0;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .mermaid { min-width: 320px; }
+    .math-block { margin: 0.9rem 0; overflow-x: auto; text-align: center; }
+
+    .charts-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.75rem 1rem 1rem;
+      margin-bottom: 1.35rem;
+    }
+    .charts-box > summary {
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--text);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .charts-all-link { font-size: 0.84rem; font-weight: 600; text-decoration: none; }
+    .charts-grid { display: flex; flex-direction: column; gap: 1rem; margin-top: 0.85rem; }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1rem;
+    }
+    .chart-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.65rem;
+    }
+    .chart-card-title { margin: 0; font-size: 1rem; color: var(--text); }
+    .chart-dl {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 0.22rem 0.6rem;
+      border-radius: 7px;
+    }
+    .chart-dl:hover { border-color: var(--accent); color: var(--accent); }
+    .chart-frame { width: 100%; overflow-x: auto; }
+    .chart-svg { width: 100%; height: auto; min-width: 560px; display: block; }
+    html[data-theme="light"] .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+    }
+    html[data-theme="dark"] .chart-svg {
+      --c-bg: #161b22;
+      --c-surface: #1f2630;
+      --c-text: #e6edf3;
+      --c-muted: #9ba7b4;
+      --c-grid: #2c3543;
+      --c-axis: #64748b;
+      --c-border: #303a49;
+      --c-badge-bg: #3b121f;
+      --c-badge-fg: #fda4af;
+    }
+    .chart-caption { margin: 0.65rem 0 0.25rem; font-size: 0.9rem; color: var(--text); }
+    .chart-caveat { margin: 0; font-size: 0.82rem; color: var(--text-muted); }
+
+    .back-top {
+      position: fixed;
+      right: 1rem;
+      bottom: 1rem;
+      z-index: 40;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 0.55rem 0.9rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .back-top.visible { opacity: 1; pointer-events: auto; }
+
+    @media (max-width: 640px) {
+      .panel { padding: 1rem 0.95rem; }
+    }
+    @media print {
+      .topbar .controls, .tabs-wrap, .back-top, .toc-box { display: none !important; }
+      .panel { display: block !important; box-shadow: none; border: none; padding: 0; page-break-after: always; }
+      body { background: #fff; color: #000; padding-bottom: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="title-block">
+        <h1>Linux MGLRU 碩士論文大綱、企劃書與系統架構</h1>
+        <div class="meta-line">
+          <span>專案：<code>dynamic-reclaim</code></span>
+          <span>·</span>
+          <span>2026-12-06（各分頁獨立 HTML 版）</span>
+        </div>
+      </div>
+      <div class="controls" aria-label="閱讀設定">
+        <button class="ctrl-btn" id="rawToggle" type="button" aria-pressed="false" title="切換渲染檢視或原始 Markdown 語法">原始 MD</button>
+        <button class="ctrl-btn" id="fontDec" type="button" title="縮小字體">A-</button>
+        <button class="ctrl-btn" id="fontInc" type="button" title="放大字體">A+</button>
+        <button class="ctrl-btn" id="themeToggle" type="button" title="切換深色／淺色模式">主題</button>
+        <button class="ctrl-btn" id="printBtn" type="button" title="列印或存成 PDF">列印</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs-wrap" aria-label="文件切換">
+    <div class="tabs">
+      <a class="tab-btn" href="outline.html" data-tab="outline">
+        <span class="tab-dot"></span>論文大綱
+      </a>
+      <a class="tab-btn" href="proposal.html" data-tab="proposal">
+        <span class="tab-dot"></span>論文企劃書
+      </a>
+      <a class="tab-btn" href="charts.html" data-tab="charts">
+        <span class="tab-dot"></span>效能圖表
+      </a>
+      <a class="tab-btn" href="architecture.html" data-tab="architecture">
+        <span class="tab-dot"></span>系統架構設計
+      </a>
+      <a class="tab-btn" href="design0008.html" data-tab="design0008" aria-current="page">
+        <span class="tab-dot"></span>支柱三設計
+      </a>
+      <a class="tab-btn" href="checkpoint1.html" data-tab="checkpoint1">
+        <span class="tab-dot"></span>Checkpoint 1 實證
+      </a>
+      <a class="tab-btn" href="checkpoint2.html" data-tab="checkpoint2">
+        <span class="tab-dot"></span>Checkpoint 2 實證
+      </a>
+      <a class="tab-btn" href="checkpoint3.html" data-tab="checkpoint3">
+        <span class="tab-dot"></span>Checkpoint 3 實證
+      </a>
+      <a class="tab-btn" href="checkpoint4.html" data-tab="checkpoint4">
+        <span class="tab-dot"></span>Checkpoint 4 實證
+      </a>
+    </div>
+  </nav>
+
+  <main>
+    <section class="panel" id="panel-design0008" data-page="design0008">
+      <div class="panel-header">
+        <span class="badge badge-design0008">核心設計</span>
+        <span class="panel-sub">docs/DESIGN_0008.md · 控制層匿名保護與放置層老化解鎖之演進與併發不變數</span>
+      </div>
+      <details class="toc-box" open>
+        <summary>目錄導覽</summary>
+        <div class="toc">
+<ul>
+<li><a href="#checkpoint-2-lru_gen_full">一、實證動機（來自 Checkpoint 2 與 lru_gen_full 診斷）</a></li>
+<li><a href="#logic-adversary">二、logic-adversary 對抗式審查發現與定案修正</a></li>
+<li><a href="#0008">三、0008 最終演算法規格</a></li>
+<li><a href="#stage-3-kvm">四、Stage 3 驗證與回歸矩陣（執行紀律：單機串行 KVM）</a></li>
+<li><a href="#0008-v2-stage-3">五、0008 v2 設計規格（對抗式審查與 Stage 3 實證修正定案）</a><ul>
+<li><a href="#_1">修正內容</a></li>
+<li><a href="#_2">回歸案例</a></li>
+</ul>
+</li>
+<li><a href="#0008-v3-0010-617-p3v2-diag">六、0008 v3 + 0010 設計規格（對抗式審查與 6.17-p3v2-diag 歸因定案）</a><ul>
+<li><a href="#617-p3v2-diag">6.17-p3v2-diag 實測歸因</a></li>
+<li><a href="#0008-v3">0008 v3</a></li>
+<li><a href="#0010bip_mmap">0010（bip_mmap 尾端插入的老化解鎖）</a></li>
+</ul>
+</li>
+<li><a href="#0008-v4-0010-v2-160m-seqcount">七、0008 v4 + 0010 v2 設計規格（解鎖 160M 與 seqcount 一致性）</a><ul>
+<li><a href="#617-p3v3-large_hot_anon_160m">6.17-p3v3 的實證根因（large_hot_anon_160m）</a></li>
+<li><a href="#distance-total_file">未放寬 distance &lt;= total_file 的理由</a></li>
+<li><a href="#v4">v4 變更</a></li>
+<li><a href="#logic-adversary_1">已知限制（實作前 logic-adversary 審查）</a></li>
+<li><a href="#v4-v4-diag">v4 與 v4-diag 實測檢查點</a></li>
+</ul>
+</li>
+<li><a href="#0008-v5-0010-v3-sorted_zero-8-ms">八、0008 v5 + 0010 v3 設計規格（解鎖 sorted_zero 回退、8 ms 快速老化與串流匿名過濾）</a><ul>
+<li><a href="#v5-logic-adversary">v5 變更（依 logic-adversary 審查）</a></li>
+<li><a href="#_3">已知限制</a></li>
+<li><a href="#v5-kvm-3838-ok0-oom">v5 實測檢查點（KVM 38/38 ok、0 OOM）</a></li>
+</ul>
+</li>
+<li><a href="#0008-v5b-0010-v4-v5">九、0008 v5b + 0010 v4 設計規格（修正 v5 三項邊界競態）</a><ul>
+<li><a href="#v5b">v5b 變更</a></li>
+<li><a href="#_4">審查與驗證</a></li>
+</ul>
+</li>
+</ul>
+</div>
+
+      </details>
+      <details class="charts-box" open>
+        <summary><span>相關效能比較圖表（1 張）</span><a class="charts-all-link" href="charts.html">檢視全部 7 張效能圖表 →</a></summary>
+        <div class="charts-grid">
+        <article class="chart-card" id="chart-exp4_v3_to_v5b_evolution">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Exp 4｜機制演進（v3 → v4 → v5 → 凍結版）</h3>
+            <a class="chart-dl" href="charts/exp4_v3_to_v5b_evolution.svg" download="exp4_v3_to_v5b_evolution.svg">下載 SVG</a>
+          </div>
+          <div class="chart-frame">
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 405" role="img" aria-label="Exp 4 機制演進 v3 至凍結版">
+  <title>Exp 4 機制演進 v3 至凍結版</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="920" height="405" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 4｜機制演進（v3 → v4 → v5 → 凍結版）：160 MiB 大熱集突破與 r=1.25 針對性驗證</text>
+<text class="c-sub" x="28" y="49">v5 加入兩階段保護與雙重不變數消除 160 MiB 鎖死（跳升 ~800×），凍結版補上 seqcount 與記憶體屏障修正後維持零崩潰（42/42 通過，不含 r=2.0）</text>
+<rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#0284c7"/><text class="c-axis-lbl" x="43.0" y="72.0">僅控制層保護</text><rect x="243.0" y="63.0" width="11" height="11" rx="2.5" fill="#059669"/><text class="c-axis-lbl" x="258.0" y="72.0">正交雙機制（分流＋控制）</text>
+<rect class="c-panel" x="72" y="92" width="362" height="236" rx="4"/>
+<rect class="c-panel" x="504" y="92" width="392" height="236" rx="4"/>
+<text class="c-panel-title" x="253.0" y="82" text-anchor="middle">160 MiB 大熱集對抗護欄（對數尺度，n=3 / 凍結版 n=5）</text>
+<text class="c-panel-title" x="700.0" y="82" text-anchor="middle">r=1.25 針對性效能驗證（線性 0–50 M/s，n=3）</text>
+<line class="c-grid" x1="72" y1="328.0" x2="434" y2="328.0"/>
+<text class="c-tick" x="66" y="331.5" text-anchor="end">10k</text>
+<line class="c-grid" x1="72" y1="269.0" x2="434" y2="269.0"/>
+<text class="c-tick" x="66" y="272.5" text-anchor="end">100k</text>
+<line class="c-grid" x1="72" y1="210.0" x2="434" y2="210.0"/>
+<text class="c-tick" x="66" y="213.5" text-anchor="end">1M</text>
+<line class="c-grid" x1="72" y1="151.0" x2="434" y2="151.0"/>
+<text class="c-tick" x="66" y="154.5" text-anchor="end">10M</text>
+<line class="c-grid" x1="72" y1="92.0" x2="434" y2="92.0"/>
+<text class="c-tick" x="66" y="95.5" text-anchor="end">100M</text>
+<line class="c-grid" x1="504" y1="328.0" x2="896" y2="328.0"/>
+<text class="c-tick" x="498" y="331.5" text-anchor="end">0M</text>
+<line class="c-grid" x1="504" y1="280.8" x2="896" y2="280.8"/>
+<text class="c-tick" x="498" y="284.3" text-anchor="end">10M</text>
+<line class="c-grid" x1="504" y1="233.6" x2="896" y2="233.6"/>
+<text class="c-tick" x="498" y="237.1" text-anchor="end">20M</text>
+<line class="c-grid" x1="504" y1="186.4" x2="896" y2="186.4"/>
+<text class="c-tick" x="498" y="189.9" text-anchor="end">30M</text>
+<line class="c-grid" x1="504" y1="139.2" x2="896" y2="139.2"/>
+<text class="c-tick" x="498" y="142.7" text-anchor="end">40M</text>
+<line class="c-grid" x1="504" y1="92.0" x2="896" y2="92.0"/>
+<text class="c-tick" x="498" y="95.5" text-anchor="end">50M</text>
+<text class="c-axis-lbl" x="117.2" y="346" text-anchor="middle">v3</text>
+<rect x="88.2" y="301.9" width="26.0" height="26.1" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="101.2" y1="300.9" x2="101.2" y2="302.9"/><line class="c-whisker" x1="97.2" y1="300.9" x2="105.2" y2="300.9"/><line class="c-whisker" x1="97.2" y1="302.9" x2="105.2" y2="302.9"/>
+<text class="c-val" x="101.2" y="295.9" text-anchor="middle">27.7k</text>
+<rect x="120.2" y="259.9" width="26.0" height="68.1" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+
+<text class="c-val" x="133.2" y="254.6" text-anchor="middle">142.5k</text>
+<text class="c-axis-lbl" x="207.8" y="346" text-anchor="middle">v4</text>
+<rect x="178.8" y="296.9" width="26.0" height="31.1" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+
+<text class="c-val" x="191.8" y="291.9" text-anchor="middle">33.6k</text>
+<rect x="210.8" y="224.5" width="26.0" height="103.5" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="223.8" y1="220.4" x2="223.8" y2="226.3"/><line class="c-whisker" x1="219.8" y1="220.4" x2="227.8" y2="220.4"/><line class="c-whisker" x1="219.8" y1="226.3" x2="227.8" y2="226.3"/>
+<text class="c-val" x="223.8" y="215.4" text-anchor="middle">567.9k</text>
+<text class="c-axis-lbl" x="298.2" y="346" text-anchor="middle">v5</text>
+<rect x="269.2" y="124.1" width="26.0" height="203.9" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="282.2" y1="121.8" x2="282.2" y2="124.7"/><line class="c-whisker" x1="278.2" y1="121.8" x2="286.2" y2="121.8"/><line class="c-whisker" x1="278.2" y1="124.7" x2="286.2" y2="124.7"/>
+<text class="c-val" x="282.2" y="116.8" text-anchor="middle">28.6M</text>
+<rect x="301.2" y="125.3" width="26.0" height="202.7" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="314.2" y1="124.7" x2="314.2" y2="144.0"/><line class="c-whisker" x1="310.2" y1="124.7" x2="318.2" y2="124.7"/><line class="c-whisker" x1="310.2" y1="144.0" x2="318.2" y2="144.0"/>
+<text class="c-val" x="314.2" y="119.7" text-anchor="middle">27.3M</text>
+<text class="c-axis-lbl" x="388.8" y="346" text-anchor="middle">凍結版</text>
+<rect x="359.8" y="127.3" width="26.0" height="200.7" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="372.8" y1="125.6" x2="372.8" y2="128.5"/><line class="c-whisker" x1="368.8" y1="125.6" x2="376.8" y2="125.6"/><line class="c-whisker" x1="368.8" y1="128.5" x2="376.8" y2="128.5"/>
+<text class="c-val" x="372.8" y="120.6" text-anchor="middle">25.2M</text>
+<rect x="391.8" y="127.5" width="26.0" height="200.5" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="404.8" y1="125.8" x2="404.8" y2="134.2"/><line class="c-whisker" x1="400.8" y1="125.8" x2="408.8" y2="125.8"/><line class="c-whisker" x1="400.8" y1="134.2" x2="408.8" y2="134.2"/>
+<text class="c-val" x="404.8" y="120.8" text-anchor="middle">25.0M</text>
+<text class="c-axis-lbl" x="536.7" y="345" text-anchor="middle">v4</text>
+<text class="c-val-muted" x="536.7" y="358" text-anchor="middle">sw=60</text>
+<rect x="514.7" y="156.7" width="20.0" height="171.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="524.7" y1="156.4" x2="524.7" y2="163.7"/><line class="c-whisker" x1="521.7" y1="156.4" x2="527.7" y2="156.4"/><line class="c-whisker" x1="521.7" y1="163.7" x2="527.7" y2="163.7"/>
+<text class="c-val" x="524.7" y="152.4" text-anchor="middle">36.3M</text>
+<rect x="538.7" y="143.3" width="20.0" height="184.7" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="548.7" y1="141.5" x2="548.7" y2="147.9"/><line class="c-whisker" x1="545.7" y1="141.5" x2="551.7" y2="141.5"/><line class="c-whisker" x1="545.7" y1="147.9" x2="551.7" y2="147.9"/>
+<text class="c-val" x="548.7" y="137.5" text-anchor="middle">39.1M</text>
+<text class="c-axis-lbl" x="602.0" y="345" text-anchor="middle">v5</text>
+<text class="c-val-muted" x="602.0" y="358" text-anchor="middle">sw=60</text>
+<rect x="580.0" y="125.7" width="20.0" height="202.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="590.0" y1="120.2" x2="590.0" y2="128.0"/><line class="c-whisker" x1="587.0" y1="120.2" x2="593.0" y2="120.2"/><line class="c-whisker" x1="587.0" y1="128.0" x2="593.0" y2="128.0"/>
+<text class="c-val" x="590.0" y="116.2" text-anchor="middle">42.9M</text>
+<rect x="604.0" y="111.5" width="20.0" height="216.5" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="614.0" y1="109.2" x2="614.0" y2="114.8"/><line class="c-whisker" x1="611.0" y1="109.2" x2="617.0" y2="109.2"/><line class="c-whisker" x1="611.0" y1="114.8" x2="617.0" y2="114.8"/>
+<text class="c-val" x="614.0" y="105.2" text-anchor="middle">45.9M</text>
+<text class="c-axis-lbl" x="667.3" y="345" text-anchor="middle">凍結版</text>
+<text class="c-val-muted" x="667.3" y="358" text-anchor="middle">sw=60</text>
+<rect x="645.3" y="150.3" width="20.0" height="177.7" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="655.3" y1="135.3" x2="655.3" y2="157.8"/><line class="c-whisker" x1="652.3" y1="135.3" x2="658.3" y2="135.3"/><line class="c-whisker" x1="652.3" y1="157.8" x2="658.3" y2="157.8"/>
+<text class="c-val" x="655.3" y="131.3" text-anchor="middle">37.6M</text>
+<rect x="669.3" y="138.4" width="20.0" height="189.6" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="679.3" y1="131.0" x2="679.3" y2="141.0"/><line class="c-whisker" x1="676.3" y1="131.0" x2="682.3" y2="131.0"/><line class="c-whisker" x1="676.3" y1="141.0" x2="682.3" y2="141.0"/>
+<text class="c-val" x="679.3" y="127.0" text-anchor="middle">40.2M</text>
+<text class="c-axis-lbl" x="732.7" y="345" text-anchor="middle">v4</text>
+<text class="c-val-muted" x="732.7" y="358" text-anchor="middle">sw=150</text>
+<rect x="710.7" y="167.0" width="20.0" height="161.0" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="720.7" y1="162.1" x2="720.7" y2="169.2"/><line class="c-whisker" x1="717.7" y1="162.1" x2="723.7" y2="162.1"/><line class="c-whisker" x1="717.7" y1="169.2" x2="723.7" y2="169.2"/>
+<text class="c-val" x="720.7" y="158.1" text-anchor="middle">34.1M</text>
+<rect x="734.7" y="151.6" width="20.0" height="176.4" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="744.7" y1="143.7" x2="744.7" y2="151.7"/><line class="c-whisker" x1="741.7" y1="143.7" x2="747.7" y2="143.7"/><line class="c-whisker" x1="741.7" y1="151.7" x2="747.7" y2="151.7"/>
+<text class="c-val" x="744.7" y="139.7" text-anchor="middle">37.4M</text>
+<text class="c-axis-lbl" x="798.0" y="345" text-anchor="middle">v5</text>
+<text class="c-val-muted" x="798.0" y="358" text-anchor="middle">sw=150</text>
+<rect x="776.0" y="131.7" width="20.0" height="196.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="786.0" y1="124.4" x2="786.0" y2="135.4"/><line class="c-whisker" x1="783.0" y1="124.4" x2="789.0" y2="124.4"/><line class="c-whisker" x1="783.0" y1="135.4" x2="789.0" y2="135.4"/>
+<text class="c-val" x="786.0" y="120.4" text-anchor="middle">41.6M</text>
+<rect x="800.0" y="126.2" width="20.0" height="201.8" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="810.0" y1="113.3" x2="810.0" y2="127.0"/><line class="c-whisker" x1="807.0" y1="113.3" x2="813.0" y2="113.3"/><line class="c-whisker" x1="807.0" y1="127.0" x2="813.0" y2="127.0"/>
+<text class="c-val" x="810.0" y="109.3" text-anchor="middle">42.8M</text>
+<text class="c-axis-lbl" x="863.3" y="345" text-anchor="middle">凍結版</text>
+<text class="c-val-muted" x="863.3" y="358" text-anchor="middle">sw=150</text>
+<rect x="841.3" y="147.7" width="20.0" height="180.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="851.3" y1="138.9" x2="851.3" y2="162.2"/><line class="c-whisker" x1="848.3" y1="138.9" x2="854.3" y2="138.9"/><line class="c-whisker" x1="848.3" y1="162.2" x2="854.3" y2="162.2"/>
+<text class="c-val" x="851.3" y="134.9" text-anchor="middle">38.2M</text>
+<rect x="865.3" y="122.2" width="20.0" height="205.8" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="875.3" y1="119.1" x2="875.3" y2="142.7"/><line class="c-whisker" x1="872.3" y1="119.1" x2="878.3" y2="119.1"/><line class="c-whisker" x1="872.3" y1="142.7" x2="878.3" y2="142.7"/>
+<text class="c-val" x="875.3" y="115.1" text-anchor="middle">43.6M</text>
+<text class="c-note" x="28" y="386">資料來源：results/exp4_pillar3/{regress_v3,v4_eval_*,v5_eval_*,v5b_eval_*}/runs.csv。凍結版 42 筆針對性驗證全通過（另含 20 筆五類護欄），不含 r=2.0。</text>
+</svg>
+
+          </div>
+          <p class="chart-caption">針對大熱工作集（160 MiB / 256 MiB），v3 與 v4 因動態配額誤判而鎖死在 0.03–0.57M /s；v5 改為兩階段保護後跳升至 27.3–28.6M /s，凍結版補上 seqcount 與記憶體屏障修補後維持 25.0–25.2M /s 且 r=1.25 達 37.6–43.6M /s。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>右側 r=1.25 為線性 M/s；凍結版針對性驗證共 42 筆（大熱集 10 筆、五類對抗護欄 20 筆、r=1.25 12 筆），全數 zero crash / zero OOM。</p>
+        </article>
+        </div>
+      </details>
+      <div class="rendered-md">
+<h1 id="0008-0008-mm-mglru-gen-anon-guardpatch">支柱三 <code>0008</code> 核心設計規格書（<code>0008-mm-mglru-gen-anon-guard.patch</code>）<a class="headerlink" href="#0008-0008-mm-mglru-gen-anon-guardpatch" title="Permanent link">#</a></h1>
+<ul>
+<li><strong>基準核心</strong>：Linux <code>6.17</code> ＋ <code>0001–0006</code>（獨立建置於 <code>/var/tmp/mglru8-p3-build</code>，標籤 <code>6.17-p3</code>，與診斷核心 <code>0007</code> 完全獨立）</li>
+<li><strong>控制開關</strong>：<code>/sys/kernel/mm/lru_gen/anon_guard</code>（<code>0</code> 停用、<code>1</code> 啟用，預設 <code>0</code>，支援運行期切換以進行 2×2 正交消融）</li>
+<li><strong>狀態</strong>：已通過 <code>logic-adversary</code> 實作前對抗式審查並完成 BLOCKER/MAJOR 修正定案</li>
+</ul>
+<hr />
+<h2 id="checkpoint-2-lru_gen_full">一、實證動機（來自 Checkpoint 2 與 <code>lru_gen_full</code> 診斷）<a class="headerlink" href="#checkpoint-2-lru_gen_full" title="Permanent link">#</a></h2>
+<ol>
+<li><strong>現有方案 Across <code>r ∈ [0.9, 2.0]</code> 呈互補性失效</strong>（<a href="checkpoint2.html">CHECKPOINT2_STAGE2.md</a>）：
+   - <code>default</code> 與 <code>0006</code> 在 <code>r ∈ {0.9, 1.05, 1.25}</code>（<code>sw=60</code>）以及 <code>r=1.25</code>（<code>sw=100, 150</code>）將熱匿名頁打崩至 Oracle 的 <code>0.06%–0.17%</code>；於 <code>r=1.5</code> 自然恢復，但於 <code>r=2.0</code> 檔案僅達 Oracle 的 <code>85.0%–85.1%</code>。
+   - <code>split_0006</code>（檔案端 BIP 放置分流 <code>0001–0004</code>）在 <code>r ∈ {0.9, 1.05, 1.25}</code> 雙指標超過 <code>100%</code> Oracle，但於 <code>r=1.5</code> 與 <code>r=2.0</code> 將匿名頁打崩至 <strong><code>0.16%</code> / <code>0.13%</code></strong>（<code>pswpout</code> 高達 <code>23.4 萬–24.3 萬</code> 頁）。</li>
+<li><strong><code>lru_gen_full</code> 世代剖析揭示為何 <code>split_0006</code> 在 <code>r ≥ 1.5</code> 翻船</strong>：
+   - <code>0006</code> 下系統老化極快（23 秒推進約 <code>917</code> 個世代），超過記憶體容量的檔案循環在重讀時多數已超出 <code>MAX_NR_GENS = 4</code> 視窗，使 <code>r_file</code> 自然跌回 <code>~0.002</code>。
+   - <code>split_0006</code> 將老化速度放慢約 4 倍（僅 <code>152–241</code> 個世代），使得 <code>384–512 MiB</code> 的大檔重讀重新落回 <code>4</code> 個世代視窗之內，<code>r_file</code> 飆升至 <code>0.15–0.32</code>，PID 控制器隨即將匿名頁壓縮至 <code>~16 MiB</code> 並觸發強烈換出抖動。
+   - 同時觀察到老化停滯（<code>max_seq</code> 長時間不動）時，舊有的 <code>avg_refaulted</code> 不會自動衰減，故需要時間新鮮度界定。</li>
+<li><strong><code>quota64</code> 正式容量閘門定案</strong>（<a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/CHECKPOINT2_QUOTA64_ADDENDUM.md" target="_blank" rel="noopener noreferrer">CHECKPOINT2_QUOTA64_ADDENDUM.md</a>）：
+   - <code>capacity_cliff_gate</code> 回傳 <code>REJECT_ZERO_MARGINAL_BENEFIT</code>（<code>r=1.05, 1.25</code> 在 <code>128→192 MiB</code> 仍有 <code>18.5%–24.9%</code> 讀取量下降），且 <code>(r=2.0, sw=60)</code> 的靜態保護對照顯示過多檔案配額反而使檔案吞吐量微降 <code>4.7%</code>。因此 <strong><code>0008</code> 不依賴「超容量零效益」假設，而是回歸「區分世代冷匿名餘裕＋短期換入煞車」</strong>。</li>
+</ol>
+<hr />
+<h2 id="logic-adversary">二、<code>logic-adversary</code> 對抗式審查發現與定案修正<a class="headerlink" href="#logic-adversary" title="Permanent link">#</a></h2>
+<p>初版草稿經獨立 <code>logic-adversary</code> 審查後，發現並修正了 <strong>2 項 BLOCKER 與 1 項 MAJOR</strong> 缺陷：</p>
+<ol>
+<li><strong>F1（BLOCKER）— 單世代尾端鎖死（Drain-Tail Latch）與 <code>pv.gain</code> 雙重失真</strong>：
+   - <em>原缺陷</em>：若僅計 <code>min_seq[ANON]</code> 單一最老世代，當閒置匿名頁跨越多個非活躍世代且最老世代剩最後幾百頁時，<code>eff_gain</code> 會鎖死為 <code>1</code> 導致 <code>try_to_inc_min_seq()</code> 永遠無法推進，<code>avg_refaulted</code> 也永不衰減；此外同時改寫 <code>pv.gain = 200 - eff_gain</code> 會在 <code>sw &gt; 100</code> 時將比例放大倍率扭曲數十倍。
+   - <em>修正</em>：改計<strong>所有非活躍世代的冷匿名頁總和</strong> <code>inactive_anon</code>（<code>min_seq[ANON] .. max_seq - MIN_NR_GENS</code>），並<strong>絕不更動 <code>pv.gain</code></strong>（保留 <code>MAX_SWAPPINESS - swappiness</code>），僅線性縮放 <code>sp.gain</code>。</li>
+<li><strong>F2（BLOCKER）— 50% RAM 硬牆與髒頁繞過 fallback 危險</strong>：
+   - <em>原缺陷</em>：<code>total_file &gt;= total_anon</code> 會讓 <code>&gt;50%</code> 記憶體的熱匿名工作集（如 <code>160 MiB</code> anon）完全失去保護；且無條件 <code>return LRU_GEN_FILE</code> 在最老檔案世代含 <code>≥ 4096</code> 頁髒頁／寫回中頁面時，會因 <code>scan_folios()</code> 回傳 <code>scanned &gt; 0, isolated == 0</code> 而繞過 <code>fallback_file_to_anon</code>，引發零回收停滯。
+   - <em>修正</em>：改以<strong>12.5% 檔案保留底線 ＋ 乾淨可回收檔案檢查</strong>取代 50% 硬牆；且<strong>移除硬性 <code>return LRU_GEN_FILE</code></strong>，改為有界縮放 <code>sp.gain</code>（<code>eff_gain / 8</code>）並一律送回 <code>positive_ctrl_err(&amp;sp, &amp;pv)</code> 進行比較。</li>
+<li><strong>F3（MAJOR）— <code>workingset.c</code> 位置、32-bit <code>jiffies</code> 溢位與快取行抖動</strong>：
+   - <em>原缺陷</em>：<code>lru_gen_refault()</code> 實際位於 mm/workingset.c (<code>/var/tmp/mglru5-thresholded-build-qfHtXT/mm/workingset.c</code>)（在 <code>rcu_read_lock()</code> 下無 <code>lru_lock</code> 更新）；<code>unsigned long</code> 時間戳預設為 <code>0</code> 在 32-bit <code>INITIAL_JIFFIES</code> 開機前 301 秒及 24.85 天會誤判；且每次 refault 寫入同一結構會造成快取行競爭。
+   - <em>修正</em>：於 mmzone.h (<code>/var/tmp/mglru5-thresholded-build-qfHtXT/include/linux/mmzone.h</code>) <code>struct lru_gen_folio</code> 鄰近 <code>nonresident_age[]</code> 處新增 <code>u64 anon_refault_jiffies</code>，於 <code>lru_gen_init_lruvec()</code> 初始化為 <code>get_jiffies_64() - HZ</code>，於 <code>lru_gen_refault()</code> 僅在時間戳變更時以 <code>WRITE_ONCE</code> 更新，並使用 <code>time_before64()</code> 判斷 1 秒新鮮度。</li>
+</ol>
+<hr />
+<h2 id="0008">三、<code>0008</code> 最終演算法規格<a class="headerlink" href="#0008" title="Permanent link">#</a></h2>
+<p>作用於 <code>mm/vmscan.c</code> 之 <code>get_type_to_scan(struct lruvec *lruvec, int swappiness)</code>（<code>lruvec-&gt;lru_lock</code> 持有下，且 <code>swappiness</code> 已通過 <code>&lt;= MIN_SWAPPINESS + 1</code> 與 <code>&gt;= MAX_SWAPPINESS</code> 邊界檢查），在 <code>read_ctrl_pos()</code> 取得 <code>sp</code>（anon）與 <code>pv</code>（file）之後、呼叫 <code>positive_ctrl_err(&amp;sp, &amp;pv)</code> 之前，若 <code>READ_ONCE(lru_gen_anon_guard)</code> 為真，呼叫輔助函式 <code>lru_gen_apply_anon_guard(lruvec, &amp;sp)</code>：</p>
+<ol>
+<li><strong>統計世代冷頁與檔案可回收空間</strong>（<code>nr_pages</code> 皆取 <code>max(READ_ONCE(...), 0L)</code>）：
+   - <code>total_anon</code>：加總 <code>min_seq[LRU_GEN_ANON] .. max_seq</code>。
+   - <code>inactive_anon</code>：若 <code>get_nr_gens(lruvec, LRU_GEN_ANON) &gt; MIN_NR_GENS</code>，加總 <code>min_seq[LRU_GEN_ANON] .. max_seq - MIN_NR_GENS</code>；否則為 <code>0</code>。
+   - <code>total_file</code>：加總 <code>min_seq[LRU_GEN_FILE] .. max_seq</code>。
+   - <code>oldest_file</code>：若 <code>get_nr_gens(lruvec, LRU_GEN_FILE) &gt; MIN_NR_GENS</code>，加總 <code>min_seq[LRU_GEN_FILE]</code>；否則為 <code>0</code>。</li>
+<li><strong>四項非飢餓與可回收前置條件</strong>（任一不成立即不調整，完全維持原版 MGLRU 行為）：
+   - <code>total_anon &gt; 0</code>
+   - <code>oldest_file &gt;= MIN_LRU_BATCH</code>
+   - <code>total_file &gt;= (total_anon + total_file) / 8</code>
+   - <code>total_file &gt; lruvec_page_state(lruvec, NR_FILE_DIRTY) + lruvec_page_state(lruvec, NR_WRITEBACK) + MIN_LRU_BATCH</code></li>
+<li><strong>統一雙因子線性調整 <code>sp.gain</code>（絕不修改 <code>pv.gain</code>）</strong>：
+   - <strong>因子 A（非活躍匿名餘裕比例）</strong>：
+     <code>c
+     eff_gain = clamp_t(unsigned long,
+                        div64_ul((u64)sp-&gt;gain * inactive_anon, total_anon),
+                        1UL, (unsigned long)sp-&gt;gain);</code>
+   - <strong>因子 B（1 秒新鮮匿名換入壓力煞車）</strong>：
+     若 <code>time_before64(get_jiffies_64(), READ_ONCE(lrugen-&gt;anon_refault_jiffies) + HZ)</code> 且 <code>sp-&gt;refaulted &gt;= MIN_LRU_BATCH / 4</code> 且 <code>sp-&gt;refaulted * 16 &gt;= sp-&gt;total + MIN_LRU_BATCH</code>：
+     <code>c
+     eff_gain = max(1UL, eff_gain / 8);</code>
+   - 令 <code>sp-&gt;gain = eff_gain</code>，最後一律交回 <code>positive_ctrl_err(&amp;sp, &amp;pv)</code> 決定優先掃描類型。</li>
+</ol>
+<hr />
+<h2 id="stage-3-kvm">四、Stage 3 驗證與回歸矩陣（執行紀律：單機串行 KVM）<a class="headerlink" href="#stage-3-kvm" title="Permanent link">#</a></h2>
+<ol>
+<li><strong>2×2 正交消融矩陣</strong>（全數於 <code>6.17-p3</code> 同基底進行，對照 <code>6.17-base</code> 的 <code>oracle_64m</code>）：
+   - 策略臂：<code>0006</code>（<code>anon_guard=0, bip=off</code>）、<code>split_0006</code>（<code>anon_guard=0, bip=on</code>）、<code>0006_p3</code>（<code>anon_guard=1, bip=off</code>）、<code>split_0006_p3</code>（<code>anon_guard=1, bip=on</code>）。
+   - 格點 A（跨檔案倍率）：<code>r ∈ {0.9, 1.05, 1.25, 1.5, 2.0}</code> @ <code>sw=60</code>。
+   - 格點 B（跨換出偏好權重）：<code>sw ∈ {30, 60, 100, 150}</code> @ <code>r=1.25</code>。</li>
+<li><strong>對抗式審查必測回歸案例</strong>：
+   - <strong>雙世代閒置匿名頁退讓</strong>：<code>100 MiB</code> 閒置 anon（涵蓋多世代）＋ <code>156 MiB</code> 活躍 file，驗證 <code>0006_p3</code> 與 <code>split_0006_p3</code> 皆正常將冷 anon 換出，絕不鎖死。
+   - <strong>相變恢復</strong>：<code>64 MiB</code> 熱 anon 運行 10 秒後靜止 20 秒，驗證冷卻後正常讓出空間（特別檢查 <code>split_0006_p3</code>）。
+   - <strong>跨 50% 容量邊界</strong>：<code>160 MiB</code> 熱 anon ＋ <code>320 MiB</code> 循環掃描檔（確認大工作集 anon 不跌回 <code>128 MiB</code>）；以及 <code>120 MiB</code> 串流 anon ＋ <code>136 MiB</code> 熱檔（確認不餓死熱檔）。
+   - <strong>髒頁／回寫測試</strong>：<code>100 MiB</code> 熱 anon ＋ <code>156 MiB</code> 髒檔回寫壓力，確認零 OOM 與正常回收推進。</li>
+</ol>
+<hr />
+<h2 id="0008-v2-stage-3">五、0008 v2 設計規格（對抗式審查與 Stage 3 實證修正定案）<a class="headerlink" href="#0008-v2-stage-3" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>核心</strong>：<code>6.17.0-mglru8-p3v2</code>（標籤 <code>6.17-p3v2</code>，建置於 <code>/var/tmp/mglru8-p3v2-build</code>），patch 為 <a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0008-v2-mm-mglru-gen-anon-guard.patch" target="_blank" rel="noopener noreferrer"><code>0008-v2-mm-mglru-gen-anon-guard.patch</code></a>，取代而非疊加 v1。<code>anon_guard</code> 開關、四項前置條件、因子 A 與「絕不修改 <code>pv.gain</code>」皆沿用 v1。<code>bzImage</code> SHA-256：<code>ce3508f2089f755f1b599aa3709c671db05ebf5e82b12e903a5b398952599d44</code>。</li>
+<li><strong>動機</strong>（<a href="checkpoint3.html">CHECKPOINT3_EXP4.md</a>）：<code>split_0006_p3 @ r=2.0</code> 有 <code>88.31%</code> 匿名重讀屬 <code>!recent</code> 而被丟棄，因子 B 無法持續觸發。</li>
+</ul>
+<h3 id="_1">修正內容<a class="headerlink" href="#_1" title="Permanent link">#</a></h3>
+<ol>
+<li><strong>有界的 <code>!recent</code> 匿名重讀計數</strong>（<code>mm/workingset.c</code>）：<code>recent</code>，或重讀距離 <code>&lt;=</code> 常駐檔案頁總數者，累加 <code>anon_refault_pages</code> 並更新 <code>anon_refault_jiffies</code>。</li>
+<li><strong>雙槽 1 秒 tumbling window</strong>（<code>lru_lock</code> 保護）：在前置條件之前更新；<code>win = prev + cur</code>。跨過一個槽時，視窗起點以 <code>+= HZ</code> 對齊槽邊界（而非設為 <code>now</code>），使 <code>prev + cur</code> 涵蓋的資料年齡嚴格小於 <code>2 * HZ</code>；距上次視窗起點 <code>&gt;= 2 * HZ</code>（閒置或停用期間）時，丟棄年齡不明的積壓量。視窗只在 <code>get_type_to_scan()</code> 被呼叫時推進，因此是近似值。</li>
+<li><strong>因子 B 強化</strong>：1 秒內有匿名重讀，且「原比率條件成立」或 <code>win &gt;= 4 * MIN_LRU_BATCH</code> 時，<code>eff_gain = 1</code>，並令 <code>sp-&gt;refaulted = max(sp-&gt;refaulted, min(win, sp-&gt;total + MIN_LRU_BATCH - 1))</code>。</li>
+<li><strong><code>positive_ctrl_err()</code> 以 <code>u64</code> 計算乘積</strong>：避免 32-bit <code>unsigned long</code> 溢位；此函式也供 <code>get_tier_idx()</code> 使用，64-bit 上行為不變。</li>
+<li><strong>時間戳改用 <code>atomic64_t</code></strong>：無鎖讀寫 64-bit 值不會撕裂（torn read/write）；以 <code>atomic64_try_cmpxchg()</code> 更新，時間戳只會前進。</li>
+</ol>
+<h3 id="_2">回歸案例<a class="headerlink" href="#_2" title="Permanent link">#</a></h3>
+<p>新增 <code>streaming_anon_300m_hot_file_136m</code>：<code>300 MiB</code> 循環串流 anon ＋ <code>136 MiB</code> 熱檔，<code>memory.max=256 MiB</code>、swap <code>384 MiB</code>、prewarm <code>3 s</code>；通過條件為零 OOM、<code>file_bytes_end &gt;= 96 MiB</code> 且 <code>file_mib_s &gt;= 100</code>。</p>
+<blockquote>
+<p>狀態：已完成 <code>smoke_v2</code>、<code>regress_v2_smoke</code> 及 <code>6.17-p3v2-diag</code>（<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0009-diag-anon-guard-stats.patch" target="_blank" rel="noopener noreferrer"><code>0009</code></a>）19 輪歸因診斷：確認崩潰來自 <code>guard_bail_oldest_file</code> 與 <code>split_0006_p3</code> 相變老化凍結，問題修正進入 v3。</p>
+</blockquote>
+<hr />
+<h2 id="0008-v3-0010-617-p3v2-diag">六、0008 v3 + 0010 設計規格（對抗式審查與 <code>6.17-p3v2-diag</code> 歸因定案）<a class="headerlink" href="#0008-v3-0010-617-p3v2-diag" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>核心</strong>：<code>6.17.0-mglru8-p3v3</code>（標籤 <code>6.17-p3v3</code>，建置於 <code>/var/tmp/mglru8-p3v3-build</code>，不含 <code>0009</code> 儀表），<code>bzImage</code> SHA-256：<code>5a92789aa098784e78d2d14ba62074999b0b3696de89798ecb4b1686bbfcb716</code>。</li>
+<li><strong>Patch 疊加</strong>：<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0008-v3-mm-mglru-gen-anon-guard.patch" target="_blank" rel="noopener noreferrer"><code>0008-v3</code></a>（相對 <code>6.17-0006</code> 的獨立 diff，取代 v2）之上再套 <a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0010-mm-mglru-bip-pt-aging-unblock.patch" target="_blank" rel="noopener noreferrer"><code>0010</code></a>（增量 diff）。</li>
+</ul>
+<h3 id="617-p3v2-diag"><code>6.17-p3v2-diag</code> 實測歸因<a class="headerlink" href="#617-p3v2-diag" title="Permanent link">#</a></h3>
+<ul>
+<li><code>type_pick_anon</code> 的崩落 100% 來自 <code>guard_bail_oldest_file</code>。</li>
+<li><code>H60</code> 的 anon 存活依靠 96% 的 fallback，swapout 僅 1.48%。</li>
+<li><code>LS</code> 於 160M 為 0% fallback。</li>
+<li><code>split_0006_p3</code> 在 <code>phase_transition</code> 的 <code>Δ max_seq = 0</code>，老化完全凍結。</li>
+</ul>
+<h3 id="0008-v3">0008 v3<a class="headerlink" href="#0008-v3" title="Permanent link">#</a></h3>
+<ol>
+<li>最舊 file 世代的前置條件由 <code>&lt; MIN_LRU_BATCH</code> 放寬為 <code>!oldest_file</code>；其餘前置條件與因子 A、B 同 v2。</li>
+<li><code>anon_guard</code> 開啟時，<code>evict_folios()</code> 在 <code>isolate_folios()</code> 之前先以 <code>try_to_inc_min_seq()</code> 推進空世代。</li>
+<li>老化重試：可回收的 file 世代全空、anon 仍大量重讀時，額外呼叫一次 <code>try_to_inc_max_seq()</code>（每次 <code>try_to_shrink_lruvec()</code> 至多一次，距上一世代至少 100 ms）。</li>
+<li>無鎖讀取：視窗起點改為 <code>atomic64_t anon_guard_window_jiffies</code>（32-bit 安全），視窗總和以單一字組 <code>anon_guard_win</code> 發布；依視窗年齡選讀值，避免重複計入或讀到過期的 <code>prev_win</code>。各欄位間沒有記憶體屏障，讀到的是近似值。</li>
+</ol>
+<h3 id="0010bip_mmap">0010（<code>bip_mmap</code> 尾端插入的老化解鎖）<a class="headerlink" href="#0010bip_mmap" title="Permanent link">#</a></h3>
+<ol>
+<li><code>inc_max_seq()</code> 快照 <code>nonresident_age[LRU_GEN_FILE]</code> 到 <code>bip_pt_age_evicted</code>。</li>
+<li>距上一世代 <code>&gt;= 1 s</code> 且其後 <code>evicted &gt;= max(可回收頁數, 64)</code> 時老化一次。</li>
+<li>僅在 <code>lru_gen_bip_pt_key</code> 啟用、且未走 <code>bip_lru</code> fallback 時生效；不受 <code>anon_guard</code> 開關控制。</li>
+</ol>
+<blockquote>
+<p>狀態：已完成 <code>smoke_v3</code>（18/18 存活，全數 39.6M–44.5M accesses/s、0 OOM）與 <code>regress_v3_smoke</code>（31 輪：5 個安全護欄族群 25/25 通過，含 <code>split_0006</code> / <code>split_0006_p3</code> <code>phase_transition</code> 解鎖；<code>large_hot_anon_160m</code> <code>split_0006_p3</code> 常駐回升至 82.9–117.7 MiB 但仍未達 <code>128 MiB / 15M/s</code> 門檻 0/6）。待完成 Stage 3 完整矩陣驗證後，再針對 <code>large_hot_anon_160m</code> 與視窗讀取 <code>seqcount</code> 一致性設計下一階段修正。</p>
+</blockquote>
+<hr />
+<h2 id="0008-v4-0010-v2-160m-seqcount">七、0008 v4 + 0010 v2 設計規格（解鎖 160M 與 seqcount 一致性）<a class="headerlink" href="#0008-v4-0010-v2-160m-seqcount" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>核心</strong>：<code>6.17.0-mglru8-p3v4</code>（標籤 <code>6.17-p3v4</code>，建置於 <code>/var/tmp/mglru8-p3v4-build</code>），<code>bzImage</code> SHA-256：<code>f67807c2fe3ea0ade88c7348fbd865a0d2e073b210913eb9db54f587c8c28896</code>。</li>
+<li><strong>Patch 疊加</strong>：<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0008-v4-mm-mglru-gen-anon-guard.patch" target="_blank" rel="noopener noreferrer"><code>0008-v4</code></a>（相對 <code>6.17-0006</code> 的獨立 diff，取代 v3）之上再套 <a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0010-v2-mm-mglru-bip-pt-aging-unblock.patch" target="_blank" rel="noopener noreferrer"><code>0010-v2</code></a>。</li>
+</ul>
+<h3 id="617-p3v3-large_hot_anon_160m"><code>6.17-p3v3</code> 的實證根因（<code>large_hot_anon_160m</code>）<a class="headerlink" href="#617-p3v3-large_hot_anon_160m" title="Permanent link">#</a></h3>
+<ul>
+<li><code>calib_oracle_160m</code>（<code>memory.min=128 MiB</code>）證明 <code>28.79M/s</code>（<code>anon_end=160.14 MiB</code>、<code>pswpout=724</code> / 15 s）可達成，因此 <code>&gt;128 MiB</code> 與 <code>&gt;=15M/s</code> 門檻並非物理上限。</li>
+<li><code>split_0006_p3</code> 撞上 <code>100 ms</code> 冷卻牆：6 筆起始與結束快照顯示最年輕兩個 file 世代時間差為 <code>100–136 ms</code>、合計滯留 <code>81.0–167.8 MiB</code>（代表樣本約 <code>101–105 ms</code> 與 <code>~145 MiB</code>），經常超出名義 <code>256 − 160 = 96 MiB</code> 餘裕。</li>
+<li><code>0006_p3</code> 在 20 s 內平均每次世代推進僅 <code>11.2–11.8 ms</code>，不斷重設共用的 <code>timestamps[max_seq]</code>，讓 Part 1B 幾乎無法介入。</li>
+</ul>
+<h3 id="distance-total_file">未放寬 <code>distance &lt;= total_file</code> 的理由<a class="headerlink" href="#distance-total_file" title="Permanent link">#</a></h3>
+<p>不改為 <code>total_anon + total_file</code>：在 <code>streaming_anon_300m</code> 下，split 平均重讀距離為 <code>176–178 MiB</code>（non-split 約 <code>191 MiB</code>，<code>&gt;136 MiB</code>），放寬基準反而可能將大足跡串流匿名重讀計入，破壞護欄。</p>
+<h3 id="v4">v4 變更<a class="headerlink" href="#v4" title="Permanent link">#</a></h3>
+<ol>
+<li><strong>視窗一致性</strong>：視窗欄位改由 <code>seqcount_spinlock_t anon_guard_seq</code>（綁定 <code>lru_lock</code>）發布，移除 <code>anon_guard_win</code>；只有 <code>delta</code> 非零或視窗需要輪替時才進入寫入區段。</li>
+<li><strong>兩級冷卻（啟發式）</strong>：<code>max_seq-1</code> 的 file 頁數 <code>&gt;= dirty + writeback + MIN_LRU_BATCH</code> 時，<code>anon_guard_age_jiffies</code> 冷卻 <code>20 ms</code>、距 <code>timestamps[max_seq]</code> 至少 <code>1 jiffy</code>；否則兩者皆為 <code>100 ms</code>。</li>
+<li><strong>成功後才打戳</strong>：<code>try_to_inc_max_seq()</code> 回傳 true 後，以單調遞增的 cmpxchg 更新 <code>anon_guard_age_jiffies</code>。<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0010-v2-mm-mglru-bip-pt-aging-unblock.patch" target="_blank" rel="noopener noreferrer"><code>0010-v2</code></a> 僅在老化由 <code>anon_guard</code>（而非 <code>bip_pt</code>）觸發時打戳。</li>
+</ol>
+<h3 id="logic-adversary_1">已知限制（實作前 <code>logic-adversary</code> 審查）<a class="headerlink" href="#logic-adversary_1" title="Permanent link">#</a></h3>
+<ul>
+<li><strong>第一級是啟發式，不是保證</strong>：<code>next_file</code> 在老化前取樣。mm walk 可能把 young 頁移到最年輕世代，<code>sort_folio()</code> / <code>isolate_folio()</code> 也可能拒絕回收，memcg 的 dirty / writeback 計數亦有延遲。因此程式註解中的「guaranteeing」僅表示候選估算而非絕對保證。</li>
+<li><strong>老化最快可達原本的 5 倍</strong>：每次 <code>inc_max_seq()</code> 也推進 anon 世代，可能縮短熱檔受保護視窗或增加 <code>protected[]</code> 累積與回收 CPU。</li>
+<li><strong>打戳與實際老化不一定對應</strong>：mm walk 可能由其他回收者完成，打戳前也有空窗。</li>
+</ul>
+<h3 id="v4-v4-diag"><code>v4</code> 與 <code>v4-diag</code> 實測檢查點<a class="headerlink" href="#v4-v4-diag" title="Permanent link">#</a></h3>
+<ul>
+<li><strong>已修復</strong>：<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/v4_eval_r125/runs.csv" target="_blank" rel="noopener noreferrer"><code>v4_eval_r125</code></a>（12/12 <code>ok</code>、0 OOM）完全消除 <code>0006_p3 @ r=1.25</code> 晚期崩潰（<code>sw=60</code> 達 <code>34.81–36.37M/s</code>、<code>sw=150</code> 達 <code>33.65–35.15M/s</code>）；<code>dirty_writeback_pressure</code> 4/4 PASS（<code>aging=283–359</code>、<code>anon_rate=20.4–24.6M/s</code>）；<code>large_hot_anon_160m</code> <code>split_0006_p3</code> 常駐回升至 <code>143.3–150.7 MiB</code>（<code>&gt;128 MiB</code>）。</li>
+<li><strong>未通過與迴歸</strong>（不凍結 v4，續入 v5）：
+  1. <code>large_hot_anon_160m</code>（<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/v4_eval_160m/runs.csv" target="_blank" rel="noopener noreferrer"><code>v4_eval_160m</code></a> 0/6 PASS）：<code>split_0006_p3</code> 僅 <code>0.53–0.67M/s</code>（<code>pswpout=244k–254k</code>）；<code>0006_p3</code> 維持 <code>2.2–2.7 MiB</code>。<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/v4_diag_160m/runs.csv" target="_blank" rel="noopener noreferrer"><code>v4_diag_160m</code></a>（<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0009-v2-diag-anon-guard-stats.patch" target="_blank" rel="noopener noreferrer"><code>0009-v2</code></a>）證實：<code>split_0006_p3</code> 穩態 100% 匿名隔離（<code>387k–414k</code> 頁 / 15 s）來自 <code>guard_bail_oldest_file</code> + <code>age_bail_age_cd_t1</code>（<code>7,776–8,210</code> 次 20 ms 冷卻鎖）；<code>0006_p3</code> 另有 <code>fallback_file_sorted_zero=4,608–4,932</code> 次（佔檔案轉匿名回退 99.8%，再隔離 <code>204k–219k</code> 頁）。
+  2. <code>streaming_anon_300m_hot_file_136m</code>（<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/v4_eval_guardrails/runs.csv" target="_blank" rel="noopener noreferrer"><code>v4_eval_guardrails</code></a> 18/20 PASS）：<code>split_0006_p3</code> 由 v3 的 3/3 PASS 退化為 0/2（<code>file_end=44.8–49.1 MiB</code>、<code>aging=831–838</code> vs v3 <code>198</code>），主因 300 MiB 串流仍產生約 <code>3.5%–12.5%</code> 距離誤命中使 <code>win &gt;= 256</code>、觸發 50 Hz 老化。</li>
+</ul>
+<blockquote>
+<p>狀態：<code>6.17-p3v4</code>（<code>0008-v4</code> + <code>0010-v2</code>）作為實驗檢查點留存；<code>lockdep</code> / <code>PREEMPT_RT</code> 實機開機驗證為 NOT RUN。問題定位明確，進入 <code>0008-v5</code> 修正。</p>
+</blockquote>
+<hr />
+<h2 id="0008-v5-0010-v3-sorted_zero-8-ms">八、0008 v5 + 0010 v3 設計規格（解鎖 sorted_zero 回退、8 ms 快速老化與串流匿名過濾）<a class="headerlink" href="#0008-v5-0010-v3-sorted_zero-8-ms" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>核心</strong>：<code>6.17.0-mglru8-p3v5</code>（標籤 <code>6.17-p3v5</code>，建置於 <code>/var/tmp/mglru8-p3v5-build</code>），<code>bzImage</code> SHA-256：<code>dccc666b53cfde4f32cf40f33e1ec8a710a9da644945c322f0797edc9580edc8</code>。</li>
+<li><strong>Patch 疊加</strong>：<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0008-v5-mm-mglru-gen-anon-guard.patch" target="_blank" rel="noopener noreferrer"><code>0008-v5</code></a>（相對 <code>6.17-0006</code> 的獨立 diff，取代 v4）之上再套 <a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0010-v3-mm-mglru-bip-pt-aging-unblock.patch" target="_blank" rel="noopener noreferrer"><code>0010-v3</code></a>（邏輯同 <code>0010-v2</code>）。</li>
+</ul>
+<h3 id="v5-logic-adversary">v5 變更（依 <code>logic-adversary</code> 審查）<a class="headerlink" href="#v5-logic-adversary" title="Permanent link">#</a></h3>
+<ol>
+<li><strong>全部匿名重讀的准入比例</strong>：新增 <code>anon_refault_all_pages</code> 與對應的兩格視窗，記錄未經距離過濾的匿名重讀。因子 B 的兩個分支與 <code>lru_gen_anon_guard_should_age_file()</code> 都要求 <code>win &gt;= all_win / 2</code>，用來排除大足跡串流匿名只有少量距離命中的情況。寫端先加 <code>all</code> 再加過濾後計數，讀端順序相反。</li>
+<li><strong>第一級冷卻 <code>8 ms</code> 與按比例的 dirty 餘量</strong>：<code>max_seq - 1</code> 的 file 頁數 <code>&gt;= dirty_wb + max(4 * MIN_LRU_BATCH, dirty_wb / 4)</code> 時，<code>anon_guard_age_jiffies</code> 冷卻 <code>max(HZ / 125, 1)</code>、距 <code>timestamps[max_seq]</code> 至少 <code>1 jiffy</code>；否則兩者皆為 <code>max(HZ / 10, 1)</code>。第一級仍是「乾淨 file 候選」的啟發式估算。</li>
+<li><strong>以串列判斷 <code>sorted_zero</code></strong>：<code>anon_guard</code> 開啟且首選型別為 file 時，若 <code>scan_folios()</code> 未隔離任何頁，卻已把 <code>min_seq[FILE]</code> 世代清空，先推進 <code>min_seq</code> 重試 file；仍無頁可隔離時回傳 <code>1</code>（空串列），讓 <code>try_to_shrink_lruvec()</code> 有機會先老化 file，不立即回退到匿名。</li>
+</ol>
+<h3 id="_3">已知限制<a class="headerlink" href="#_3" title="Permanent link">#</a></h3>
+<ul>
+<li>兩個計數器使用 relaxed 的 <code>atomic_long_add()</code> / <code>atomic_long_read()</code>，沒有成對的記憶體屏障。上述讀寫順序在 x86（TSO）上成立，在弱記憶體序架構上不保證。</li>
+<li>Codex 上線前審查另指出 3 項非阻斷邊界條件（Part 1B 未納入待更新 refault delta、<code>&gt;= 2 * HZ</code> 重設後 <code>win == 0</code> 仍通過 <code>0 &gt;= 0 / 2</code>、以及 <code>inc_max_seq()</code> 至 <code>anon_guard_age_jiffies</code> 打戳間的 1 jiffy 併發視窗），留待 <code>v5b</code> 一併修正。</li>
+</ul>
+<h3 id="v5-kvm-3838-ok0-oom"><code>v5</code> 實測檢查點（KVM 38/38 <code>ok</code>、0 OOM）<a class="headerlink" href="#v5-kvm-3838-ok0-oom" title="Permanent link">#</a></h3>
+<ul>
+<li><strong><code>large_hot_anon_160m</code>（<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/v5_eval_160m/runs.csv" target="_blank" rel="noopener noreferrer"><code>v5_eval_160m</code></a> 5/6 PASS，較 v3/v4 的 0/6 大幅突破）</strong>：<code>0006_p3</code> 3/3 PASS（<code>anon_end=159.7–160.2 MiB</code>、<code>27.90–31.29M/s</code>、<code>pswpout=8.9k–29.0k</code>）；<code>split_0006_p3</code> 2/3 PASS（seed 1/2 達 <code>27.28 / 27.86M/s</code>，seed 3 維持 <code>160.2 MiB</code> 但因 <code>active_anon</code> 降至 <code>0.04 MiB</code> 出現 <code>146.1k</code> 換出而為 <code>13.15M/s</code>）。</li>
+<li><strong>五大護欄（<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/v5_eval_guardrails/runs.csv" target="_blank" rel="noopener noreferrer"><code>v5_eval_guardrails</code></a> 20/20 PASS）</strong>：<code>streaming_anon_300m_hot_file_136m</code> <code>split_0006_p3</code> 完全恢復並超越 v3（<code>file_end=136.00 MiB</code>、<code>aging=52–69</code>、<code>539.5–564.8 GiB/s</code>）；其餘四族亦全數 PASS。</li>
+<li><strong><code>r=1.25 @ sw=60,150</code>（<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/v5_eval_r125/runs.csv" target="_blank" rel="noopener noreferrer"><code>v5_eval_r125</code></a> 12/12 <code>ok</code>）</strong>：零崩潰；<code>0006_p3</code> <code>pswpout</code> 中位數較 v4 減半（<code>12.1k / 11.8k</code>）、較 v3 減少 93%–94%。</li>
+</ul>
+<blockquote>
+<p>狀態：<code>6.17-p3v5</code> 作為檢查點留存；依 Codex 審查建議進一步將上述 3 項邊界修正實作為 <code>6.17-p3v5b</code> 後再判定凍結。<code>lockdep</code> / <code>PREEMPT_RT</code> 實機驗證為 NOT RUN。</p>
+</blockquote>
+<h2 id="0008-v5b-0010-v4-v5">九、0008 v5b + 0010 v4 設計規格（修正 v5 三項邊界競態）<a class="headerlink" href="#0008-v5b-0010-v4-v5" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>核心</strong>：<code>6.17.0-mglru8-p3v5b</code>（標籤 <code>6.17-p3v5b</code>，建置於 <code>/var/tmp/mglru8-p3v5b-build</code>），<code>bzImage</code> SHA-256：<code>2bd560575a08a46c7ec80ebb57fa0e89db3b641406218759ccf86f749115a7cd</code>。</li>
+<li><strong>Patch 疊加</strong>：<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0008-v5b-mm-mglru-gen-anon-guard.patch" target="_blank" rel="noopener noreferrer"><code>0008-v5b</code></a>（相對 <code>6.17-0006</code> 的獨立 diff，取代 v5）之上再套 <a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0010-v4-mm-mglru-bip-pt-aging-unblock.patch" target="_blank" rel="noopener noreferrer"><code>0010-v4</code></a>（邏輯同 <code>0010-v3</code>，只配合 <code>inc_max_seq(..., bool guard_age)</code> 更新 context，並改呼叫 <code>__try_to_inc_max_seq(lruvec, age_seq, swappiness, false, guard_age)</code>）。演算法參數與 v5 相同，只修正第八節「已知限制」列出的 3 項邊界條件。</li>
+</ul>
+<h3 id="v5b">v5b 變更<a class="headerlink" href="#v5b" title="Permanent link">#</a></h3>
+<ol>
+<li><strong>Part 1B 納入待更新 refault delta，並補上弱記憶體序屏障</strong>：
+   - <code>lru_gen_refault()</code> 在 <code>atomic_long_add(anon_refault_all_pages)</code> 之後、通過距離過濾的 <code>atomic_long_add(anon_refault_pages)</code> 之前加 <code>smp_wmb()</code>。屏障放在過濾分支內，未准入的重讀不多付成本。
+   - <code>lru_gen_apply_anon_guard()</code> 與 <code>lru_gen_anon_guard_should_age_file()</code> 都先讀 <code>anon_refault_pages</code>，再 <code>smp_rmb()</code>，最後讀 <code>anon_refault_all_pages</code>。讀端只要看到過濾後計數的增量，就一定看得到對應的 <code>all</code> 增量。
+   - <code>anon_guard_prev_refaults</code> / <code>anon_guard_prev_all_refaults</code> 移進 <code>anon_guard_seq</code> 寫入區段。跳過寫入時 <code>delta == all_delta == 0</code>，<code>prev_*</code> 本來就等於當下計數，不會失準。
+   - <code>lru_gen_anon_guard_should_age_file()</code> 在 seqcount 讀取迴圈內一併取 <code>prev_*</code> 快照；未過 <code>2 * HZ</code> 時，把 <code>(long)(cur - prev)</code> 為正的待更新量加進 <code>win</code> / <code>all_win</code>。三個分支（<code>&gt;= 2 * HZ</code> 歸零、<code>&gt;= HZ</code> 輪替、視窗內累加）與 <code>lru_gen_apply_anon_guard()</code> 下一次會算出的值一致。以有號差值判斷，可涵蓋 POWER 等非 multicopy-atomic 架構上讀到新 <code>prev</code>、舊計數器而得到負值的情況。</li>
+<li><strong>因子 B 比例門檻排除空視窗</strong>：<code>win &gt;= all_win / 2</code> 改為 <code>win &gt; 0 &amp;&amp; win &gt;= all_win / 2</code>，<code>&gt;= 2 * HZ</code> 重設後兩個視窗皆為 0 時不再以 <code>0 &gt;= 0 / 2</code> 通過。代價是：靜默 2 秒以上之後，第一次呼叫時的突發重讀只靠 <code>sp-&gt;refaulted</code> 也無法讓增益降為 1，須等下一次累積到新視窗才生效。這是刻意的取捨。</li>
+<li><strong>第一級冷卻打戳移進 <code>inc_max_seq()</code></strong>：刪除 <code>lru_gen_anon_guard_stamp_age()</code>；<code>inc_max_seq()</code> 新增 <code>bool guard_age</code> 參數，在 <code>lru_lock</code> 內、<code>WRITE_ONCE(timestamps[next], jiffies)</code> 之後、<code>smp_store_release(&amp;max_seq, max_seq + 1)</code> 之前執行 <code>atomic64_set(&amp;anon_guard_age_jiffies, get_jiffies_64())</code>。原實作改名為 <code>__try_to_inc_max_seq(..., bool guard_age)</code>，<code>try_to_inc_max_seq()</code> 保留為傳 <code>false</code> 的包裝，其餘呼叫端不變。讀端先以 <code>smp_load_acquire()</code> 讀 <code>max_seq</code> 再讀戳記，看到新世代時必定看到新戳記，消除 v5 中 1 jiffy 的並行重複老化視窗。唯一寫入者（初始化與持 <code>lru_lock</code> 的 <code>inc_max_seq()</code>）已序列化，戳記不會倒退。</li>
+</ol>
+<h3 id="_4">審查與驗證<a class="headerlink" href="#_4" title="Permanent link">#</a></h3>
+<ul>
+<li><code>logic-adversary</code> 實作前審查：未發現正確性缺陷。另提兩點非阻斷意見：(a) 第 2 項在靜默後首次突發時的行為變更，已記於上文；(b) <code>timestamps[next]</code> 用 <code>jiffies</code>、戳記用 <code>get_jiffies_64()</code>，兩者可能差 1 tick，無害，依規格保留。</li>
+<li><code>0010-v4</code> 的 <code>lru_gen_bip_pt_should_age()</code> 以 <code>guard_age = false</code> 老化時不更新 <code>anon_guard_age_jiffies</code>，與 v3 行為相同：兩種觸發可能僅隔 <code>ts_cd</code> 相繼老化。</li>
+<li><code>0008-v5b</code> 對乾淨 <code>6.17-0006</code> 以 <code>patch -p1 -F0</code> 套用乾淨；<code>0008-v5b</code> → <code>0010-v4</code> 依序疊加後，與建置樹逐位元組相同。建置 0 個 warning。</li>
+</ul>
+<blockquote>
+<p>狀態：<code>6.17-p3v5b</code> 已凍結並完成 42 筆針對性 KVM 驗證（<code>v5b_eval_160m</code> 10/10 PASS、<code>v5b_eval_guardrails</code> 20/20 PASS、<code>v5b_eval_r125</code> 12/12 <code>ok</code> 且 0 次崩潰，Codex 審查判決 <code>GO</code>）；完整 175-run <code>stage3</code>、72-run <code>regress_v5b</code> 及 <code>lockdep</code> / <code>PREEMPT_RT</code> 實機驗證仍為 NOT RUN。</p>
+</blockquote>
+      </div>
+      <pre class="raw-md" hidden><code># 支柱三 `0008` 核心設計規格書（`0008-mm-mglru-gen-anon-guard.patch`）
+
+- **基準核心**：Linux `6.17` ＋ `0001–0006`（獨立建置於 `/var/tmp/mglru8-p3-build`，標籤 `6.17-p3`，與診斷核心 `0007` 完全獨立）
+- **控制開關**：`/sys/kernel/mm/lru_gen/anon_guard`（`0` 停用、`1` 啟用，預設 `0`，支援運行期切換以進行 2×2 正交消融）
+- **狀態**：已通過 `logic-adversary` 實作前對抗式審查並完成 BLOCKER/MAJOR 修正定案
+
+---
+
+## 一、實證動機（來自 Checkpoint 2 與 `lru_gen_full` 診斷）
+
+1. **現有方案 Across `r ∈ [0.9, 2.0]` 呈互補性失效**（[CHECKPOINT2_STAGE2.md](file:///home/c8763yee/dynamic-reclaim/analysis/CHECKPOINT2_STAGE2.md)）：
+   - `default` 與 `0006` 在 `r ∈ {0.9, 1.05, 1.25}`（`sw=60`）以及 `r=1.25`（`sw=100, 150`）將熱匿名頁打崩至 Oracle 的 `0.06%–0.17%`；於 `r=1.5` 自然恢復，但於 `r=2.0` 檔案僅達 Oracle 的 `85.0%–85.1%`。
+   - `split_0006`（檔案端 BIP 放置分流 `0001–0004`）在 `r ∈ {0.9, 1.05, 1.25}` 雙指標超過 `100%` Oracle，但於 `r=1.5` 與 `r=2.0` 將匿名頁打崩至 **`0.16%` / `0.13%`**（`pswpout` 高達 `23.4 萬–24.3 萬` 頁）。
+2. **`lru_gen_full` 世代剖析揭示為何 `split_0006` 在 `r ≥ 1.5` 翻船**：
+   - `0006` 下系統老化極快（23 秒推進約 `917` 個世代），超過記憶體容量的檔案循環在重讀時多數已超出 `MAX_NR_GENS = 4` 視窗，使 `r_file` 自然跌回 `~0.002`。
+   - `split_0006` 將老化速度放慢約 4 倍（僅 `152–241` 個世代），使得 `384–512 MiB` 的大檔重讀重新落回 `4` 個世代視窗之內，`r_file` 飆升至 `0.15–0.32`，PID 控制器隨即將匿名頁壓縮至 `~16 MiB` 並觸發強烈換出抖動。
+   - 同時觀察到老化停滯（`max_seq` 長時間不動）時，舊有的 `avg_refaulted` 不會自動衰減，故需要時間新鮮度界定。
+3. **`quota64` 正式容量閘門定案**（[CHECKPOINT2_QUOTA64_ADDENDUM.md](file:///home/c8763yee/dynamic-reclaim/analysis/CHECKPOINT2_QUOTA64_ADDENDUM.md)）：
+   - `capacity_cliff_gate` 回傳 `REJECT_ZERO_MARGINAL_BENEFIT`（`r=1.05, 1.25` 在 `128→192 MiB` 仍有 `18.5%–24.9%` 讀取量下降），且 `(r=2.0, sw=60)` 的靜態保護對照顯示過多檔案配額反而使檔案吞吐量微降 `4.7%`。因此 **`0008` 不依賴「超容量零效益」假設，而是回歸「區分世代冷匿名餘裕＋短期換入煞車」**。
+
+---
+
+## 二、`logic-adversary` 對抗式審查發現與定案修正
+
+初版草稿經獨立 `logic-adversary` 審查後，發現並修正了 **2 項 BLOCKER 與 1 項 MAJOR** 缺陷：
+
+1. **F1（BLOCKER）— 單世代尾端鎖死（Drain-Tail Latch）與 `pv.gain` 雙重失真**：
+   - *原缺陷*：若僅計 `min_seq[ANON]` 單一最老世代，當閒置匿名頁跨越多個非活躍世代且最老世代剩最後幾百頁時，`eff_gain` 會鎖死為 `1` 導致 `try_to_inc_min_seq()` 永遠無法推進，`avg_refaulted` 也永不衰減；此外同時改寫 `pv.gain = 200 - eff_gain` 會在 `sw &gt; 100` 時將比例放大倍率扭曲數十倍。
+   - *修正*：改計**所有非活躍世代的冷匿名頁總和** `inactive_anon`（`min_seq[ANON] .. max_seq - MIN_NR_GENS`），並**絕不更動 `pv.gain`**（保留 `MAX_SWAPPINESS - swappiness`），僅線性縮放 `sp.gain`。
+2. **F2（BLOCKER）— 50% RAM 硬牆與髒頁繞過 fallback 危險**：
+   - *原缺陷*：`total_file &gt;= total_anon` 會讓 `&gt;50%` 記憶體的熱匿名工作集（如 `160 MiB` anon）完全失去保護；且無條件 `return LRU_GEN_FILE` 在最老檔案世代含 `≥ 4096` 頁髒頁／寫回中頁面時，會因 `scan_folios()` 回傳 `scanned &gt; 0, isolated == 0` 而繞過 `fallback_file_to_anon`，引發零回收停滯。
+   - *修正*：改以**12.5% 檔案保留底線 ＋ 乾淨可回收檔案檢查**取代 50% 硬牆；且**移除硬性 `return LRU_GEN_FILE`**，改為有界縮放 `sp.gain`（`eff_gain / 8`）並一律送回 `positive_ctrl_err(&amp;sp, &amp;pv)` 進行比較。
+3. **F3（MAJOR）— `workingset.c` 位置、32-bit `jiffies` 溢位與快取行抖動**：
+   - *原缺陷*：`lru_gen_refault()` 實際位於 [mm/workingset.c](file:///var/tmp/mglru5-thresholded-build-qfHtXT/mm/workingset.c#L418-L478)（在 `rcu_read_lock()` 下無 `lru_lock` 更新）；`unsigned long` 時間戳預設為 `0` 在 32-bit `INITIAL_JIFFIES` 開機前 301 秒及 24.85 天會誤判；且每次 refault 寫入同一結構會造成快取行競爭。
+   - *修正*：於 [mmzone.h](file:///var/tmp/mglru5-thresholded-build-qfHtXT/include/linux/mmzone.h#L477-L517) `struct lru_gen_folio` 鄰近 `nonresident_age[]` 處新增 `u64 anon_refault_jiffies`，於 `lru_gen_init_lruvec()` 初始化為 `get_jiffies_64() - HZ`，於 `lru_gen_refault()` 僅在時間戳變更時以 `WRITE_ONCE` 更新，並使用 `time_before64()` 判斷 1 秒新鮮度。
+
+---
+
+## 三、`0008` 最終演算法規格
+
+作用於 `mm/vmscan.c` 之 `get_type_to_scan(struct lruvec *lruvec, int swappiness)`（`lruvec-&gt;lru_lock` 持有下，且 `swappiness` 已通過 `&lt;= MIN_SWAPPINESS + 1` 與 `&gt;= MAX_SWAPPINESS` 邊界檢查），在 `read_ctrl_pos()` 取得 `sp`（anon）與 `pv`（file）之後、呼叫 `positive_ctrl_err(&amp;sp, &amp;pv)` 之前，若 `READ_ONCE(lru_gen_anon_guard)` 為真，呼叫輔助函式 `lru_gen_apply_anon_guard(lruvec, &amp;sp)`：
+
+1. **統計世代冷頁與檔案可回收空間**（`nr_pages` 皆取 `max(READ_ONCE(...), 0L)`）：
+   - `total_anon`：加總 `min_seq[LRU_GEN_ANON] .. max_seq`。
+   - `inactive_anon`：若 `get_nr_gens(lruvec, LRU_GEN_ANON) &gt; MIN_NR_GENS`，加總 `min_seq[LRU_GEN_ANON] .. max_seq - MIN_NR_GENS`；否則為 `0`。
+   - `total_file`：加總 `min_seq[LRU_GEN_FILE] .. max_seq`。
+   - `oldest_file`：若 `get_nr_gens(lruvec, LRU_GEN_FILE) &gt; MIN_NR_GENS`，加總 `min_seq[LRU_GEN_FILE]`；否則為 `0`。
+2. **四項非飢餓與可回收前置條件**（任一不成立即不調整，完全維持原版 MGLRU 行為）：
+   - `total_anon &gt; 0`
+   - `oldest_file &gt;= MIN_LRU_BATCH`
+   - `total_file &gt;= (total_anon + total_file) / 8`
+   - `total_file &gt; lruvec_page_state(lruvec, NR_FILE_DIRTY) + lruvec_page_state(lruvec, NR_WRITEBACK) + MIN_LRU_BATCH`
+3. **統一雙因子線性調整 `sp.gain`（絕不修改 `pv.gain`）**：
+   - **因子 A（非活躍匿名餘裕比例）**：
+     ```c
+     eff_gain = clamp_t(unsigned long,
+                        div64_ul((u64)sp-&gt;gain * inactive_anon, total_anon),
+                        1UL, (unsigned long)sp-&gt;gain);
+     ```
+   - **因子 B（1 秒新鮮匿名換入壓力煞車）**：
+     若 `time_before64(get_jiffies_64(), READ_ONCE(lrugen-&gt;anon_refault_jiffies) + HZ)` 且 `sp-&gt;refaulted &gt;= MIN_LRU_BATCH / 4` 且 `sp-&gt;refaulted * 16 &gt;= sp-&gt;total + MIN_LRU_BATCH`：
+     ```c
+     eff_gain = max(1UL, eff_gain / 8);
+     ```
+   - 令 `sp-&gt;gain = eff_gain`，最後一律交回 `positive_ctrl_err(&amp;sp, &amp;pv)` 決定優先掃描類型。
+
+---
+
+## 四、Stage 3 驗證與回歸矩陣（執行紀律：單機串行 KVM）
+
+1. **2×2 正交消融矩陣**（全數於 `6.17-p3` 同基底進行，對照 `6.17-base` 的 `oracle_64m`）：
+   - 策略臂：`0006`（`anon_guard=0, bip=off`）、`split_0006`（`anon_guard=0, bip=on`）、`0006_p3`（`anon_guard=1, bip=off`）、`split_0006_p3`（`anon_guard=1, bip=on`）。
+   - 格點 A（跨檔案倍率）：`r ∈ {0.9, 1.05, 1.25, 1.5, 2.0}` @ `sw=60`。
+   - 格點 B（跨換出偏好權重）：`sw ∈ {30, 60, 100, 150}` @ `r=1.25`。
+2. **對抗式審查必測回歸案例**：
+   - **雙世代閒置匿名頁退讓**：`100 MiB` 閒置 anon（涵蓋多世代）＋ `156 MiB` 活躍 file，驗證 `0006_p3` 與 `split_0006_p3` 皆正常將冷 anon 換出，絕不鎖死。
+   - **相變恢復**：`64 MiB` 熱 anon 運行 10 秒後靜止 20 秒，驗證冷卻後正常讓出空間（特別檢查 `split_0006_p3`）。
+   - **跨 50% 容量邊界**：`160 MiB` 熱 anon ＋ `320 MiB` 循環掃描檔（確認大工作集 anon 不跌回 `128 MiB`）；以及 `120 MiB` 串流 anon ＋ `136 MiB` 熱檔（確認不餓死熱檔）。
+   - **髒頁／回寫測試**：`100 MiB` 熱 anon ＋ `156 MiB` 髒檔回寫壓力，確認零 OOM 與正常回收推進。
+
+---
+
+## 五、0008 v2 設計規格（對抗式審查與 Stage 3 實證修正定案）
+
+- **核心**：`6.17.0-mglru8-p3v2`（標籤 `6.17-p3v2`，建置於 `/var/tmp/mglru8-p3v2-build`），patch 為 [`0008-v2-mm-mglru-gen-anon-guard.patch`](../exp4_pillar3/0008-v2-mm-mglru-gen-anon-guard.patch)，取代而非疊加 v1。`anon_guard` 開關、四項前置條件、因子 A 與「絕不修改 `pv.gain`」皆沿用 v1。`bzImage` SHA-256：`ce3508f2089f755f1b599aa3709c671db05ebf5e82b12e903a5b398952599d44`。
+- **動機**（[CHECKPOINT3_EXP4.md](../analysis/CHECKPOINT3_EXP4.md)）：`split_0006_p3 @ r=2.0` 有 `88.31%` 匿名重讀屬 `!recent` 而被丟棄，因子 B 無法持續觸發。
+
+### 修正內容
+
+1. **有界的 `!recent` 匿名重讀計數**（`mm/workingset.c`）：`recent`，或重讀距離 `&lt;=` 常駐檔案頁總數者，累加 `anon_refault_pages` 並更新 `anon_refault_jiffies`。
+2. **雙槽 1 秒 tumbling window**（`lru_lock` 保護）：在前置條件之前更新；`win = prev + cur`。跨過一個槽時，視窗起點以 `+= HZ` 對齊槽邊界（而非設為 `now`），使 `prev + cur` 涵蓋的資料年齡嚴格小於 `2 * HZ`；距上次視窗起點 `&gt;= 2 * HZ`（閒置或停用期間）時，丟棄年齡不明的積壓量。視窗只在 `get_type_to_scan()` 被呼叫時推進，因此是近似值。
+3. **因子 B 強化**：1 秒內有匿名重讀，且「原比率條件成立」或 `win &gt;= 4 * MIN_LRU_BATCH` 時，`eff_gain = 1`，並令 `sp-&gt;refaulted = max(sp-&gt;refaulted, min(win, sp-&gt;total + MIN_LRU_BATCH - 1))`。
+4. **`positive_ctrl_err()` 以 `u64` 計算乘積**：避免 32-bit `unsigned long` 溢位；此函式也供 `get_tier_idx()` 使用，64-bit 上行為不變。
+5. **時間戳改用 `atomic64_t`**：無鎖讀寫 64-bit 值不會撕裂（torn read/write）；以 `atomic64_try_cmpxchg()` 更新，時間戳只會前進。
+
+### 回歸案例
+
+新增 `streaming_anon_300m_hot_file_136m`：`300 MiB` 循環串流 anon ＋ `136 MiB` 熱檔，`memory.max=256 MiB`、swap `384 MiB`、prewarm `3 s`；通過條件為零 OOM、`file_bytes_end &gt;= 96 MiB` 且 `file_mib_s &gt;= 100`。
+
+&gt; 狀態：已完成 `smoke_v2`、`regress_v2_smoke` 及 `6.17-p3v2-diag`（[`0009`](../exp4_pillar3/0009-diag-anon-guard-stats.patch)）19 輪歸因診斷：確認崩潰來自 `guard_bail_oldest_file` 與 `split_0006_p3` 相變老化凍結，問題修正進入 v3。
+
+---
+
+## 六、0008 v3 + 0010 設計規格（對抗式審查與 `6.17-p3v2-diag` 歸因定案）
+
+- **核心**：`6.17.0-mglru8-p3v3`（標籤 `6.17-p3v3`，建置於 `/var/tmp/mglru8-p3v3-build`，不含 `0009` 儀表），`bzImage` SHA-256：`5a92789aa098784e78d2d14ba62074999b0b3696de89798ecb4b1686bbfcb716`。
+- **Patch 疊加**：[`0008-v3`](../exp4_pillar3/0008-v3-mm-mglru-gen-anon-guard.patch)（相對 `6.17-0006` 的獨立 diff，取代 v2）之上再套 [`0010`](../exp4_pillar3/0010-mm-mglru-bip-pt-aging-unblock.patch)（增量 diff）。
+
+### `6.17-p3v2-diag` 實測歸因
+
+- `type_pick_anon` 的崩落 100% 來自 `guard_bail_oldest_file`。
+- `H60` 的 anon 存活依靠 96% 的 fallback，swapout 僅 1.48%。
+- `LS` 於 160M 為 0% fallback。
+- `split_0006_p3` 在 `phase_transition` 的 `Δ max_seq = 0`，老化完全凍結。
+
+### 0008 v3
+
+1. 最舊 file 世代的前置條件由 `&lt; MIN_LRU_BATCH` 放寬為 `!oldest_file`；其餘前置條件與因子 A、B 同 v2。
+2. `anon_guard` 開啟時，`evict_folios()` 在 `isolate_folios()` 之前先以 `try_to_inc_min_seq()` 推進空世代。
+3. 老化重試：可回收的 file 世代全空、anon 仍大量重讀時，額外呼叫一次 `try_to_inc_max_seq()`（每次 `try_to_shrink_lruvec()` 至多一次，距上一世代至少 100 ms）。
+4. 無鎖讀取：視窗起點改為 `atomic64_t anon_guard_window_jiffies`（32-bit 安全），視窗總和以單一字組 `anon_guard_win` 發布；依視窗年齡選讀值，避免重複計入或讀到過期的 `prev_win`。各欄位間沒有記憶體屏障，讀到的是近似值。
+
+### 0010（`bip_mmap` 尾端插入的老化解鎖）
+
+1. `inc_max_seq()` 快照 `nonresident_age[LRU_GEN_FILE]` 到 `bip_pt_age_evicted`。
+2. 距上一世代 `&gt;= 1 s` 且其後 `evicted &gt;= max(可回收頁數, 64)` 時老化一次。
+3. 僅在 `lru_gen_bip_pt_key` 啟用、且未走 `bip_lru` fallback 時生效；不受 `anon_guard` 開關控制。
+
+&gt; 狀態：已完成 `smoke_v3`（18/18 存活，全數 39.6M–44.5M accesses/s、0 OOM）與 `regress_v3_smoke`（31 輪：5 個安全護欄族群 25/25 通過，含 `split_0006` / `split_0006_p3` `phase_transition` 解鎖；`large_hot_anon_160m` `split_0006_p3` 常駐回升至 82.9–117.7 MiB 但仍未達 `128 MiB / 15M/s` 門檻 0/6）。待完成 Stage 3 完整矩陣驗證後，再針對 `large_hot_anon_160m` 與視窗讀取 `seqcount` 一致性設計下一階段修正。
+
+---
+
+## 七、0008 v4 + 0010 v2 設計規格（解鎖 160M 與 seqcount 一致性）
+
+- **核心**：`6.17.0-mglru8-p3v4`（標籤 `6.17-p3v4`，建置於 `/var/tmp/mglru8-p3v4-build`），`bzImage` SHA-256：`f67807c2fe3ea0ade88c7348fbd865a0d2e073b210913eb9db54f587c8c28896`。
+- **Patch 疊加**：[`0008-v4`](../exp4_pillar3/0008-v4-mm-mglru-gen-anon-guard.patch)（相對 `6.17-0006` 的獨立 diff，取代 v3）之上再套 [`0010-v2`](../exp4_pillar3/0010-v2-mm-mglru-bip-pt-aging-unblock.patch)。
+
+### `6.17-p3v3` 的實證根因（`large_hot_anon_160m`）
+
+- `calib_oracle_160m`（`memory.min=128 MiB`）證明 `28.79M/s`（`anon_end=160.14 MiB`、`pswpout=724` / 15 s）可達成，因此 `&gt;128 MiB` 與 `&gt;=15M/s` 門檻並非物理上限。
+- `split_0006_p3` 撞上 `100 ms` 冷卻牆：6 筆起始與結束快照顯示最年輕兩個 file 世代時間差為 `100–136 ms`、合計滯留 `81.0–167.8 MiB`（代表樣本約 `101–105 ms` 與 `~145 MiB`），經常超出名義 `256 − 160 = 96 MiB` 餘裕。
+- `0006_p3` 在 20 s 內平均每次世代推進僅 `11.2–11.8 ms`，不斷重設共用的 `timestamps[max_seq]`，讓 Part 1B 幾乎無法介入。
+
+### 未放寬 `distance &lt;= total_file` 的理由
+
+不改為 `total_anon + total_file`：在 `streaming_anon_300m` 下，split 平均重讀距離為 `176–178 MiB`（non-split 約 `191 MiB`，`&gt;136 MiB`），放寬基準反而可能將大足跡串流匿名重讀計入，破壞護欄。
+
+### v4 變更
+
+1. **視窗一致性**：視窗欄位改由 `seqcount_spinlock_t anon_guard_seq`（綁定 `lru_lock`）發布，移除 `anon_guard_win`；只有 `delta` 非零或視窗需要輪替時才進入寫入區段。
+2. **兩級冷卻（啟發式）**：`max_seq-1` 的 file 頁數 `&gt;= dirty + writeback + MIN_LRU_BATCH` 時，`anon_guard_age_jiffies` 冷卻 `20 ms`、距 `timestamps[max_seq]` 至少 `1 jiffy`；否則兩者皆為 `100 ms`。
+3. **成功後才打戳**：`try_to_inc_max_seq()` 回傳 true 後，以單調遞增的 cmpxchg 更新 `anon_guard_age_jiffies`。[`0010-v2`](../exp4_pillar3/0010-v2-mm-mglru-bip-pt-aging-unblock.patch) 僅在老化由 `anon_guard`（而非 `bip_pt`）觸發時打戳。
+
+### 已知限制（實作前 `logic-adversary` 審查）
+
+- **第一級是啟發式，不是保證**：`next_file` 在老化前取樣。mm walk 可能把 young 頁移到最年輕世代，`sort_folio()` / `isolate_folio()` 也可能拒絕回收，memcg 的 dirty / writeback 計數亦有延遲。因此程式註解中的「guaranteeing」僅表示候選估算而非絕對保證。
+- **老化最快可達原本的 5 倍**：每次 `inc_max_seq()` 也推進 anon 世代，可能縮短熱檔受保護視窗或增加 `protected[]` 累積與回收 CPU。
+- **打戳與實際老化不一定對應**：mm walk 可能由其他回收者完成，打戳前也有空窗。
+
+### `v4` 與 `v4-diag` 實測檢查點
+
+- **已修復**：[`v4_eval_r125`](../results/exp4_pillar3/v4_eval_r125/runs.csv)（12/12 `ok`、0 OOM）完全消除 `0006_p3 @ r=1.25` 晚期崩潰（`sw=60` 達 `34.81–36.37M/s`、`sw=150` 達 `33.65–35.15M/s`）；`dirty_writeback_pressure` 4/4 PASS（`aging=283–359`、`anon_rate=20.4–24.6M/s`）；`large_hot_anon_160m` `split_0006_p3` 常駐回升至 `143.3–150.7 MiB`（`&gt;128 MiB`）。
+- **未通過與迴歸**（不凍結 v4，續入 v5）：
+  1. `large_hot_anon_160m`（[`v4_eval_160m`](../results/exp4_pillar3/v4_eval_160m/runs.csv) 0/6 PASS）：`split_0006_p3` 僅 `0.53–0.67M/s`（`pswpout=244k–254k`）；`0006_p3` 維持 `2.2–2.7 MiB`。[`v4_diag_160m`](../results/exp4_pillar3/v4_diag_160m/runs.csv)（[`0009-v2`](../exp4_pillar3/0009-v2-diag-anon-guard-stats.patch)）證實：`split_0006_p3` 穩態 100% 匿名隔離（`387k–414k` 頁 / 15 s）來自 `guard_bail_oldest_file` + `age_bail_age_cd_t1`（`7,776–8,210` 次 20 ms 冷卻鎖）；`0006_p3` 另有 `fallback_file_sorted_zero=4,608–4,932` 次（佔檔案轉匿名回退 99.8%，再隔離 `204k–219k` 頁）。
+  2. `streaming_anon_300m_hot_file_136m`（[`v4_eval_guardrails`](../results/exp4_pillar3/v4_eval_guardrails/runs.csv) 18/20 PASS）：`split_0006_p3` 由 v3 的 3/3 PASS 退化為 0/2（`file_end=44.8–49.1 MiB`、`aging=831–838` vs v3 `198`），主因 300 MiB 串流仍產生約 `3.5%–12.5%` 距離誤命中使 `win &gt;= 256`、觸發 50 Hz 老化。
+
+&gt; 狀態：`6.17-p3v4`（`0008-v4` + `0010-v2`）作為實驗檢查點留存；`lockdep` / `PREEMPT_RT` 實機開機驗證為 NOT RUN。問題定位明確，進入 `0008-v5` 修正。
+
+---
+
+## 八、0008 v5 + 0010 v3 設計規格（解鎖 sorted_zero 回退、8 ms 快速老化與串流匿名過濾）
+
+- **核心**：`6.17.0-mglru8-p3v5`（標籤 `6.17-p3v5`，建置於 `/var/tmp/mglru8-p3v5-build`），`bzImage` SHA-256：`dccc666b53cfde4f32cf40f33e1ec8a710a9da644945c322f0797edc9580edc8`。
+- **Patch 疊加**：[`0008-v5`](../exp4_pillar3/0008-v5-mm-mglru-gen-anon-guard.patch)（相對 `6.17-0006` 的獨立 diff，取代 v4）之上再套 [`0010-v3`](../exp4_pillar3/0010-v3-mm-mglru-bip-pt-aging-unblock.patch)（邏輯同 `0010-v2`）。
+
+### v5 變更（依 `logic-adversary` 審查）
+
+1. **全部匿名重讀的准入比例**：新增 `anon_refault_all_pages` 與對應的兩格視窗，記錄未經距離過濾的匿名重讀。因子 B 的兩個分支與 `lru_gen_anon_guard_should_age_file()` 都要求 `win &gt;= all_win / 2`，用來排除大足跡串流匿名只有少量距離命中的情況。寫端先加 `all` 再加過濾後計數，讀端順序相反。
+2. **第一級冷卻 `8 ms` 與按比例的 dirty 餘量**：`max_seq - 1` 的 file 頁數 `&gt;= dirty_wb + max(4 * MIN_LRU_BATCH, dirty_wb / 4)` 時，`anon_guard_age_jiffies` 冷卻 `max(HZ / 125, 1)`、距 `timestamps[max_seq]` 至少 `1 jiffy`；否則兩者皆為 `max(HZ / 10, 1)`。第一級仍是「乾淨 file 候選」的啟發式估算。
+3. **以串列判斷 `sorted_zero`**：`anon_guard` 開啟且首選型別為 file 時，若 `scan_folios()` 未隔離任何頁，卻已把 `min_seq[FILE]` 世代清空，先推進 `min_seq` 重試 file；仍無頁可隔離時回傳 `1`（空串列），讓 `try_to_shrink_lruvec()` 有機會先老化 file，不立即回退到匿名。
+
+### 已知限制
+
+- 兩個計數器使用 relaxed 的 `atomic_long_add()` / `atomic_long_read()`，沒有成對的記憶體屏障。上述讀寫順序在 x86（TSO）上成立，在弱記憶體序架構上不保證。
+- Codex 上線前審查另指出 3 項非阻斷邊界條件（Part 1B 未納入待更新 refault delta、`&gt;= 2 * HZ` 重設後 `win == 0` 仍通過 `0 &gt;= 0 / 2`、以及 `inc_max_seq()` 至 `anon_guard_age_jiffies` 打戳間的 1 jiffy 併發視窗），留待 `v5b` 一併修正。
+
+### `v5` 實測檢查點（KVM 38/38 `ok`、0 OOM）
+
+- **`large_hot_anon_160m`（[`v5_eval_160m`](../results/exp4_pillar3/v5_eval_160m/runs.csv) 5/6 PASS，較 v3/v4 的 0/6 大幅突破）**：`0006_p3` 3/3 PASS（`anon_end=159.7–160.2 MiB`、`27.90–31.29M/s`、`pswpout=8.9k–29.0k`）；`split_0006_p3` 2/3 PASS（seed 1/2 達 `27.28 / 27.86M/s`，seed 3 維持 `160.2 MiB` 但因 `active_anon` 降至 `0.04 MiB` 出現 `146.1k` 換出而為 `13.15M/s`）。
+- **五大護欄（[`v5_eval_guardrails`](../results/exp4_pillar3/v5_eval_guardrails/runs.csv) 20/20 PASS）**：`streaming_anon_300m_hot_file_136m` `split_0006_p3` 完全恢復並超越 v3（`file_end=136.00 MiB`、`aging=52–69`、`539.5–564.8 GiB/s`）；其餘四族亦全數 PASS。
+- **`r=1.25 @ sw=60,150`（[`v5_eval_r125`](../results/exp4_pillar3/v5_eval_r125/runs.csv) 12/12 `ok`）**：零崩潰；`0006_p3` `pswpout` 中位數較 v4 減半（`12.1k / 11.8k`）、較 v3 減少 93%–94%。
+
+&gt; 狀態：`6.17-p3v5` 作為檢查點留存；依 Codex 審查建議進一步將上述 3 項邊界修正實作為 `6.17-p3v5b` 後再判定凍結。`lockdep` / `PREEMPT_RT` 實機驗證為 NOT RUN。
+
+## 九、0008 v5b + 0010 v4 設計規格（修正 v5 三項邊界競態）
+
+- **核心**：`6.17.0-mglru8-p3v5b`（標籤 `6.17-p3v5b`，建置於 `/var/tmp/mglru8-p3v5b-build`），`bzImage` SHA-256：`2bd560575a08a46c7ec80ebb57fa0e89db3b641406218759ccf86f749115a7cd`。
+- **Patch 疊加**：[`0008-v5b`](../exp4_pillar3/0008-v5b-mm-mglru-gen-anon-guard.patch)（相對 `6.17-0006` 的獨立 diff，取代 v5）之上再套 [`0010-v4`](../exp4_pillar3/0010-v4-mm-mglru-bip-pt-aging-unblock.patch)（邏輯同 `0010-v3`，只配合 `inc_max_seq(..., bool guard_age)` 更新 context，並改呼叫 `__try_to_inc_max_seq(lruvec, age_seq, swappiness, false, guard_age)`）。演算法參數與 v5 相同，只修正第八節「已知限制」列出的 3 項邊界條件。
+
+### v5b 變更
+
+1. **Part 1B 納入待更新 refault delta，並補上弱記憶體序屏障**：
+   - `lru_gen_refault()` 在 `atomic_long_add(anon_refault_all_pages)` 之後、通過距離過濾的 `atomic_long_add(anon_refault_pages)` 之前加 `smp_wmb()`。屏障放在過濾分支內，未准入的重讀不多付成本。
+   - `lru_gen_apply_anon_guard()` 與 `lru_gen_anon_guard_should_age_file()` 都先讀 `anon_refault_pages`，再 `smp_rmb()`，最後讀 `anon_refault_all_pages`。讀端只要看到過濾後計數的增量，就一定看得到對應的 `all` 增量。
+   - `anon_guard_prev_refaults` / `anon_guard_prev_all_refaults` 移進 `anon_guard_seq` 寫入區段。跳過寫入時 `delta == all_delta == 0`，`prev_*` 本來就等於當下計數，不會失準。
+   - `lru_gen_anon_guard_should_age_file()` 在 seqcount 讀取迴圈內一併取 `prev_*` 快照；未過 `2 * HZ` 時，把 `(long)(cur - prev)` 為正的待更新量加進 `win` / `all_win`。三個分支（`&gt;= 2 * HZ` 歸零、`&gt;= HZ` 輪替、視窗內累加）與 `lru_gen_apply_anon_guard()` 下一次會算出的值一致。以有號差值判斷，可涵蓋 POWER 等非 multicopy-atomic 架構上讀到新 `prev`、舊計數器而得到負值的情況。
+2. **因子 B 比例門檻排除空視窗**：`win &gt;= all_win / 2` 改為 `win &gt; 0 &amp;&amp; win &gt;= all_win / 2`，`&gt;= 2 * HZ` 重設後兩個視窗皆為 0 時不再以 `0 &gt;= 0 / 2` 通過。代價是：靜默 2 秒以上之後，第一次呼叫時的突發重讀只靠 `sp-&gt;refaulted` 也無法讓增益降為 1，須等下一次累積到新視窗才生效。這是刻意的取捨。
+3. **第一級冷卻打戳移進 `inc_max_seq()`**：刪除 `lru_gen_anon_guard_stamp_age()`；`inc_max_seq()` 新增 `bool guard_age` 參數，在 `lru_lock` 內、`WRITE_ONCE(timestamps[next], jiffies)` 之後、`smp_store_release(&amp;max_seq, max_seq + 1)` 之前執行 `atomic64_set(&amp;anon_guard_age_jiffies, get_jiffies_64())`。原實作改名為 `__try_to_inc_max_seq(..., bool guard_age)`，`try_to_inc_max_seq()` 保留為傳 `false` 的包裝，其餘呼叫端不變。讀端先以 `smp_load_acquire()` 讀 `max_seq` 再讀戳記，看到新世代時必定看到新戳記，消除 v5 中 1 jiffy 的並行重複老化視窗。唯一寫入者（初始化與持 `lru_lock` 的 `inc_max_seq()`）已序列化，戳記不會倒退。
+
+### 審查與驗證
+
+- `logic-adversary` 實作前審查：未發現正確性缺陷。另提兩點非阻斷意見：(a) 第 2 項在靜默後首次突發時的行為變更，已記於上文；(b) `timestamps[next]` 用 `jiffies`、戳記用 `get_jiffies_64()`，兩者可能差 1 tick，無害，依規格保留。
+- `0010-v4` 的 `lru_gen_bip_pt_should_age()` 以 `guard_age = false` 老化時不更新 `anon_guard_age_jiffies`，與 v3 行為相同：兩種觸發可能僅隔 `ts_cd` 相繼老化。
+- `0008-v5b` 對乾淨 `6.17-0006` 以 `patch -p1 -F0` 套用乾淨；`0008-v5b` → `0010-v4` 依序疊加後，與建置樹逐位元組相同。建置 0 個 warning。
+
+&gt; 狀態：`6.17-p3v5b` 已凍結並完成 42 筆針對性 KVM 驗證（`v5b_eval_160m` 10/10 PASS、`v5b_eval_guardrails` 20/20 PASS、`v5b_eval_r125` 12/12 `ok` 且 0 次崩潰，Codex 審查判決 `GO`）；完整 175-run `stage3`、72-run `regress_v5b` 及 `lockdep` / `PREEMPT_RT` 實機驗證仍為 NOT RUN。
+</code></pre>
+    </section>
+  </main>
+
+  <button class="back-top" id="backTop" type="button" aria-label="回到頂部">↑ 頂部</button>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script type="module">
+    // Raw Markdown vs Rendered view toggle
+    const rawBtn = document.getElementById('rawToggle');
+    let showRaw = false;
+    rawBtn.addEventListener('click', () => {
+      showRaw = !showRaw;
+      rawBtn.setAttribute('aria-pressed', String(showRaw));
+      rawBtn.textContent = showRaw ? '渲染檢視' : '原始 MD';
+      document.querySelectorAll('.rendered-md').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.toc-box').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.charts-box').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.raw-md').forEach(el => { el.hidden = !showRaw; });
+      if (!showRaw) requestAnimationFrame(() => renderMermaid(currentTheme()));
+    });
+
+    // Theme + Mermaid rendering
+    const root = document.documentElement;
+    const themeBtn = document.getElementById('themeToggle');
+    let mermaidMod = null;
+
+    function currentTheme() {
+      return root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    }
+
+    async function renderMermaid(theme) {
+      if (showRaw) return;
+      const nodes = Array.from(document.querySelectorAll('.mermaid'));
+      if (!nodes.length) return;
+      if (!mermaidMod) {
+        try {
+          const m = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+          mermaidMod = m.default;
+        } catch (e) {
+          return;
+        }
+      }
+      nodes.forEach(n => {
+        n.removeAttribute('data-processed');
+        n.textContent = n.dataset.mermaid || n.textContent;
+      });
+      mermaidMod.initialize({
+        startOnLoad: false,
+        theme: theme === 'dark' ? 'dark' : 'default',
+        securityLevel: 'loose',
+      });
+      try {
+        await mermaidMod.run({ nodes });
+      } catch (e) {
+        console.error('Mermaid render error:', e);
+      }
+    }
+
+    function applyTheme(theme) {
+      if (theme === 'dark' || theme === 'light') {
+        root.setAttribute('data-theme', theme);
+        themeBtn.textContent = theme === 'dark' ? '淺色' : '深色';
+        requestAnimationFrame(() => renderMermaid(theme));
+      }
+    }
+
+    const savedTheme = localStorage.getItem('dr-docs-theme');
+    const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(savedTheme || (sysDark ? 'dark' : 'light'));
+
+    themeBtn.addEventListener('click', () => {
+      const cur = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('dr-docs-theme', next);
+      applyTheme(next);
+    });
+
+    // Font size
+    let fontSize = parseInt(localStorage.getItem('dr-docs-font') || '16', 10);
+    if (isNaN(fontSize) || fontSize < 14 || fontSize > 20) fontSize = 16;
+    function applyFont(sz) {
+      fontSize = Math.min(20, Math.max(14, sz));
+      root.style.setProperty('--base-size', fontSize + 'px');
+      localStorage.setItem('dr-docs-font', String(fontSize));
+    }
+    applyFont(fontSize);
+    document.getElementById('fontDec').addEventListener('click', () => applyFont(fontSize - 1));
+    document.getElementById('fontInc').addEventListener('click', () => applyFont(fontSize + 1));
+    document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+    // KaTeX auto-render after defer scripts finish
+    window.addEventListener('load', () => {
+      if (typeof window.renderMathInElement === 'function') {
+        window.renderMathInElement(document.body, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+          ],
+          throwOnError: false,
+        });
+      }
+    });
+
+    // Back to top
+    const backTop = document.getElementById('backTop');
+    window.addEventListener('scroll', () => {
+      backTop.classList.toggle('visible', window.scrollY > 360);
+    }, { passive: true });
+    backTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  </script>
+</body>
+</html>
