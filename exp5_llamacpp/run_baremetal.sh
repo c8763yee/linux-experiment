@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Unattended multi-reboot bare-metal Experiment 5 runner (Arch Linux / GRUB).
-# Subcommands: arm | wait-and-start | boot-step | dry-run | status
+# Subcommands: arm | wait-and-start | arm-at TIME PROFILE | wait-until TIME PROFILE | boot-step | dry-run | status
+# PROFILE: main (bm_rel_v1 + bm_main_v1) | mixed_clean (bm_mixed_clean_v1, 6 threads, taskset llama 0-5 / anon 6)
 set -euo pipefail
 
 REPO=/home/c8763yee/dynamic-reclaim
@@ -20,6 +21,8 @@ GRUB_ENV=/boot/grub/grubenv
 REL_ARCH=7.3.6-arch1-2
 REL_MGLRU5=6.17.0-mglru5
 REL_P3V5B=6.17.0-mglru8-p3v5b
+PROFILE=main  # overwritten by read_state / arm-at; never taken from the environment
+TARGET_TIME=""
 
 log_msg() {
     mkdir -p "$STATE_DIR"
@@ -31,7 +34,8 @@ write_state() {
     local phase=$1 boots=$2 tmp
     mkdir -p "$STATE_DIR"
     tmp=$(mktemp "$STATE_DIR/.state.XXXXXX")
-    printf 'PHASE=%s\nBOOTS=%s\nUPDATED=%s\nKERNEL=%s\n' "$phase" "$boots" "$(date -Is)" "$(uname -r)" > "$tmp"
+    printf 'PHASE=%s\nBOOTS=%s\nPROFILE=%s\nTARGET_TIME=%s\nUPDATED=%s\nKERNEL=%s\n' \
+        "$phase" "$boots" "${PROFILE:-main}" "${TARGET_TIME:-}" "$(date -Is)" "$(uname -r)" > "$tmp"
     sync "$tmp" 2>/dev/null || sync
     mv -f "$tmp" "$STATE_FILE"
     chown c8763yee:c8763yee "$STATE_FILE" 2>/dev/null || true
@@ -40,11 +44,15 @@ write_state() {
 read_state() {
     PHASE=""
     BOOTS=0
+    PROFILE=main
+    TARGET_TIME=""
     [[ -f $STATE_FILE ]] || return 1
     while IFS='=' read -r k v; do
         case $k in
             PHASE) PHASE=$v ;;
             BOOTS) BOOTS=$v ;;
+            PROFILE) PROFILE=$v ;;
+            TARGET_TIME) TARGET_TIME=$v ;;  # contains a space; state.env is parsed here, never sourced
         esac
     done < "$STATE_FILE"
     [[ -n $PHASE && $BOOTS =~ ^[0-9]+$ ]]
@@ -121,6 +129,27 @@ unset_next_boot() {
     grub-editenv "$GRUB_ENV" unset next_entry 2>/dev/null || true
 }
 
+check_profile() {
+    [[ $1 == main || $1 == mixed_clean ]] || { echo "profile must be main or mixed_clean, got '$1'" >&2; return 1; }
+}
+
+# Prints the epoch of a strict "YYYY-MM-DD HH:MM:SS" local time (no relative date -d forms).
+target_epoch_of() {
+    [[ $1 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}$ ]] || { echo "bad time '$1' (want YYYY-MM-DD HH:MM:SS)" >&2; return 1; }
+    date -d "$1" +%s
+}
+
+check_no_waiter() {
+    local u
+    for u in exp5-wait-win11.service exp5-wait-schedule.service; do
+        if systemctl is-active --quiet "$u"; then
+            echo "$u is already active" >&2
+            return 1
+        fi
+        systemctl reset-failed "$u" 2>/dev/null || true  # a failed transient unit would block systemd-run
+    done
+}
+
 disable_runner() {
     systemctl disable exp5-baremetal.service >/dev/null 2>&1 || true
 }
@@ -138,8 +167,10 @@ collect_power() {
 vm_is_running() {
     pgrep -x qemu-system-x86 >/dev/null 2>&1 && return 0
     if command -v virsh >/dev/null 2>&1; then
-        local active
-        active=$(virsh -c qemu:///system list --state-running --state-paused --state-other --name 2>/dev/null | sed '/^$/d' || true)
+        local active rc=0
+        active=$(virsh -c qemu:///system list --state-running --state-paused --state-other --name 2>/dev/null) || rc=$?
+        (( rc != 0 )) && return 0
+        active=$(printf '%s\n' "$active" | sed '/^$/d')
         [[ -n $active ]] && return 0
     fi
     return 1
@@ -234,15 +265,18 @@ PY
 }
 
 run_batch() {
-    local tag=$1 n_gen=$2 reps=$3 repeats=$4 klabel=$5 modes=$6
+    local tag=$1 n_gen=$2 reps=$3 repeats=$4 klabel=$5 modes=$6 threads=${7:-8} llama_cpuset=${8:-} anon_cpuset=${9:-}
+    local pin=()
+    if [[ -n $llama_cpuset ]]; then pin+=(--llama-cpuset "$llama_cpuset"); fi
+    if [[ -n $anon_cpuset ]]; then pin+=(--anon-cpuset "$anon_cpuset"); fi
     local res_dir=$REPO/results/exp5_llamacpp/$tag
     local boot_id
     boot_id=$(date +%Y%m%dT%H%M%S)-$klabel
     local batch_dir=$res_dir/bm/$boot_id/batch
     mkdir -p "$res_dir/bm/$boot_id"
     ensure_cgroup_parent "$CG_PARENT"
-    log_msg "START batch=$tag kernel=$klabel modes=$modes n_gen=$n_gen reps=$reps repeats=$repeats"
-    local rc=0
+    log_msg "START batch=$tag kernel=$klabel modes=$modes n_gen=$n_gen reps=$reps repeats=$repeats threads=$threads llama_cpuset=${llama_cpuset:-none} anon_cpuset=${anon_cpuset:-none}"
+    local rc=0 pid=0 merged_rows=0
     systemd-inhibit --what=sleep:idle --who=exp5-baremetal --why="exp5 $tag ($klabel)" \
         python3 "$BENCH" "$batch_dir" \
             --parent "$CG_PARENT" \
@@ -259,14 +293,24 @@ run_batch() {
             --n-gen "$n_gen" \
             --reps "$reps" \
             --repeats "$repeats" \
-            --threads 8 \
+            --threads "$threads" \
             --anon-mib 768 \
+            "${pin[@]}" \
         > "$res_dir/bm/$boot_id/bench.stdout.log" \
-        2> "$res_dir/bm/$boot_id/bench.stderr.log" || rc=$?
+        2> "$res_dir/bm/$boot_id/bench.stderr.log" &
+    pid=$!
+    ACTIVE_CHILD_PID=$pid
+    wait "$pid" || rc=$?
+    ACTIVE_CHILD_PID=0
+    if [[ -s $batch_dir/runs.csv ]]; then
+        merged_rows=$(( $(wc -l < "$batch_dir/runs.csv") - 1 ))
+    fi
     merge_batch "$batch_dir" "$res_dir" "$boot_id" >> "$STATUS_LOG" 2>&1 || true
     chown -R c8763yee:c8763yee "$res_dir" 2>/dev/null || true
-    log_msg "END batch=$tag kernel=$klabel rc=$rc"
+    log_msg "END batch=$tag kernel=$klabel rc=$rc rows=$merged_rows"
     remove_cgroup_parent "$CG_PARENT"
+    (( merged_rows > 0 )) || return 1
+    return "$rc"
 }
 
 cmd_wait_and_start() {
@@ -333,6 +377,74 @@ done
     systemctl reboot
 }
 
+cmd_wait_until() {
+    local target=${1:-} profile=${2:-} target_epoch deadline
+    [[ $(id -u) -eq 0 ]] || { echo "must run as root" >&2; exit 1; }
+    [[ $(uname -r) == "$REL_ARCH" ]] || { log_msg "wait-until requires $REL_ARCH"; exit 1; }
+    check_profile "$profile"
+    target_epoch=$(target_epoch_of "$target")
+    deadline=$((target_epoch + 7200))
+    PROFILE=$profile
+    TARGET_TIME=$target
+    log_msg "wait-until armed target='$target' ($target_epoch) profile=$profile max=$deadline"
+
+    export -f vm_is_running
+    systemd-inhibit --what=sleep:idle --who=exp5-baremetal --why="Scheduled baremetal exp5 at $target ($profile)" \
+        bash -c '
+set -euo pipefail
+target_epoch=$1; deadline=$2
+while now=$(date +%s); (( now < target_epoch )); do
+    sleep $(( target_epoch - now < 30 ? target_epoch - now : 30 ))
+done
+quiet=0
+while (( quiet < 2 )); do
+    if (( $(date +%s) >= deadline )); then
+        echo "TIMEOUT_VM_STILL_RUNNING"
+        exit 2
+    fi
+    if vm_is_running; then quiet=0; else quiet=$((quiet + 1)); fi
+    (( quiet >= 2 )) || sleep 30
+done
+echo "QUIET_READY now=$(date +%s) target=$target_epoch"
+' _ "$target_epoch" "$deadline" | tee -a "$STATUS_LOG" || {
+        log_msg "WAIT_FAILED for '$target' ($profile); marking failed, staying on Arch"
+        write_state failed 0
+        disable_runner
+        exit 1
+    }
+
+    if ! (( $(date +%s) >= target_epoch )); then  # belt and braces: never reboot before the target
+        log_msg "ABORT: now < target_epoch=$target_epoch; not rebooting"
+        exit 1
+    fi
+    # Do not reboot if the schedule was cancelled or re-armed while we slept.
+    if ! read_state || [[ $PHASE != waiting_schedule || $PROFILE != "$profile" || $TARGET_TIME != "$target" ]]; then
+        log_msg "ABORT: state.env no longer waiting_schedule for '$target' ($profile); not rebooting"
+        exit 1
+    fi
+    if vm_is_running; then
+        log_msg "WAIT_FAILED: VM appeared active right before handoff; staying on Arch"
+        write_state failed 0
+        disable_runner
+        exit 1
+    fi
+    if ! set_next_boot "$REL_MGLRU5"; then
+        unset_next_boot
+        write_state failed 0
+        disable_runner
+        exit 1
+    fi
+    write_state base_pending 0
+    sync
+    log_msg "Rebooting into $REL_MGLRU5 now (profile=$profile, target='$target')"
+    if ! systemctl reboot; then
+        unset_next_boot
+        write_state failed 0
+        disable_runner
+        exit 1
+    fi
+}
+
 cmd_boot_step() {
     [[ $(id -u) -eq 0 ]] || { echo "must run as root" >&2; exit 1; }
     mkdir -p "$STATE_DIR"
@@ -346,7 +458,7 @@ cmd_boot_step() {
     fi
     local rel
     rel=$(uname -r)
-    log_msg "boot-step entered: kernel=$rel PHASE=$PHASE BOOTS=$BOOTS"
+    log_msg "boot-step entered: kernel=$rel PHASE=$PHASE BOOTS=$BOOTS PROFILE=$PROFILE TARGET_TIME=$TARGET_TIME"
 
     case $PHASE in
         done|failed)
@@ -354,8 +466,10 @@ cmd_boot_step() {
             unset_next_boot
             exit 0
             ;;
-        waiting_win11)
-            log_msg "PHASE=waiting_win11 on $rel; waiting service handles trigger"
+        waiting_win11|waiting_schedule)
+            log_msg "PHASE=$PHASE on $rel; waiting service handles trigger"
+            systemctl is-active --quiet exp5-wait-win11.service exp5-wait-schedule.service \
+                || log_msg "WARN: no active waiter unit (rebooted while waiting?); re-arm needed"
             exit 0
             ;;
     esac
@@ -381,9 +495,18 @@ cmd_boot_step() {
     fi
 
     CLEAN_REBOOT=0
+    ACTIVE_CHILD_PID=0
     cleanup_on_exit() {
         local rc=$?
         trap - EXIT TERM INT
+        if (( ACTIVE_CHILD_PID > 0 )) && kill -0 "$ACTIVE_CHILD_PID" 2>/dev/null; then
+            kill -TERM "$ACTIVE_CHILD_PID" 2>/dev/null || true
+            local i=0
+            while (( i < 20 )) && kill -0 "$ACTIVE_CHILD_PID" 2>/dev/null; do
+                sleep 0.25
+                i=$((i + 1))
+            done
+        fi
         remove_cgroup_parent "$CG_PARENT"
         teardown_swapfile
         chown -R c8763yee:c8763yee "$REPO/results/exp5_llamacpp" 2>/dev/null || true
@@ -394,6 +517,7 @@ cmd_boot_step() {
             unset_next_boot
             sync
             systemctl --no-block reboot
+            exit "${rc:-1}"
         fi
     }
     trap cleanup_on_exit EXIT TERM INT
@@ -401,13 +525,16 @@ cmd_boot_step() {
     if [[ $PHASE == "base_pending" && $rel == "$REL_MGLRU5" ]]; then
         KLABEL=6.17-base
         MODES=base
+        MIXED_MODES=classic_lru,base
     elif [[ $PHASE == "p3v5b_pending" && $rel == "$REL_P3V5B" ]]; then
         KLABEL=6.17-p3v5b
         MODES=0006,split_0006,0006_p3,split_0006_p3
+        MIXED_MODES=$MODES
     else
         log_msg "KERNEL_MISMATCH: got $rel for PHASE=$PHASE"
         exit 1
     fi
+    check_profile "$PROFILE" || { log_msg "BAD_PROFILE: '$PROFILE'"; exit 1; }
 
     sleep 15
     ! vm_is_running || { log_msg "FATAL: VM still running"; exit 1; }
@@ -422,14 +549,20 @@ cmd_boot_step() {
     KSHA=$(sha256sum "/boot/vmlinuz-$rel" | awk '{print $1}')
     log_msg "env ready: klabel=$KLABEL sha=$KSHA gov=$GOV epp=$EPP ra=$RA_VAL zswap=$ZSWAP_EN swap=$(swapon --noheadings --bytes --show=NAME,SIZE | tr '\n' ';')"
 
-    run_batch bm_rel_v1 16 2 2 "$KLABEL" "$MODES"
-    run_batch bm_main_v1 32 3 5 "$KLABEL" "$MODES"
+    ANY_BATCH_RC=0
+    if [[ $PROFILE == main ]]; then
+        run_batch bm_rel_v1 16 2 2 "$KLABEL" "$MODES" || ANY_BATCH_RC=$?
+        run_batch bm_main_v1 32 3 5 "$KLABEL" "$MODES" || ANY_BATCH_RC=$?
+    else  # mixed_clean: core 7 left for kernel/kswapd/NVMe IRQ
+        run_batch bm_mixed_clean_v1 32 3 5 "$KLABEL" "$MIXED_MODES" 6 0-5 6 || ANY_BATCH_RC=$?
+    fi
 
     remove_cgroup_parent "$CG_PARENT"
     teardown_swapfile
     chown -R c8763yee:c8763yee "$REPO/results/exp5_llamacpp" 2>/dev/null || true
 
     if [[ $PHASE == "base_pending" ]]; then
+        (( ANY_BATCH_RC == 0 )) || log_msg "WARN: Phase 1 completed with batch rc=$ANY_BATCH_RC; continuing to Phase 2"
         write_state p3v5b_pending "$BOOTS"
         set_next_boot "$REL_P3V5B"
         CLEAN_REBOOT=1
@@ -437,12 +570,17 @@ cmd_boot_step() {
         log_msg "Phase 1 complete; rebooting into $REL_P3V5B"
         systemctl reboot
     else
-        write_state done "$BOOTS"
+        local final_state=done
+        if (( ANY_BATCH_RC != 0 )); then
+            final_state=done_with_errors
+            log_msg "WARN: Phase 2 completed with batch rc=$ANY_BATCH_RC"
+        fi
+        write_state "$final_state" "$BOOTS"
         disable_runner
         unset_next_boot
         CLEAN_REBOOT=1
         sync
-        log_msg "Phase 2 complete; returning to default Arch ($REL_ARCH)"
+        log_msg "Phase 2 complete ($final_state); returning to default Arch ($REL_ARCH)"
         systemctl reboot
     fi
 }
@@ -456,6 +594,9 @@ cmd_dry_run() {
     echo "GRUB saved_entry=1>0 ok"
     echo "GRUB entry mglru5=$e5"
     echo "GRUB entry p3v5b=$e8"
+    echo "lru_gen/enabled=$(cat /sys/kernel/mm/lru_gen/enabled)"
+    command -v taskset >/dev/null || { echo "taskset missing" >&2; exit 1; }
+    echo "taskset ok"
 
     local dry_cg=/sys/fs/cgroup/exp5_bm_dry
     ensure_cgroup_parent "$dry_cg"
@@ -482,18 +623,34 @@ cmd_dry_run() {
 
 cmd_arm() {
     [[ $(id -u) -eq 0 ]] || { echo "arm needs root (via sudo)" >&2; exit 1; }
+    check_no_waiter
     cmd_dry_run
     write_state waiting_win11 0
     unset_next_boot
     systemctl enable exp5-baremetal.service exp5-mglru-watchdog.timer mglru8-p3v5b-emergency-reboot.timer
-    if systemctl is-active --quiet exp5-wait-win11.service; then
-        echo "exp5-wait-win11.service is already active" >&2
-        exit 1
-    fi
     systemd-run --unit=exp5-wait-win11 \
         --description="Wait for 04:00 win11-nikke shutdown then start exp5 baremetal" \
         "$REPO/exp5_llamacpp/run_baremetal.sh" wait-and-start
     log_msg "armed exp5-baremetal and launched exp5-wait-win11"
+}
+
+cmd_arm_at() {
+    local target=${1:-} profile=${2:-} target_epoch
+    [[ $(id -u) -eq 0 ]] || { echo "arm-at needs root (via sudo)" >&2; exit 1; }
+    target_epoch=$(target_epoch_of "$target")
+    (( target_epoch > $(date +%s) )) || { echo "target '$target' is not in the future" >&2; exit 1; }
+    check_profile "$profile"
+    check_no_waiter
+    cmd_dry_run
+    PROFILE=$profile
+    TARGET_TIME=$target
+    write_state waiting_schedule 0
+    unset_next_boot
+    systemctl enable exp5-baremetal.service exp5-mglru-watchdog.timer mglru8-p3v5b-emergency-reboot.timer
+    systemd-run --unit=exp5-wait-schedule --collect \
+        --description="Wait until $target then start exp5 baremetal ($profile)" \
+        "$REPO/exp5_llamacpp/run_baremetal.sh" wait-until "$target" "$profile"
+    log_msg "armed exp5-baremetal and launched exp5-wait-schedule for '$target' ($target_epoch) profile=$profile"
 }
 
 cmd_status() {
@@ -504,8 +661,10 @@ cmd_status() {
 case "${1:-}" in
     arm) cmd_arm ;;
     wait-and-start) cmd_wait_and_start ;;
+    arm-at) cmd_arm_at "${2:-}" "${3:-}" ;;
+    wait-until) cmd_wait_until "${2:-}" "${3:-}" ;;
     boot-step) cmd_boot_step ;;
     dry-run) cmd_dry_run ;;
     status) cmd_status ;;
-    *) echo "Usage: $0 {arm|wait-and-start|boot-step|dry-run|status}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {arm|wait-and-start|arm-at 'YYYY-MM-DD HH:MM:SS' main|mixed_clean|wait-until 'YYYY-MM-DD HH:MM:SS' main|mixed_clean|boot-step|dry-run|status}" >&2; exit 2 ;;
 esac

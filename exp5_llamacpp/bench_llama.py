@@ -8,10 +8,13 @@ Workloads (one fresh cgroup per run, memory.swap.max=max on the guest's 2 GiB sw
                     llama-bench starts) .. STAT (right after it exits); anon.log also has 1 Hz STATs in between.
 llama-bench: -p 0 -n N_GEN -t THREADS -ngl 0 -lm mmap --repack 0 -r REPS -o json (matrix3.sh llama_tg32).
 Modes (sysfs set exactly like exp4_pillar3/bench_p3.py, swappiness 60):
+  classic_lru    6.17-base only; lru_gen/enabled=0 (classic active/inactive LRU), no lru_gen_full snapshots
   base           6.17-base only; BIP off / anon_guard 0 if the knobs exist
   0006           anon_guard=0, BIP off          split_0006     anon_guard=0, matrix4 BIP split knobs
   0006_p3        anon_guard=1, BIP off          split_0006_p3  anon_guard=1, matrix4 BIP split knobs
   6.17-0006 allows 0006/split_0006; 6.17-p3v5b allows all four 0006 modes (default --modes = all allowed).
+  Non-classic_lru runs restore lru_gen/enabled to its startup value; exit (incl. SIGTERM) always restores it.
+Optional --llama-cpuset / --anon-cpuset wrap llama-bench / zipf_anon_steady in taskset -c.
 Every run starts with sync + drop_caches 3. pgmajfault/pswpin/pswpout are memory.stat deltas over the
 llama-bench window; raw/<run_id>/ keeps llama.json, before/after memory.* + vmstat + lru_gen_full, meta.json.
 Self-check (no root): bench_llama.py selftest
@@ -20,8 +23,11 @@ import argparse
 import json
 import os
 import platform
+import shutil
+import signal
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 import uuid
@@ -32,10 +38,13 @@ import steady_common as sc  # noqa: E402
 
 LLAMA = Path("/opt/llama/llama-bench")
 MODEL = Path("/model/Qwen_Qwen3-8B-Q8_0.gguf")
-MODES = ("base", "0006", "split_0006", "0006_p3", "split_0006_p3")
+MODES = ("classic_lru", "base", "0006", "split_0006", "0006_p3", "split_0006_p3")
 WORKLOADS = ("llama_solo", "llama_mixed_anon")
-KERNEL_MODES = {"6.17-base": ("base",), "6.17-0006": ("0006", "split_0006"), "6.17-p3v5b": MODES[1:]}
+KERNEL_MODES = {"6.17-base": ("classic_lru", "base"), "6.17-0006": ("0006", "split_0006"), "6.17-p3v5b": MODES[2:]}
 GUARD = sc.MGLRU / "anon_guard"
+LRU_ENABLED = sc.MGLRU / "enabled"
+SNAP_FILES = ("memory.stat", "memory.events", "cpu.stat", "io.stat", "memory.pressure", "memory.current",
+              "memory.swap.current")  # sc.snapshot() top-cgroup files
 SWAPPINESS = 60
 THETA = 0.99  # zipf_anon_steady rejects theta >= 1
 ANON_WARMUP_S = 10
@@ -58,6 +67,18 @@ def parse_llama(text, n_gen):
     return tg[0]["avg_ts"], tg[0]["stddev_ts"]
 
 
+def pin(cmd, cpuset):
+    return ["taskset", "-c", cpuset, *cmd] if cpuset else cmd
+
+
+def set_lru_enabled(value, enabled_path=LRU_ENABLED):
+    """value: lru_gen/enabled string (e.g. '0x0007' or '0'); writes only on change, verifies readback."""
+    if int(enabled_path.read_text(), 0) != int(value, 0):
+        enabled_path.write_text(f"{value}\n")
+    if int(enabled_path.read_text(), 0) != int(value, 0):
+        raise RuntimeError(f"{enabled_path} readback mismatch, wanted {value}")
+
+
 def selftest():
     assert memmax_bytes(8709518880, 0) == 6967611392
     assert memmax_bytes(8709518880, 768) % 4096 == 0
@@ -68,11 +89,38 @@ def selftest():
         raise AssertionError("parse_llama accepted a missing n_gen")
     except ValueError:
         pass
+    assert "classic_lru" in KERNEL_MODES["6.17-base"]
+    assert all("classic_lru" not in v for k, v in KERNEL_MODES.items() if k != "6.17-base")
+    assert KERNEL_MODES["6.17-p3v5b"] == ("0006", "split_0006", "0006_p3", "split_0006_p3")
+    assert pin(["llama", "-t", 6], "0-5") == ["taskset", "-c", "0-5", "llama", "-t", 6]
+    assert pin(["zipf"], None) == ["zipf"]
+    with tempfile.TemporaryDirectory() as td:
+        tp = Path(td)
+        en = tp / "enabled"
+        en.write_text("0x0007\n")
+        set_lru_enabled("0", en)
+        assert int(en.read_text(), 0) == 0
+        set_lru_enabled("0x0007", en)
+        assert int(en.read_text(), 0) == 7
+        cg, rd = tp / "cg", tp / "rd"
+        cg.mkdir()
+        rd.mkdir()
+        for f in SNAP_FILES:
+            (cg / f).write_text(f"k {f}\n")
+        snap(cg, rd, "before", read_lru_gen=False)
+        for f in SNAP_FILES:
+            assert (rd / f"{f}.before").is_file()
+        assert not (rd / "lru_gen_full.before").exists()
+        assert (rd / "vmstat.before").is_file()
     print("selftest ok")
 
 
-def snap(cg, rd, phase):
-    sc.snapshot([cg], rd, phase)
+def snap(cg, rd, phase, read_lru_gen=True):
+    if read_lru_gen:
+        sc.snapshot([cg], rd, phase)
+    else:  # classic LRU: no lru_gen_full / MGLRU global stats
+        for name in SNAP_FILES:
+            (rd / f"{name}.{phase}").write_bytes((cg / name).read_bytes())
     (rd / f"vmstat.{phase}").write_bytes(Path("/proc/vmstat").read_bytes())
 
 
@@ -85,7 +133,8 @@ def oom_seen(cg):
 
 
 def run_one(args, workload, mode, rep, model_bytes):
-    split, guard = mode.startswith("split_"), int(mode.endswith("_p3"))
+    classic = mode == "classic_lru"
+    split, guard = mode.startswith("split_"), int(mode.endswith("_p3"))  # classic_lru: False, 0
     anon_mib = args.anon_mib if workload == "llama_mixed_anon" else 0
     run_id = f"{args.kernel_label}-{workload}-{mode}-r{rep}-{uuid.uuid4().hex[:6]}"
     rd = args.out / "raw" / run_id
@@ -96,7 +145,7 @@ def run_one(args, workload, mode, rep, model_bytes):
                workload=workload, mode=mode, repeat=rep, bip_split=int(split), anon_guard=guard,
                swappiness=SWAPPINESS, threads=args.threads, n_gen=args.n_gen, reps=args.reps,
                model_bytes=model_bytes, memmax_bytes=memmax_bytes(model_bytes, anon_mib), anon_mib=anon_mib)
-    meta = dict(row)
+    meta = dict(row, llama_cpuset=args.llama_cpuset, anon_cpuset=args.anon_cpuset)
     ra_path = Path("/sys/block/nvme0n1/queue/read_ahead_kb")
     if ra_path.is_file():
         try:
@@ -106,9 +155,15 @@ def run_one(args, workload, mode, rep, model_bytes):
     cg, workers, errlog = None, [], None
     try:
         sc.write_knob(Path("/proc/sys/vm/swappiness"), SWAPPINESS)
-        if GUARD.is_file():  # every run sets it: 0 unless *_p3
-            sc.write_knob(GUARD, guard)
-        meta["bip_knobs"] = sc.apply_bip(split)
+        if classic:
+            set_lru_enabled("0")
+            meta["bip_knobs"] = {}
+        else:
+            set_lru_enabled(args.orig_lru_enabled)
+            if GUARD.is_file():  # every run sets it: 0 unless *_p3
+                sc.write_knob(GUARD, guard)
+            meta["bip_knobs"] = sc.apply_bip(split)
+        meta["lru_gen_enabled"] = LRU_ENABLED.read_text().strip()
         os.sync()
         Path("/proc/sys/vm/drop_caches").write_text("3\n")
         cg = args.parent / f"run-{uuid.uuid4().hex[:12]}"
@@ -118,8 +173,8 @@ def run_one(args, workload, mode, rep, model_bytes):
         errlog = (rd / "stderr.log").open("w")
         anon = None
         if anon_mib:
-            cmd = [args.zipf_bin, "--size", f"{anon_mib}M", "--threads", 1, "--theta", THETA,
-                   "--seed", rep, "--until-eof"]
+            cmd = pin([args.zipf_bin, "--size", f"{anon_mib}M", "--threads", 1, "--theta", THETA,
+                       "--seed", rep, "--until-eof"], args.anon_cpuset)
             meta["anon_cmd"] = list(map(str, cmd))
             anon = sc.Worker(cg, cmd, rd / "anon.log", errlog)
             workers.append(anon)
@@ -127,13 +182,13 @@ def run_one(args, workload, mode, rep, model_bytes):
             time.sleep(ANON_WARMUP_S)
             anon.send("MARK")
             mark = anon.wait_tag("mark", timeout=10)
-        snap(cg, rd, "before")
+        snap(cg, rd, "before", read_lru_gen=not classic)
         ld_parts = [str(args.llama_bin.parent)]
         if os.environ.get("LD_LIBRARY_PATH"):
             ld_parts.append(os.environ["LD_LIBRARY_PATH"])
-        cmd = ["/usr/bin/env", f"LD_LIBRARY_PATH={':'.join(ld_parts)}", args.llama_bin, "-m", args.model,
-               "-p", 0, "-n", args.n_gen, "-t", args.threads, "-ngl", 0, "-lm", "mmap",
-               "--repack", 0, "-r", args.reps, "-o", "json"]
+        cmd = pin(["/usr/bin/env", f"LD_LIBRARY_PATH={':'.join(ld_parts)}", args.llama_bin, "-m", args.model,
+                   "-p", 0, "-n", args.n_gen, "-t", args.threads, "-ngl", 0, "-lm", "mmap",
+                   "--repack", 0, "-r", args.reps, "-o", "json"], args.llama_cpuset)
         meta["llama_cmd"] = list(map(str, cmd))
         t0 = time.monotonic()
         llama = sc.Worker(cg, cmd, rd / "llama.json", errlog)  # no '# ' tags: just a stdout collector
@@ -159,7 +214,7 @@ def run_one(args, workload, mode, rep, model_bytes):
             row["anon_accesses_s"] = round((end[1] - mark[1]) / (end[0] - mark[0]), 1)
             meta.update(anon_mark=mark, anon_end=end)
         llama.finish()
-        snap(cg, rd, "after")
+        snap(cg, rd, "after", read_lru_gen=not classic)
         for name in ("memory.peak", "memory.swap.peak"):
             if (cg / name).exists():
                 (rd / name).write_bytes((cg / name).read_bytes())
@@ -229,6 +284,8 @@ def main():
     p.add_argument("--model", type=Path, default=MODEL, help=f"path to GGUF model (default: {MODEL})")
     p.add_argument("--zipf-bin", type=Path, default=sc.TOOLS / "zipf_anon_steady",
                    help="path to zipf_anon_steady executable")
+    p.add_argument("--llama-cpuset", help="taskset -c CPU list for llama-bench, e.g. 0-5 (default: no pinning)")
+    p.add_argument("--anon-cpuset", help="taskset -c CPU list for zipf_anon_steady, e.g. 6 (default: no pinning)")
     args = p.parse_args()
     allowed = KERNEL_MODES[args.kernel_label]
     modes = args.modes.split(",") if args.modes else list(allowed)
@@ -247,7 +304,10 @@ def main():
         p.error(f"*_p3 modes need {GUARD}")
     if platform.release() != args.kernel_release:
         raise SystemExit(f"booted {platform.release()}, expected {args.kernel_release}")
-    if not int((sc.MGLRU / "enabled").read_text(), 0) & 1:
+    if (args.llama_cpuset or args.anon_cpuset) and not shutil.which("taskset"):
+        raise SystemExit("--llama-cpuset/--anon-cpuset need taskset")
+    args.orig_lru_enabled = LRU_ENABLED.read_text().strip()
+    if not int(args.orig_lru_enabled, 0) & 1:
         raise SystemExit("MGLRU disabled")
     if (args.parent / "cgroup.procs").read_text().strip():
         raise SystemExit("--parent is not empty")
@@ -263,12 +323,16 @@ def main():
     if (args.out / "runs.csv").exists():
         raise SystemExit("output already has runs.csv")
     failed = 0
-    for rep in range(1, args.repeats + 1):
-        for wl in workloads if rep % 2 else workloads[::-1]:
-            for mode in modes if rep % 2 else modes[::-1]:
-                row = run_one(args, wl, mode, rep, model_bytes)
-                sc.append_row(args.out / "runs.csv", COLUMNS, row)
-                failed += row["status"] != "ok"
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so the finally below runs on SIGTERM too
+    try:
+        for rep in range(1, args.repeats + 1):
+            for wl in workloads if rep % 2 else workloads[::-1]:
+                for mode in modes if rep % 2 else modes[::-1]:
+                    row = run_one(args, wl, mode, rep, model_bytes)
+                    sc.append_row(args.out / "runs.csv", COLUMNS, row)
+                    failed += row["status"] != "ok"
+    finally:
+        set_lru_enabled(args.orig_lru_enabled)
     sys.exit(1 if failed else 0)
 
 
