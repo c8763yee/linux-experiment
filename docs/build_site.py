@@ -96,6 +96,13 @@ PAGES = [
         "sub": "analysis/CHECKPOINT6_BAREMETAL_EXP1TO5.md · 6 實驗核心 × 10 資料集 × 754 筆實體機全套驗證",
         "path": ROOT / "analysis" / "CHECKPOINT6_BAREMETAL_EXP1TO5.md",
     },
+    {
+        "id": "checkpoint7",
+        "label": "Checkpoint 7 實證",
+        "badge": "N3 併發驗證",
+        "sub": "analysis/CHECKPOINT7_N3_LOCKDEP_RT.md · KVM lockdep ＋ PREEMPT_RT 24 筆零警告驗證",
+        "path": ROOT / "analysis" / "CHECKPOINT7_N3_LOCKDEP_RT.md",
+    },
 ]
 
 PAGE_BY_PATH = {str(p["path"].resolve()): f"{p['id']}.html" for p in PAGES if p["path"] is not None}

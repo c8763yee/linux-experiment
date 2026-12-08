@@ -80,10 +80,10 @@ def main():
     swappiness_list = [int(x) for x in args.swappiness.split(",")]
     if not set(modes) <= set(MODES):
         p.error("bad --modes")
-    if set(modes) - {"oracle_64m"} and args.kernel_label not in ("6.17-0006", "6.17-p3", "6.17-p3v2", "6.17-p3v2-diag", "6.17-p3v3", "6.17-p3v4", "6.17-p3v4-diag", "6.17-p3v5", "6.17-p3v5b"):
-        p.error("0006 modes require kernel 6.17-0006, 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag, 6.17-p3v3, 6.17-p3v4, 6.17-p3v4-diag, 6.17-p3v5 or 6.17-p3v5b")
+    if set(modes) - {"oracle_64m"} and args.kernel_label not in ("6.17-0006", "6.17-p3", "6.17-p3v2", "6.17-p3v2-diag", "6.17-p3v3", "6.17-p3v4", "6.17-p3v4-diag", "6.17-p3v5", "6.17-p3v5b", "6.17-p3v5b-lockdep", "6.17-p3v5b-rt"):
+        p.error("0006 modes require kernel 6.17-0006, 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag, 6.17-p3v3, 6.17-p3v4, 6.17-p3v4-diag, 6.17-p3v5, 6.17-p3v5b, 6.17-p3v5b-lockdep or 6.17-p3v5b-rt")
     if any(m.endswith("_p3") for m in modes) and not GUARD.is_file():
-        p.error(f"*_p3 modes need {GUARD} (kernel 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag, 6.17-p3v3, 6.17-p3v4, 6.17-p3v4-diag, 6.17-p3v5 or 6.17-p3v5b)")
+        p.error(f"*_p3 modes need {GUARD} (kernel 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag, 6.17-p3v3, 6.17-p3v4, 6.17-p3v4-diag, 6.17-p3v5, 6.17-p3v5b, 6.17-p3v5b-lockdep or 6.17-p3v5b-rt)")
     sc.prepare(args)
     failed = 0
     for ratio in map(float, args.ratios.split(",")):

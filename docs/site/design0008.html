@@ -450,6 +450,9 @@
       <a class="tab-btn" href="checkpoint6.html" data-tab="checkpoint6">
         <span class="tab-dot"></span>Checkpoint 6 實證
       </a>
+      <a class="tab-btn" href="checkpoint7.html" data-tab="checkpoint7">
+        <span class="tab-dot"></span>Checkpoint 7 實證
+      </a>
     </div>
   </nav>
 
@@ -1053,7 +1056,7 @@
 <li><code>0008-v5b</code> 對乾淨 <code>6.17-0006</code> 以 <code>patch -p1 -F0</code> 套用乾淨；<code>0008-v5b</code> → <code>0010-v4</code> 依序疊加後，與建置樹逐位元組相同。建置 0 個 warning。</li>
 </ul>
 <blockquote>
-<p>狀態：<code>6.17-p3v5b</code> 已凍結。先於 KVM 完成 42 筆針對性驗證（<code>v5b_eval_160m</code> 10/10 PASS、<code>v5b_eval_guardrails</code> 20/20 PASS、<code>v5b_eval_r125</code> 12/12 <code>ok</code>，Codex 審查判決 <code>GO</code>），後續再以實機主機建置 <code>#17</code> 完成完整 175 筆 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/bm_stage3_v5b/runs.csv" target="_blank" rel="noopener noreferrer"><code>bm_stage3_v5b</code></a>（175/175 <code>ok</code>，<code>0006_p3</code> 與 <code>split_0006_p3</code> 皆 8/8 格達 <code>91.6%–106.4%</code> Oracle 匿名）、72 筆 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/bm_regress_v5b/runs.csv" target="_blank" rel="noopener noreferrer"><code>bm_regress_v5b</code></a>（<code>0006_p3</code> 與 <code>split_0006_p3</code> 皆 18/18 100% PASS，含 <code>large_hot_anon_160m</code> 3/3 PASS）與 90 筆 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/bm_lru_friendly_v1/runs.csv" target="_blank" rel="noopener noreferrer"><code>bm_lru_friendly_v1</code></a>（90/90 <code>ok</code>，<code>0006_p3</code> 全程零回歸）。KVM <code>N3</code>（<code>lockdep</code> / <code>PREEMPT_RT</code>）排程於 04:00 cron VM 關機後執行。</p>
+<p>狀態：<code>6.17-p3v5b</code> 已凍結。先於 KVM 完成 42 筆針對性驗證（<code>v5b_eval_160m</code> 10/10 PASS、<code>v5b_eval_guardrails</code> 20/20 PASS、<code>v5b_eval_r125</code> 12/12 <code>ok</code>，Codex 審查判決 <code>GO</code>），後續再以實機主機建置 <code>#17</code> 完成完整 175 筆 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/bm_stage3_v5b/runs.csv" target="_blank" rel="noopener noreferrer"><code>bm_stage3_v5b</code></a>（175/175 <code>ok</code>，<code>0006_p3</code> 與 <code>split_0006_p3</code> 皆 8/8 格達 <code>91.6%–106.4%</code> Oracle 匿名）、72 筆 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/bm_regress_v5b/runs.csv" target="_blank" rel="noopener noreferrer"><code>bm_regress_v5b</code></a>（<code>0006_p3</code> 與 <code>split_0006_p3</code> 皆 18/18 100% PASS，含 <code>large_hot_anon_160m</code> 3/3 PASS）與 90 筆 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/bm_lru_friendly_v1/runs.csv" target="_blank" rel="noopener noreferrer"><code>bm_lru_friendly_v1</code></a>（90/90 <code>ok</code>，<code>0006_p3</code> 全程零回歸），並以 KVM 完成 <code>N3</code> <code>lockdep</code> ＋ <code>PREEMPT_RT</code> 併發驗證（<a href="checkpoint7.html"><code>CHECKPOINT7_N3_LOCKDEP_RT.md</code></a>，24/24 <code>ok</code>、零核心鎖序／搶佔警告）。</p>
 </blockquote>
       </div>
       <pre class="raw-md" hidden><code># 支柱三 `0008` 核心設計規格書（`0008-mm-mglru-gen-anon-guard.patch`）
@@ -1271,7 +1274,7 @@
 - `0010-v4` 的 `lru_gen_bip_pt_should_age()` 以 `guard_age = false` 老化時不更新 `anon_guard_age_jiffies`，與 v3 行為相同：兩種觸發可能僅隔 `ts_cd` 相繼老化。
 - `0008-v5b` 對乾淨 `6.17-0006` 以 `patch -p1 -F0` 套用乾淨；`0008-v5b` → `0010-v4` 依序疊加後，與建置樹逐位元組相同。建置 0 個 warning。
 
-&gt; 狀態：`6.17-p3v5b` 已凍結。先於 KVM 完成 42 筆針對性驗證（`v5b_eval_160m` 10/10 PASS、`v5b_eval_guardrails` 20/20 PASS、`v5b_eval_r125` 12/12 `ok`，Codex 審查判決 `GO`），後續再以實機主機建置 `#17` 完成完整 175 筆 [`bm_stage3_v5b`](../results/exp4_pillar3/bm_stage3_v5b/runs.csv)（175/175 `ok`，`0006_p3` 與 `split_0006_p3` 皆 8/8 格達 `91.6%–106.4%` Oracle 匿名）、72 筆 [`bm_regress_v5b`](../results/exp4_pillar3/bm_regress_v5b/runs.csv)（`0006_p3` 與 `split_0006_p3` 皆 18/18 100% PASS，含 `large_hot_anon_160m` 3/3 PASS）與 90 筆 [`bm_lru_friendly_v1`](../results/exp4_pillar3/bm_lru_friendly_v1/runs.csv)（90/90 `ok`，`0006_p3` 全程零回歸）。KVM `N3`（`lockdep` / `PREEMPT_RT`）排程於 04:00 cron VM 關機後執行。
+&gt; 狀態：`6.17-p3v5b` 已凍結。先於 KVM 完成 42 筆針對性驗證（`v5b_eval_160m` 10/10 PASS、`v5b_eval_guardrails` 20/20 PASS、`v5b_eval_r125` 12/12 `ok`，Codex 審查判決 `GO`），後續再以實機主機建置 `#17` 完成完整 175 筆 [`bm_stage3_v5b`](../results/exp4_pillar3/bm_stage3_v5b/runs.csv)（175/175 `ok`，`0006_p3` 與 `split_0006_p3` 皆 8/8 格達 `91.6%–106.4%` Oracle 匿名）、72 筆 [`bm_regress_v5b`](../results/exp4_pillar3/bm_regress_v5b/runs.csv)（`0006_p3` 與 `split_0006_p3` 皆 18/18 100% PASS，含 `large_hot_anon_160m` 3/3 PASS）與 90 筆 [`bm_lru_friendly_v1`](../results/exp4_pillar3/bm_lru_friendly_v1/runs.csv)（90/90 `ok`，`0006_p3` 全程零回歸），並以 KVM 完成 `N3` `lockdep` ＋ `PREEMPT_RT` 併發驗證（[`CHECKPOINT7_N3_LOCKDEP_RT.md`](../analysis/CHECKPOINT7_N3_LOCKDEP_RT.md)，24/24 `ok`、零核心鎖序／搶佔警告）。
 </code></pre>
     </section>
   </main>

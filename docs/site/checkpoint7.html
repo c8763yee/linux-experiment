@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Checkpoint 7 實證 — Linux MGLRU 論文與實證文件 (dynamic-reclaim)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b5bdb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='15' font-family='monospace' fill='white'%3EM%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-2: #f1f4f9;
+      --text: #1b2230;
+      --text-muted: #596579;
+      --border: #dfe4ec;
+      --accent: #3b5bdb;
+      --accent-soft: rgba(59, 91, 219, 0.10);
+      --outline: #e11d48;
+      --outline-soft: rgba(225, 29, 72, 0.11);
+      --proposal: #3b5bdb;
+      --proposal-soft: rgba(59, 91, 219, 0.12);
+      --charts: #db2777;
+      --charts-soft: rgba(219, 39, 119, 0.11);
+      --architecture: #0ca678;
+      --architecture-soft: rgba(12, 166, 120, 0.12);
+      --design0008: #0284c7;
+      --design0008-soft: rgba(2, 132, 199, 0.12);
+      --checkpoint1: #d97706;
+      --checkpoint1-soft: rgba(217, 119, 6, 0.12);
+      --checkpoint2: #7c3aed;
+      --checkpoint2-soft: rgba(124, 58, 237, 0.12);
+      --checkpoint3: #059669;
+      --checkpoint3-soft: rgba(5, 150, 105, 0.12);
+      --checkpoint4: #0891b2;
+      --checkpoint4-soft: rgba(8, 145, 178, 0.12);
+      --checkpoint5: #be185d;
+      --checkpoint5-soft: rgba(190, 24, 93, 0.12);
+      --code-bg: #eef2f7;
+      --blockquote-bg: #f3f6fc;
+      --shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      --base-size: 16px;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0e1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --text: #e6edf3;
+      --text-muted: #9ba7b4;
+      --border: #2c3543;
+      --accent: #748ffc;
+      --accent-soft: rgba(116, 143, 252, 0.14);
+      --outline: #fb7185;
+      --outline-soft: rgba(251, 113, 133, 0.16);
+      --proposal: #748ffc;
+      --proposal-soft: rgba(116, 143, 252, 0.16);
+      --charts: #f472b6;
+      --charts-soft: rgba(244, 114, 182, 0.15);
+      --architecture: #38d9a9;
+      --architecture-soft: rgba(56, 217, 169, 0.14);
+      --design0008: #38bdf8;
+      --design0008-soft: rgba(56, 189, 248, 0.15);
+      --checkpoint1: #fbbf24;
+      --checkpoint1-soft: rgba(251, 191, 36, 0.14);
+      --checkpoint2: #c084fc;
+      --checkpoint2-soft: rgba(192, 132, 252, 0.14);
+      --checkpoint3: #34d399;
+      --checkpoint3-soft: rgba(52, 211, 153, 0.15);
+      --checkpoint4: #22d3ee;
+      --checkpoint4-soft: rgba(34, 211, 238, 0.15);
+      --checkpoint5: #f472b6;
+      --checkpoint5-soft: rgba(244, 114, 182, 0.15);
+      --code-bg: #222a36;
+      --blockquote-bg: #1a2232;
+      --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: var(--base-size); scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      line-height: 1.75;
+      padding-bottom: 4.5rem;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.95rem 1.2rem;
+    }
+    .topbar-inner {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .title-block h1 { margin: 0; font-size: 1.22rem; line-height: 1.35; }
+    .meta-line { margin-top: 0.25rem; font-size: 0.8rem; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.38rem 0.68rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 36px;
+    }
+    .ctrl-btn[aria-pressed="true"] {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .tabs-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 0.48rem 1rem;
+    }
+    .tabs {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      gap: 0.48rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      appearance: none;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 0.42rem 0.9rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+    }
+    .tab-btn:hover { border-color: var(--accent); color: var(--text); }
+    .tab-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: 0.8; }
+    .tab-btn[aria-current="page"] { color: var(--text); background: var(--accent-soft); border-color: var(--accent); }
+    .tab-btn[data-tab="outline"][aria-current="page"] { color: var(--outline); background: var(--outline-soft); border-color: var(--outline); }
+    .tab-btn[data-tab="proposal"][aria-current="page"] { color: var(--proposal); background: var(--proposal-soft); border-color: var(--proposal); }
+    .tab-btn[data-tab="charts"][aria-current="page"] { color: var(--charts); background: var(--charts-soft); border-color: var(--charts); }
+    .tab-btn[data-tab="architecture"][aria-current="page"] { color: var(--architecture); background: var(--architecture-soft); border-color: var(--architecture); }
+    .tab-btn[data-tab="design0008"][aria-current="page"] { color: var(--design0008); background: var(--design0008-soft); border-color: var(--design0008); }
+    .tab-btn[data-tab="checkpoint1"][aria-current="page"] { color: var(--checkpoint1); background: var(--checkpoint1-soft); border-color: var(--checkpoint1); }
+    .tab-btn[data-tab="checkpoint2"][aria-current="page"] { color: var(--checkpoint2); background: var(--checkpoint2-soft); border-color: var(--checkpoint2); }
+    .tab-btn[data-tab="checkpoint3"][aria-current="page"] { color: var(--checkpoint3); background: var(--checkpoint3-soft); border-color: var(--checkpoint3); }
+    .tab-btn[data-tab="checkpoint4"][aria-current="page"] { color: var(--checkpoint4); background: var(--checkpoint4-soft); border-color: var(--checkpoint4); }
+    .tab-btn[data-tab="checkpoint5"][aria-current="page"] { color: var(--checkpoint5); background: var(--checkpoint5-soft); border-color: var(--checkpoint5); }
+
+    main { max-width: 980px; margin: 0 auto; padding: 1.15rem 1rem; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem 1.6rem;
+      margin-bottom: 1.25rem;
+      box-shadow: var(--shadow);
+    }
+    .panel[hidden] { display: none; }
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding-bottom: 0.75rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .badge { font-size: 0.82rem; font-weight: 700; padding: 0.24rem 0.7rem; border-radius: 999px; }
+    .badge-outline { color: var(--outline); background: var(--outline-soft); }
+    .badge-proposal { color: var(--proposal); background: var(--proposal-soft); }
+    .badge-charts { color: var(--charts); background: var(--charts-soft); }
+    .badge-architecture { color: var(--architecture); background: var(--architecture-soft); }
+    .badge-design0008 { color: var(--design0008); background: var(--design0008-soft); }
+    .badge-checkpoint1 { color: var(--checkpoint1); background: var(--checkpoint1-soft); }
+    .badge-checkpoint2 { color: var(--checkpoint2); background: var(--checkpoint2-soft); }
+    .badge-checkpoint3 { color: var(--checkpoint3); background: var(--checkpoint3-soft); }
+    .badge-checkpoint4 { color: var(--checkpoint4); background: var(--checkpoint4-soft); }
+    .badge-checkpoint5 { color: var(--checkpoint5); background: var(--checkpoint5-soft); }
+    .panel-sub { font-size: 0.78rem; color: var(--text-muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+    .toc-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
+      margin-bottom: 1.2rem;
+      font-size: 0.88rem;
+    }
+    .toc-box summary { font-weight: 700; cursor: pointer; color: var(--text); }
+    .toc-box ul { margin: 0.45rem 0 0.2rem; padding-left: 1.25rem; }
+    .toc-box li { margin: 0.2rem 0; }
+    .toc-box a { text-decoration: none; }
+
+    .rendered-md h1 { font-size: 1.45rem; margin: 0.4rem 0 0.8rem; line-height: 1.35; }
+    .rendered-md h2 {
+      font-size: 1.18rem;
+      margin: 1.6rem 0 0.65rem;
+      padding-left: 0.6rem;
+      border-left: 3px solid var(--accent);
+    }
+    .panel[data-page="outline"] .rendered-md h2 { border-left-color: var(--outline); }
+    .panel[data-page="proposal"] .rendered-md h2 { border-left-color: var(--proposal); }
+    .panel[data-page="charts"] .rendered-md h2 { border-left-color: var(--charts); }
+    .panel[data-page="architecture"] .rendered-md h2 { border-left-color: var(--architecture); }
+    .panel[data-page="design0008"] .rendered-md h2 { border-left-color: var(--design0008); }
+    .panel[data-page="checkpoint1"] .rendered-md h2 { border-left-color: var(--checkpoint1); }
+    .panel[data-page="checkpoint2"] .rendered-md h2 { border-left-color: var(--checkpoint2); }
+    .panel[data-page="checkpoint3"] .rendered-md h2 { border-left-color: var(--checkpoint3); }
+    .panel[data-page="checkpoint4"] .rendered-md h2 { border-left-color: var(--checkpoint4); }
+    .rendered-md h3 { font-size: 1.03rem; margin: 1.2rem 0 0.45rem; }
+    .headerlink { opacity: 0; margin-left: 0.4rem; text-decoration: none; font-size: 0.85em; color: var(--text-muted); }
+    h1:hover .headerlink, h2:hover .headerlink, h3:hover .headerlink { opacity: 0.75; }
+
+    p { margin: 0.6rem 0; }
+    ul, ol { margin: 0.5rem 0 0.85rem; padding-left: 1.4rem; }
+    li { margin: 0.38rem 0; }
+    blockquote {
+      margin: 0.9rem 0;
+      padding: 0.75rem 1rem;
+      background: var(--blockquote-bg);
+      border-left: 4px solid var(--accent);
+      border-radius: 0 10px 10px 0;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.87em;
+      background: var(--code-bg);
+      padding: 0.12em 0.38em;
+      border-radius: 5px;
+    }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+    pre code { background: transparent; padding: 0; }
+    .raw-md { font-size: 0.84rem; white-space: pre-wrap; word-break: break-word; }
+    a { color: var(--accent); text-underline-offset: 2px; word-break: break-word; }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 0.85rem 0 1.1rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; line-height: 1.55; min-width: 520px; }
+    th, td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { background: var(--surface-2); font-weight: 700; }
+    tr:last-child td { border-bottom: none; }
+
+    .mermaid-wrap {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      margin: 1rem 0;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .mermaid { min-width: 320px; }
+    .math-block { margin: 0.9rem 0; overflow-x: auto; text-align: center; }
+
+    .charts-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.75rem 1rem 1rem;
+      margin-bottom: 1.35rem;
+    }
+    .charts-box > summary {
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--text);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .charts-all-link { font-size: 0.84rem; font-weight: 600; text-decoration: none; }
+    .charts-grid { display: flex; flex-direction: column; gap: 1rem; margin-top: 0.85rem; }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1rem;
+    }
+    .chart-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.65rem;
+    }
+    .chart-card-title { margin: 0; font-size: 1rem; color: var(--text); }
+    .chart-dl {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 0.22rem 0.6rem;
+      border-radius: 7px;
+    }
+    .chart-dl:hover { border-color: var(--accent); color: var(--accent); }
+    .chart-frame { width: 100%; overflow-x: auto; }
+    .chart-svg { width: 100%; height: auto; min-width: 560px; display: block; }
+    html[data-theme="light"] .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+    }
+    html[data-theme="dark"] .chart-svg {
+      --c-bg: #161b22;
+      --c-surface: #1f2630;
+      --c-text: #e6edf3;
+      --c-muted: #9ba7b4;
+      --c-grid: #2c3543;
+      --c-axis: #64748b;
+      --c-border: #303a49;
+      --c-badge-bg: #3b121f;
+      --c-badge-fg: #fda4af;
+    }
+    .chart-caption { margin: 0.65rem 0 0.25rem; font-size: 0.9rem; color: var(--text); }
+    .chart-caveat { margin: 0; font-size: 0.82rem; color: var(--text-muted); }
+
+    .back-top {
+      position: fixed;
+      right: 1rem;
+      bottom: 1rem;
+      z-index: 40;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 0.55rem 0.9rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .back-top.visible { opacity: 1; pointer-events: auto; }
+
+    @media (max-width: 640px) {
+      .panel { padding: 1rem 0.95rem; }
+    }
+    @media print {
+      .topbar .controls, .tabs-wrap, .back-top, .toc-box { display: none !important; }
+      .panel { display: block !important; box-shadow: none; border: none; padding: 0; page-break-after: always; }
+      body { background: #fff; color: #000; padding-bottom: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="title-block">
+        <h1>Linux MGLRU 碩士論文大綱、企劃書與系統架構</h1>
+        <div class="meta-line">
+          <span>專案：<code>dynamic-reclaim</code></span>
+          <span>·</span>
+          <span>2026-12-06（各分頁獨立 HTML 版）</span>
+        </div>
+      </div>
+      <div class="controls" aria-label="閱讀設定">
+        <button class="ctrl-btn" id="rawToggle" type="button" aria-pressed="false" title="切換渲染檢視或原始 Markdown 語法">原始 MD</button>
+        <button class="ctrl-btn" id="fontDec" type="button" title="縮小字體">A-</button>
+        <button class="ctrl-btn" id="fontInc" type="button" title="放大字體">A+</button>
+        <button class="ctrl-btn" id="themeToggle" type="button" title="切換深色／淺色模式">主題</button>
+        <button class="ctrl-btn" id="printBtn" type="button" title="列印或存成 PDF">列印</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs-wrap" aria-label="文件切換">
+    <div class="tabs">
+      <a class="tab-btn" href="outline.html" data-tab="outline">
+        <span class="tab-dot"></span>論文大綱
+      </a>
+      <a class="tab-btn" href="proposal.html" data-tab="proposal">
+        <span class="tab-dot"></span>論文企劃書
+      </a>
+      <a class="tab-btn" href="charts.html" data-tab="charts">
+        <span class="tab-dot"></span>效能圖表
+      </a>
+      <a class="tab-btn" href="architecture.html" data-tab="architecture">
+        <span class="tab-dot"></span>系統架構設計
+      </a>
+      <a class="tab-btn" href="design0008.html" data-tab="design0008">
+        <span class="tab-dot"></span>支柱三設計
+      </a>
+      <a class="tab-btn" href="checkpoint1.html" data-tab="checkpoint1">
+        <span class="tab-dot"></span>Checkpoint 1 實證
+      </a>
+      <a class="tab-btn" href="checkpoint2.html" data-tab="checkpoint2">
+        <span class="tab-dot"></span>Checkpoint 2 實證
+      </a>
+      <a class="tab-btn" href="checkpoint3.html" data-tab="checkpoint3">
+        <span class="tab-dot"></span>Checkpoint 3 實證
+      </a>
+      <a class="tab-btn" href="checkpoint4.html" data-tab="checkpoint4">
+        <span class="tab-dot"></span>Checkpoint 4 實證
+      </a>
+      <a class="tab-btn" href="checkpoint5.html" data-tab="checkpoint5">
+        <span class="tab-dot"></span>Checkpoint 5 實證
+      </a>
+      <a class="tab-btn" href="checkpoint6.html" data-tab="checkpoint6">
+        <span class="tab-dot"></span>Checkpoint 6 實證
+      </a>
+      <a class="tab-btn" href="checkpoint7.html" data-tab="checkpoint7" aria-current="page">
+        <span class="tab-dot"></span>Checkpoint 7 實證
+      </a>
+    </div>
+  </nav>
+
+  <main>
+    <section class="panel" id="panel-checkpoint7" data-page="checkpoint7">
+      <div class="panel-header">
+        <span class="badge badge-checkpoint7">N3 併發驗證</span>
+        <span class="panel-sub">analysis/CHECKPOINT7_N3_LOCKDEP_RT.md · KVM lockdep ＋ PREEMPT_RT 24 筆零警告驗證</span>
+      </div>
+      <details class="toc-box" open>
+        <summary>目錄導覽</summary>
+        <div class="toc">
+<ul>
+<li><a href="#2424-ok0">一、測試矩陣與執行結果（24/24 ok、0 核心警告）</a></li>
+<li><a href="#dmesg">二、dmesg 稽核與細部量測</a><ul>
+<li><a href="#21">2.1 開機驗證器啟用與零警告稽核</a></li>
+<li><a href="#22-anon_accesses_s-higher-is-better">2.2 壓力機制實際觸發確認（指標方向：anon_accesses_s ↑ higher is better）</a></li>
+</ul>
+</li>
+<li><a href="#_1">三、誠實範圍界線</a></li>
+</ul>
+</div>
+
+      </details>
+      <div class="rendered-md">
+<h1 id="checkpoint-7n3-kvm-lockdep-preempt_rt">Checkpoint 7｜N3 併發與搶佔安全驗證（KVM <code>lockdep</code> ＋ <code>PREEMPT_RT</code>）<a class="headerlink" href="#checkpoint-7n3-kvm-lockdep-preempt_rt" title="Permanent link">#</a></h1>
+<ul>
+<li><strong>驗證目的</strong>：檢驗凍結版控制層與放置層老化解鎖（<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0008-v5b-mm-mglru-gen-anon-guard.patch" target="_blank" rel="noopener noreferrer"><code>0008-v5b</code></a> ＋ <a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0010-v4-mm-mglru-bip-pt-aging-unblock.patch" target="_blank" rel="noopener noreferrer"><code>0010-v4</code></a>）於高壓記憶體回收與回寫情境下，是否觸發鎖序矛盾、休眠上下文違規、<code>RCU</code> 不當使用、遞迴鎖或 <code>PREEMPT_RT</code> 搶佔轉換問題（補齊不變數 I6／I7 動態實證）。</li>
+<li><strong>核心建置溯源</strong>：兩個偵錯核心皆由同一份 <code>6.17-p3v5b</code> 核心原始碼樹獨立複製並以 <code>LLVM=1 CC="ccache clang" CFLAGS_misc.o=-fno-jump-tables</code> 建置（<a href="/view?path=/home/c8763yee/dynamic-reclaim/docs/KERNELS.md" target="_blank" rel="noopener noreferrer">KERNELS.md</a>）：</li>
+<li><strong><code>6.17-p3v5b-lockdep</code></strong>（<code>6.17.0-mglru8-p3v5b-lockdep</code>，<code>bzImage</code> SHA-256：<code>9ecaaf792134f89617f29c012cb0d7e247b47b758d78333e3179ae9ac1ff46f6</code>）：啟用 <code>CONFIG_PROVE_LOCKING=y</code>、<code>CONFIG_LOCKDEP=y</code>、<code>CONFIG_DEBUG_LOCK_ALLOC=y</code>、<code>CONFIG_DEBUG_ATOMIC_SLEEP=y</code>、<code>CONFIG_PROVE_RCU=y</code>、<code>CONFIG_DEBUG_MUTEXES=y</code>、<code>CONFIG_DEBUG_SPINLOCK=y</code>、<code>CONFIG_SHRINKER_DEBUG=n</code>。</li>
+<li><strong><code>6.17-p3v5b-rt</code></strong>（<code>6.17.0-mglru8-p3v5b-rt</code>，<code>#1 SMP PREEMPT_RT</code>，<code>bzImage</code> SHA-256：<code>5076e86f8554bf01efb2b5766eee55ff0928c015e5ec7d9a4e14e344475e5137</code>）：啟用 <code>CONFIG_PREEMPT_RT=y</code>（<code>CONFIG_PREEMPT=y</code>、<code>CONFIG_PREEMPT_LAZY</code> 與 <code>CONFIG_PREEMPT_DYNAMIC</code> 關閉），並同時啟用 <code>CONFIG_PROVE_LOCKING=y</code>、<code>CONFIG_LOCKDEP=y</code>、<code>CONFIG_DEBUG_ATOMIC_SLEEP=y</code>、<code>CONFIG_SHRINKER_DEBUG=n</code>。</li>
+</ul>
+<hr />
+<h2 id="2424-ok0">一、測試矩陣與執行結果（<code>24/24 ok</code>、<code>0</code> 核心警告）<a class="headerlink" href="#2424-ok0" title="Permanent link">#</a></h2>
+<p>依序以 <a href="/view?path=/home/c8763yee/dynamic-reclaim/tools/kvm_run.sh" target="_blank" rel="noopener noreferrer">kvm_run.sh</a>（16 vCPU <code>x86_64</code> KVM、6 GiB RAM、1 GiB virtio swap、<code>256 MiB</code> memcg，惟 <code>streaming_anon_300m_hot_file_136m</code> 依設計使用 <code>384 MiB</code> swap）進行 4 批開機壓測，測試臂涵蓋 <strong>控制保護</strong>（<code>0006_p3</code>）與 <strong>正交雙機制</strong>（<code>split_0006_p3</code>）：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>批次</th>
+<th>核心</th>
+<th>測試內容</th>
+<th style="text-align: right;">筆數</th>
+<th style="text-align: right;">通過／狀態</th>
+<th style="text-align: right;">核心故障／Lockdep Splats</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_lockdep_r125/runs.csv" target="_blank" rel="noopener noreferrer">n3_lockdep_r125</a></td>
+<td><code>6.17-p3v5b-lockdep</code></td>
+<td><code>r=1.25</code>, <code>sw ∈ {60, 150}</code> × <code>0006_p3, split_0006_p3</code></td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">4/4 <code>ok</code>（0 OOM）</td>
+<td style="text-align: right;"><strong>0</strong>（<code>fault=none</code>）</td>
+</tr>
+<tr>
+<td><a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_lockdep_regress/runs.csv" target="_blank" rel="noopener noreferrer">n3_lockdep_regress</a></td>
+<td><code>6.17-p3v5b-lockdep</code></td>
+<td>4 項壓力回歸族 × <code>0006_p3, split_0006_p3</code></td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">8/8 <code>ok</code> &amp; <code>passed=1</code></td>
+<td style="text-align: right;"><strong>0</strong>（<code>fault=none</code>）</td>
+</tr>
+<tr>
+<td><a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rt_r125/runs.csv" target="_blank" rel="noopener noreferrer">n3_rt_r125</a></td>
+<td><code>6.17-p3v5b-rt</code></td>
+<td><code>r=1.25</code>, <code>sw ∈ {60, 150}</code> × <code>0006_p3, split_0006_p3</code></td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">4/4 <code>ok</code>（0 OOM）</td>
+<td style="text-align: right;"><strong>0</strong>（<code>fault=none</code>）</td>
+</tr>
+<tr>
+<td><a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rt_regress/runs.csv" target="_blank" rel="noopener noreferrer">n3_rt_regress</a></td>
+<td><code>6.17-p3v5b-rt</code></td>
+<td>4 項壓力回歸族 × <code>0006_p3, split_0006_p3</code></td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">8/8 <code>ok</code> &amp; <code>passed=1</code></td>
+<td style="text-align: right;"><strong>0</strong>（<code>fault=none</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>納入的 4 個高併發壓力回歸族群包含：<code>large_hot_anon_160m</code>（跨越 50% 上界強制觸發兩階段與重試老化）、<code>phase_transition</code>（從保護轉退讓且由 <code>0010-v4</code> 解鎖 <code>max_seq</code>）、<code>dirty_writeback_pressure</code>（高髒頁／回寫併發回收，檢驗 <code>atomic_sleep</code> 與鎖持有期間狀態）、<code>streaming_anon_300m_hot_file_136m</code>（大足跡串流壓力下高速 <code>aging</code>）。</p>
+</blockquote>
+<hr />
+<h2 id="dmesg">二、<code>dmesg</code> 稽核與細部量測<a class="headerlink" href="#dmesg" title="Permanent link">#</a></h2>
+<h3 id="21">2.1 開機驗證器啟用與零警告稽核<a class="headerlink" href="#21" title="Permanent link">#</a></h3>
+<p>檢查四次虛擬機完整 <code>kernel.log</code>（各約 526–530 行）與 <code>console.log</code>：
+1. <strong>偵錯器確已啟動</strong>：四次開機皆於開機日誌確認印出 <code>rcu: RCU lockdep checking is enabled.</code> 與 <code>Lock dependency validator: Copyright (c) 2006 Red Hat, Inc., Ingo Molnar</code>（<code>MAX_LOCKDEP_SUBCLASSES: 8</code>, <code>MAX_LOCKDEP_KEYS: 8192</code>, <code>MAX_LOCKDEP_ENTRIES: 32768</code>, <code>MAX_LOCKDEP_CHAINS: 65536</code>）；<code>6.17-p3v5b-rt</code> 另於 <code>uname -a</code> 確認運行 <code>#1 SMP PREEMPT_RT</code>。
+2. <strong>零異常輸出</strong>：於 <code>faults.txt</code>（0 份產生）與全域關鍵字比對（<code>WARNING</code>、<code>BUG:</code>、<code>Oops:</code>、<code>inconsistent lock state</code>、<code>possible circular locking</code>、<code>possible recursive locking</code>、<code>sleeping function called from invalid context</code>、<code>scheduling while atomic</code>、<code>suspicious RCU usage</code>、<code>lockdep is turned off</code>、<code>KASAN</code>、<code>Out of memory</code>）皆為 <strong>0 筆異常</strong>。</p>
+<h3 id="22-anon_accesses_s-higher-is-better">2.2 壓力機制實際觸發確認（指標方向：<code>anon_accesses_s</code> ↑ higher is better）<a class="headerlink" href="#22-anon_accesses_s-higher-is-better" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>工作負載／條件</th>
+<th><code>lockdep</code> <code>0006_p3</code> / <code>split_0006_p3</code>（anon ↑ / 狀態）</th>
+<th><code>PREEMPT_RT</code> <code>0006_p3</code> / <code>split_0006_p3</code>（anon ↑ / 狀態）</th>
+<th>觸發驗證重點</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>r=1.25 @ sw=60</code></td>
+<td><code>44.65M</code> / <code>47.49M</code>（<code>ok</code>, aging <code>375/38</code>）</td>
+<td><code>48.28M</code> / <code>48.46M</code>（<code>ok</code>, aging <code>43/23</code>）</td>
+<td>跨類別平衡與 <code>0010-v4</code> 解鎖高負載運作無誤</td>
+</tr>
+<tr>
+<td><code>r=1.25 @ sw=150</code></td>
+<td><code>44.38M</code> / <code>46.49M</code>（<code>ok</code>, aging <code>383/24</code>）</td>
+<td><code>48.41M</code> / <code>48.29M</code>（<code>ok</code>, aging <code>46/23</code>）</td>
+<td>高 <code>swappiness</code> 因子 B 煞車與 <code>lru_lock</code> 路徑無鎖序衝突</td>
+</tr>
+<tr>
+<td><code>large_hot_anon_160m</code></td>
+<td><code>34.07M</code> / <code>34.03M</code>（<code>160M</code> PASS）</td>
+<td><code>35.41M</code> / <code>36.76M</code>（<code>160M</code> PASS）</td>
+<td><code>inc_max_seq()</code> 內打戳、<code>seqcount</code> 讀取與兩階段保護無競態 splat</td>
+</tr>
+<tr>
+<td><code>phase_transition</code></td>
+<td><code>42.45M</code> / <code>47.61M</code>（<code>64M→0M</code> PASS）</td>
+<td><code>49.35M</code> / <code>48.39M</code>（<code>64M→0M</code> PASS）</td>
+<td>冷卻期結束安全讓出與 <code>max_seq</code> release/acquire 配對</td>
+</tr>
+<tr>
+<td><code>dirty_writeback_pressure</code></td>
+<td><code>31.42M</code> / <code>29.52M</code>（<code>dirty_peak 142/131M</code> PASS）</td>
+<td><code>39.91M</code> / <code>40.25M</code>（<code>dirty_peak 120/104M</code> PASS）</td>
+<td>回寫壓力＋<code>PREEMPT_RT</code> 睡眠自旋鎖上下文零 <code>sleeping while atomic</code></td>
+</tr>
+<tr>
+<td><code>streaming_anon_300m_hot_file_136m</code></td>
+<td><code>file_end=136M</code>（aging <code>46/26</code> PASS）</td>
+<td><code>file_end=136M</code>（aging <code>22/17</code> PASS）</td>
+<td>串流工作負載高速老化不鎖死</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="_1">三、誠實範圍界線<a class="headerlink" href="#_1" title="Permanent link">#</a></h2>
+<ol>
+<li>本檢查點為 <strong><code>x86_64</code> KVM 16 vCPU 動態驗證</strong>（24 筆壓測＋護欄，涵蓋所有核心 <code>mm/vmscan.c</code> 與 <code>mm/workingset.c</code> 修改路徑），尚未直接在實體裸機以 <code>PREEMPT_RT</code> + <code>lockdep</code> 開機執行長時負載。</li>
+<li><strong><code>N4</code>（弱記憶體序實體機）仍為 <code>NOT RUN</code></strong>：本 <code>x86_64</code> 測試可捕捉鎖序與睡眠上下文問題，但 <code>0008-v5b</code> 中為 POWER/ARM 加入的 <code>smp_wmb()</code>／<code>smp_rmb()</code> 與 <code>smp_load_acquire()</code>／<code>smp_store_release()</code> 配對仍在 <code>x86_64</code> TSO 執行，跨架構弱序實體實證仍留待未來工作。</li>
+</ol>
+      </div>
+      <pre class="raw-md" hidden><code># Checkpoint 7｜N3 併發與搶佔安全驗證（KVM `lockdep` ＋ `PREEMPT_RT`）
+
+- **驗證目的**：檢驗凍結版控制層與放置層老化解鎖（[`0008-v5b`](file:///home/c8763yee/dynamic-reclaim/exp4_pillar3/0008-v5b-mm-mglru-gen-anon-guard.patch) ＋ [`0010-v4`](file:///home/c8763yee/dynamic-reclaim/exp4_pillar3/0010-v4-mm-mglru-bip-pt-aging-unblock.patch)）於高壓記憶體回收與回寫情境下，是否觸發鎖序矛盾、休眠上下文違規、`RCU` 不當使用、遞迴鎖或 `PREEMPT_RT` 搶佔轉換問題（補齊不變數 I6／I7 動態實證）。
+- **核心建置溯源**：兩個偵錯核心皆由同一份 `6.17-p3v5b` 核心原始碼樹獨立複製並以 `LLVM=1 CC=&quot;ccache clang&quot; CFLAGS_misc.o=-fno-jump-tables` 建置（[KERNELS.md](file:///home/c8763yee/dynamic-reclaim/docs/KERNELS.md)）：
+  - **`6.17-p3v5b-lockdep`**（`6.17.0-mglru8-p3v5b-lockdep`，`bzImage` SHA-256：`9ecaaf792134f89617f29c012cb0d7e247b47b758d78333e3179ae9ac1ff46f6`）：啟用 `CONFIG_PROVE_LOCKING=y`、`CONFIG_LOCKDEP=y`、`CONFIG_DEBUG_LOCK_ALLOC=y`、`CONFIG_DEBUG_ATOMIC_SLEEP=y`、`CONFIG_PROVE_RCU=y`、`CONFIG_DEBUG_MUTEXES=y`、`CONFIG_DEBUG_SPINLOCK=y`、`CONFIG_SHRINKER_DEBUG=n`。
+  - **`6.17-p3v5b-rt`**（`6.17.0-mglru8-p3v5b-rt`，`#1 SMP PREEMPT_RT`，`bzImage` SHA-256：`5076e86f8554bf01efb2b5766eee55ff0928c015e5ec7d9a4e14e344475e5137`）：啟用 `CONFIG_PREEMPT_RT=y`（`CONFIG_PREEMPT=y`、`CONFIG_PREEMPT_LAZY` 與 `CONFIG_PREEMPT_DYNAMIC` 關閉），並同時啟用 `CONFIG_PROVE_LOCKING=y`、`CONFIG_LOCKDEP=y`、`CONFIG_DEBUG_ATOMIC_SLEEP=y`、`CONFIG_SHRINKER_DEBUG=n`。
+
+---
+
+## 一、測試矩陣與執行結果（`24/24 ok`、`0` 核心警告）
+
+依序以 [kvm_run.sh](file:///home/c8763yee/dynamic-reclaim/tools/kvm_run.sh)（16 vCPU `x86_64` KVM、6 GiB RAM、1 GiB virtio swap、`256 MiB` memcg，惟 `streaming_anon_300m_hot_file_136m` 依設計使用 `384 MiB` swap）進行 4 批開機壓測，測試臂涵蓋 **控制保護**（`0006_p3`）與 **正交雙機制**（`split_0006_p3`）：
+
+| 批次 | 核心 | 測試內容 | 筆數 | 通過／狀態 | 核心故障／Lockdep Splats |
+|---|---|---|---:|---:|---:|
+| [n3_lockdep_r125](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_lockdep_r125/runs.csv) | `6.17-p3v5b-lockdep` | `r=1.25`, `sw ∈ {60, 150}` × `0006_p3, split_0006_p3` | 4 | 4/4 `ok`（0 OOM） | **0**（`fault=none`） |
+| [n3_lockdep_regress](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_lockdep_regress/runs.csv) | `6.17-p3v5b-lockdep` | 4 項壓力回歸族 × `0006_p3, split_0006_p3` | 8 | 8/8 `ok` &amp; `passed=1` | **0**（`fault=none`） |
+| [n3_rt_r125](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rt_r125/runs.csv) | `6.17-p3v5b-rt` | `r=1.25`, `sw ∈ {60, 150}` × `0006_p3, split_0006_p3` | 4 | 4/4 `ok`（0 OOM） | **0**（`fault=none`） |
+| [n3_rt_regress](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rt_regress/runs.csv) | `6.17-p3v5b-rt` | 4 項壓力回歸族 × `0006_p3, split_0006_p3` | 8 | 8/8 `ok` &amp; `passed=1` | **0**（`fault=none`） |
+
+&gt; 納入的 4 個高併發壓力回歸族群包含：`large_hot_anon_160m`（跨越 50% 上界強制觸發兩階段與重試老化）、`phase_transition`（從保護轉退讓且由 `0010-v4` 解鎖 `max_seq`）、`dirty_writeback_pressure`（高髒頁／回寫併發回收，檢驗 `atomic_sleep` 與鎖持有期間狀態）、`streaming_anon_300m_hot_file_136m`（大足跡串流壓力下高速 `aging`）。
+
+---
+
+## 二、`dmesg` 稽核與細部量測
+
+### 2.1 開機驗證器啟用與零警告稽核
+檢查四次虛擬機完整 `kernel.log`（各約 526–530 行）與 `console.log`：
+1. **偵錯器確已啟動**：四次開機皆於開機日誌確認印出 `rcu: RCU lockdep checking is enabled.` 與 `Lock dependency validator: Copyright (c) 2006 Red Hat, Inc., Ingo Molnar`（`MAX_LOCKDEP_SUBCLASSES: 8`, `MAX_LOCKDEP_KEYS: 8192`, `MAX_LOCKDEP_ENTRIES: 32768`, `MAX_LOCKDEP_CHAINS: 65536`）；`6.17-p3v5b-rt` 另於 `uname -a` 確認運行 `#1 SMP PREEMPT_RT`。
+2. **零異常輸出**：於 `faults.txt`（0 份產生）與全域關鍵字比對（`WARNING`、`BUG:`、`Oops:`、`inconsistent lock state`、`possible circular locking`、`possible recursive locking`、`sleeping function called from invalid context`、`scheduling while atomic`、`suspicious RCU usage`、`lockdep is turned off`、`KASAN`、`Out of memory`）皆為 **0 筆異常**。
+
+### 2.2 壓力機制實際觸發確認（指標方向：`anon_accesses_s` ↑ higher is better）
+
+| 工作負載／條件 | `lockdep` `0006_p3` / `split_0006_p3`（anon ↑ / 狀態） | `PREEMPT_RT` `0006_p3` / `split_0006_p3`（anon ↑ / 狀態） | 觸發驗證重點 |
+|---|---|---|---|
+| `r=1.25 @ sw=60` | `44.65M` / `47.49M`（`ok`, aging `375/38`） | `48.28M` / `48.46M`（`ok`, aging `43/23`） | 跨類別平衡與 `0010-v4` 解鎖高負載運作無誤 |
+| `r=1.25 @ sw=150` | `44.38M` / `46.49M`（`ok`, aging `383/24`） | `48.41M` / `48.29M`（`ok`, aging `46/23`） | 高 `swappiness` 因子 B 煞車與 `lru_lock` 路徑無鎖序衝突 |
+| `large_hot_anon_160m` | `34.07M` / `34.03M`（`160M` PASS） | `35.41M` / `36.76M`（`160M` PASS） | `inc_max_seq()` 內打戳、`seqcount` 讀取與兩階段保護無競態 splat |
+| `phase_transition` | `42.45M` / `47.61M`（`64M→0M` PASS） | `49.35M` / `48.39M`（`64M→0M` PASS） | 冷卻期結束安全讓出與 `max_seq` release/acquire 配對 |
+| `dirty_writeback_pressure` | `31.42M` / `29.52M`（`dirty_peak 142/131M` PASS） | `39.91M` / `40.25M`（`dirty_peak 120/104M` PASS） | 回寫壓力＋`PREEMPT_RT` 睡眠自旋鎖上下文零 `sleeping while atomic` |
+| `streaming_anon_300m_hot_file_136m` | `file_end=136M`（aging `46/26` PASS） | `file_end=136M`（aging `22/17` PASS） | 串流工作負載高速老化不鎖死 |
+
+---
+
+## 三、誠實範圍界線
+
+1. 本檢查點為 **`x86_64` KVM 16 vCPU 動態驗證**（24 筆壓測＋護欄，涵蓋所有核心 `mm/vmscan.c` 與 `mm/workingset.c` 修改路徑），尚未直接在實體裸機以 `PREEMPT_RT` + `lockdep` 開機執行長時負載。
+2. **`N4`（弱記憶體序實體機）仍為 `NOT RUN`**：本 `x86_64` 測試可捕捉鎖序與睡眠上下文問題，但 `0008-v5b` 中為 POWER/ARM 加入的 `smp_wmb()`／`smp_rmb()` 與 `smp_load_acquire()`／`smp_store_release()` 配對仍在 `x86_64` TSO 執行，跨架構弱序實體實證仍留待未來工作。
+</code></pre>
+    </section>
+  </main>
+
+  <button class="back-top" id="backTop" type="button" aria-label="回到頂部">↑ 頂部</button>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script type="module">
+    // Raw Markdown vs Rendered view toggle
+    const rawBtn = document.getElementById('rawToggle');
+    let showRaw = false;
+    rawBtn.addEventListener('click', () => {
+      showRaw = !showRaw;
+      rawBtn.setAttribute('aria-pressed', String(showRaw));
+      rawBtn.textContent = showRaw ? '渲染檢視' : '原始 MD';
+      document.querySelectorAll('.rendered-md').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.toc-box').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.charts-box').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.raw-md').forEach(el => { el.hidden = !showRaw; });
+      if (!showRaw) requestAnimationFrame(() => renderMermaid(currentTheme()));
+    });
+
+    // Theme + Mermaid rendering
+    const root = document.documentElement;
+    const themeBtn = document.getElementById('themeToggle');
+    let mermaidMod = null;
+
+    function currentTheme() {
+      return root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    }
+
+    async function renderMermaid(theme) {
+      if (showRaw) return;
+      const nodes = Array.from(document.querySelectorAll('.mermaid'));
+      if (!nodes.length) return;
+      if (!mermaidMod) {
+        try {
+          const m = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+          mermaidMod = m.default;
+        } catch (e) {
+          return;
+        }
+      }
+      nodes.forEach(n => {
+        n.removeAttribute('data-processed');
+        n.textContent = n.dataset.mermaid || n.textContent;
+      });
+      mermaidMod.initialize({
+        startOnLoad: false,
+        theme: theme === 'dark' ? 'dark' : 'default',
+        securityLevel: 'loose',
+      });
+      try {
+        await mermaidMod.run({ nodes });
+      } catch (e) {
+        console.error('Mermaid render error:', e);
+      }
+    }
+
+    function applyTheme(theme) {
+      if (theme === 'dark' || theme === 'light') {
+        root.setAttribute('data-theme', theme);
+        themeBtn.textContent = theme === 'dark' ? '淺色' : '深色';
+        requestAnimationFrame(() => renderMermaid(theme));
+      }
+    }
+
+    const savedTheme = localStorage.getItem('dr-docs-theme');
+    const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(savedTheme || (sysDark ? 'dark' : 'light'));
+
+    themeBtn.addEventListener('click', () => {
+      const cur = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('dr-docs-theme', next);
+      applyTheme(next);
+    });
+
+    // Font size
+    let fontSize = parseInt(localStorage.getItem('dr-docs-font') || '16', 10);
+    if (isNaN(fontSize) || fontSize < 14 || fontSize > 20) fontSize = 16;
+    function applyFont(sz) {
+      fontSize = Math.min(20, Math.max(14, sz));
+      root.style.setProperty('--base-size', fontSize + 'px');
+      localStorage.setItem('dr-docs-font', String(fontSize));
+    }
+    applyFont(fontSize);
+    document.getElementById('fontDec').addEventListener('click', () => applyFont(fontSize - 1));
+    document.getElementById('fontInc').addEventListener('click', () => applyFont(fontSize + 1));
+    document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+    // KaTeX auto-render after defer scripts finish
+    window.addEventListener('load', () => {
+      if (typeof window.renderMathInElement === 'function') {
+        window.renderMathInElement(document.body, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+          ],
+          throwOnError: false,
+        });
+      }
+    });
+
+    // Back to top
+    const backTop = document.getElementById('backTop');
+    window.addEventListener('scroll', () => {
+      backTop.classList.toggle('visible', window.scrollY > 360);
+    }, { passive: true });
+    backTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  </script>
+</body>
+</html>

@@ -35,7 +35,7 @@
 
 > **在記憶體受限的混合工作負載中，現代多世代頁回收的穩態顛簸並非源自感測失準，而是源自「以跨類別 refault 比例做平衡決策」的控制結構：它無法區分熱與冷的匿名頁，且其輸入訊號會被檔案放置策略改變的老化速度重塑；在既有回收器內以世代年齡估計可挪用的冷匿名餘裕、加上短期換入煞車，並與檔案放置層正交組合後，凍結版在不使用靜態 `memory.min` 的前提下，於完整實體機 2×2 消融矩陣（8/8 格達 `96.0%–106.4%` Oracle 匿名）、六類對抗護欄（18/18 PASS）、真實 LLM 推論（`1.46–1.57 tok/s`）與 Redis 混載掃描（`4.69–4.81×`）中保住了熱匿名工作集，且受測護欄中的冷匿名頁仍能正常退讓。**
 
-（補充界線：上述結論建立在 KVM 微基準與實體機 NVMe 實測〔見 `analysis/CHECKPOINT6_BAREMETAL_EXP1TO5.md`〕，不含 `zram`/`zswap`、`r=2.0 @ sw=60` 檔案 `89.4%` 略低於 90% 線 `0.6` pp，且 `split` 在純 `pread` Zipf 與高度重疊串流護欄有局部小幅讀速取捨；`lockdep`/`PREEMPT_RT` 已排定於 `04:00` cron VM 關機後補齊。）
+（補充界線：上述結論建立在 KVM 微基準與實體機 NVMe 實測〔見 `analysis/CHECKPOINT6_BAREMETAL_EXP1TO5.md`〕，不含 `zram`/`zswap`、`r=2.0 @ sw=60` 檔案 `89.4%` 略低於 90% 線 `0.6` pp，且 `split` 在純 `pread` Zipf 與高度重疊串流護欄有局部小幅讀速取捨；`N3` 已於 KVM 完成 `lockdep` ＋ `PREEMPT_RT` 24 筆零警告驗證〔`analysis/CHECKPOINT7_N3_LOCKDEP_RT.md`〕，實機 RT／弱序架構仍列未來工作。）
 
 ### 1.4 三項研究貢獻（抽象層級）
 
@@ -323,7 +323,7 @@
 | 內部效度 | **省電 governor**：`powersave` + `balance_performance` 可能增加變異 | 已記錄於每筆 `meta.json`；補測沿用相同設定以維持可比性 |
 | 統計結論效度 | 樣本小：Exp4 v5b 每格 n=2–5、Exp5 每臂 n=2–5；Exp2／3 未估信賴區間 | 報告最小值與全部重複；完整矩陣待補 |
 | 設計邊界 | **手動開關 vs 內建自適應**：`anon_guard` 與放置層皆為執行期 sysfs 開關，研究中依實驗設定；**沒有自動選擇機制**（實測的 `0001` Set Dueling 原型失效，結論僅限該原型） | 明列為限制；自適應啟用屬未來工作 |
-| 正確性 | **併發驗證**：`lockdep`／`PREEMPT_RT` KVM 開機驗證 `⏳ SCHEDULED`（排於 04:00 cron VM 關機後執行）；弱記憶體序（POWER、ARM）只有推理論證 | 本輪先以 KVM 完成 N3 `lockdep`/`PREEMPT_RT` 實證；弱序實機列為未來工作 |
+| 正確性 | **併發驗證**：`lockdep`／`PREEMPT_RT` KVM 開機與壓測驗證 `✅ VERIFIED`（`6.17-p3v5b-lockdep` 與 `#1 SMP PREEMPT_RT` 共 24/24 `ok`、零核心警告，見 `analysis/CHECKPOINT7_N3_LOCKDEP_RT.md`）；弱記憶體序（POWER、ARM）只有推理論證 | x86_64 鎖序與搶佔上下文已獲 KVM 實證；弱序與裸機 RT 列為未來工作 |
 | 版本 | 主實作在 `6.17`；`7.4-rc3` 只做問題存在性對照，尚未移植；`v7.1` 因獨立的計帳缺陷而跳過 | 定稿後移植至當時的上游主線 |
 | 規模 | 微基準固定為 256 MiB 容器、64 MiB（及 160 MiB）匿名工作集、單一 NUMA 節點 | 大記憶體與多節點未測 |
 
@@ -397,6 +397,7 @@
 | E18 | 5.7 Exp6 非 LLM 實機評估（72 筆） | `analysis/CHECKPOINT5_EXP6.md`、`results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv` | 72/72 `ok`、0 OOM；`redis_plus_filescan` 中 `0006_p3`／`split_0006_p3` 救回 Redis 至 `158.4k`／`154.5k ops/s`（`4.81×`／`4.69×`）並提升掃描 `+28%`；`redis_zipf_solo` 零退步（`1.01×–1.02×`）；LevelDB 同開機內控對照顯示**控制保護** `+1.3%`/`0.0%`、**檔案分流** `-3.0%..−4.4%` |
 | E19 | 6.2 核心建置溯源補齊 | `docs/KERNELS.md` | 補記 Exp2 `stage2`（`6938002c…`）與 `6.17-p3v5b` KVM `#15`（`2bd56057…`）及實機 `#17`（`f89406d3…`）對照 |
 | E21 | 全章實體機複驗（Exp1–Exp5 補齊 `N1`/`N2`/`N8`） | `analysis/CHECKPOINT6_BAREMETAL_EXP1TO5.md`、`results/exp*/bm_*/runs.csv`（10 組 754 筆） | 754/754 `ok`、0 OOM、`ERRORS=0`；Exp1 `6.17-base` vs `0006` 實機雙穩態（`34.84M` vs `51.9k`，`671×`）、`7.4-base` `flush-50ms` 降 `46×`、`7.4-fg` 仍崩（`49.7k`/`56.6k`）；Exp2 8/8 對稱因果（`44.6M–46.0M` vs `41.9k–44.1k`）；Exp3 `split_0006` 仍於 `r=1.5`/`2.0` 崩潰；Exp4 `bm_stage3_v5b` 175 筆 `split_0006_p3` 8/8 達 **`96.0%–106.4%`** Oracle 匿名（`0006_p3` 亦達 **`91.6%–98.5%`**）、`bm_regress_v5b` 72 筆 `0006_p3` 與 `split_0006_p3` 雙雙 **18/18 PASS**、`bm_lru_friendly_v1` 90 筆全數吻合；Exp5 `bm_mixed_clean_pure_bip_v1` 10 筆證實純 BIP 保住 `21.81M/s`（`pswpin 9.2k`）且 `0010-v4` 解除老化凍結（`37` vs `5` 步） |
+| E22 | 4.1／6.2 併發與搶佔安全（`N3`） | `analysis/CHECKPOINT7_N3_LOCKDEP_RT.md`、`results/exp4_pillar3/n3_{lockdep,rt}_{r125,regress}/runs.csv`（24 筆） | `6.17-p3v5b-lockdep`（`9ecaaf79…`）與 `#1 SMP PREEMPT_RT`（`5076e86f…`，同開 `PROVE_LOCKING`＋`LOCKDEP`＋`DEBUG_ATOMIC_SLEEP`）共 24/24 `ok`、0 OOM、`160m`／`phase_transition`／`dirty_writeback`／`300m` 全 `passed=1`、`dmesg` **0** 筆 lockdep／RCU／atomic-sleep／BUG／WARNING splats |
 
 ### 4.1a 僅本地、未提交（不屬 `✅ VERIFIED`）
 
@@ -415,12 +416,12 @@
 | P4（原 N5） | 5.7、6.2 | `results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv`（Redis + LevelDB） | ✅ **已執行並驗證（72/72 `ok`）** |
 | P5（原 N9） | 6.2 建置溯源 | `docs/KERNELS.md` | ✅ **已補記** |
 | P6（原 N1/N2/N8） | 第五、六章（Exp1–Exp5 實機全套＋純 BIP 對照） | `analysis/CHECKPOINT6_BAREMETAL_EXP1TO5.md`（10 組 754 筆） | ✅ **已執行並驗證（754/754 `ok`，0 OOM）** |
+| P7（原 N3） | 4.1 不變數 I6/I7、6.2 | `analysis/CHECKPOINT7_N3_LOCKDEP_RT.md`（KVM `lockdep` ＋ `PREEMPT_RT` 24 筆） | ✅ **已執行並驗證（24/24 `ok`，`dmesg` 0 警告）** |
 
-### 4.3 排程中與尚未執行（`⏳ SCHEDULED` / `⛔ NOT RUN`）
+### 4.3 尚未執行（`⛔ NOT RUN`）
 
 | ID | 項目 | 狀態／影響的主張 |
 |---|---|---|
-| N3 | `lockdep`／`PREEMPT_RT` KVM 開機與壓測驗證 | ⏳ **`SCHEDULED`（排定 04:00 cron VM 關機後執行）** · 4.1 不變數 I6/I7 的實證 |
 | N4 | 弱記憶體序架構（POWER、ARM）測試 | ⛔ `NOT RUN` · v5b 屏障配對的跨架構正確性 |
 | N6 | zram／zswap swap 媒介 | ⛔ `NOT RUN` · 外部效度 |
 | N7 | 移植至上游主線並與 `MGLRU-FG` 比較 | ⛔ `NOT RUN` · 版本外推 |

@@ -45,6 +45,10 @@ case $label in
                sha=dccc666b53cfde4f32cf40f33e1ec8a710a9da644945c322f0797edc9580edc8 ;;
     6.17-p3v5b) kernel=/var/tmp/mglru8-p3v5b-build/arch/x86/boot/bzImage
                sha=2bd560575a08a46c7ec80ebb57fa0e89db3b641406218759ccf86f749115a7cd ;;
+    6.17-p3v5b-lockdep) kernel=/var/tmp/mglru8-p3v5b-lockdep-build/arch/x86/boot/bzImage
+               sha=9ecaaf792134f89617f29c012cb0d7e247b47b758d78333e3179ae9ac1ff46f6 ;;
+    6.17-p3v5b-rt) kernel=/var/tmp/mglru8-p3v5b-rt-build/arch/x86/boot/bzImage
+               sha=5076e86f8554bf01efb2b5766eee55ff0928c015e5ec7d9a4e14e344475e5137 ;;
     7.4-base)  kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-base
                sha=8161eb2ba153a48e052ed5a1ce2bf4fa371da328a580959f5ebe2f479a7b09f6 ;;
     7.4-fg)    kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-fg

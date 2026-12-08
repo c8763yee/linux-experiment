@@ -35,3 +35,9 @@ All existing kernel images and build directories under `/boot` and `/var/tmp` ar
 | `6.17-diag` (bare-metal) | `6.17.0-mglru7-diag` | `/boot/vmlinuz-6.17.0-mglru7-diag` | `f082e067982230df050235a5d58d117416a8cb1fac845841876f20273529a682` | Built in `/var/tmp/mglru7-diag-host-build` (`ccache clang`, `CONFIG_PANIC_TIMEOUT=10`, `CONFIG_DEBUG_INFO_NONE=y`, `0007` diagnostic counters) |
 | `7.4-base` (bare-metal) | `7.4.0-rc3-feedback-v6-base` | `/boot/vmlinuz-7.4.0-rc3-feedback-v6-base` | `42a4b8b6f4975c55c05e29b556d0b8a12eeb06cb1b4d47399f8b0d21defd4d5e` | Built in `/var/tmp/fg-v6-host-build` (`ccache gcc`, ported host `.config` from `6.17.0-mglru5`, `PANIC_TIMEOUT=10`, `DEBUG_INFO_NONE=y`) |
 | `7.4-fg` (bare-metal) | `7.4.0-rc3-feedback-v6-fg` | `/boot/vmlinuz-7.4.0-rc3-feedback-v6-fg` | `fcd43dab622d08452980cd7f3b902c832c5a938761ad2fe9730e8284e439821d` | Built in `/var/tmp/fg-v6-host-build` (`ccache gcc`, identical `mm/` to KVM `7.4-fg` with 18 MGLRU-FG v6 patches, `PANIC_TIMEOUT=10`, `DEBUG_INFO_NONE=y`) |
+
+## Concurrency & Preemption Debug Kernels for `N3` (KVM)
+| Label | Kernel Release | Path | SHA-256 | Notes |
+|---|---|---|---|---|
+| `6.17-p3v5b-lockdep` | `6.17.0-mglru8-p3v5b-lockdep` | `/var/tmp/mglru8-p3v5b-lockdep-build/arch/x86/boot/bzImage` | `9ecaaf792134f89617f29c012cb0d7e247b47b758d78333e3179ae9ac1ff46f6` | Cloned from `/var/tmp/mglru8-p3v5b-build` (`0008-v5b` + `0010-v4`); `CONFIG_PROVE_LOCKING=y`, `CONFIG_LOCKDEP=y`, `CONFIG_DEBUG_LOCK_ALLOC=y`, `CONFIG_DEBUG_ATOMIC_SLEEP=y`, `CONFIG_PROVE_RCU=y`, `CONFIG_SHRINKER_DEBUG=n` |
+| `6.17-p3v5b-rt` | `6.17.0-mglru8-p3v5b-rt` | `/var/tmp/mglru8-p3v5b-rt-build/arch/x86/boot/bzImage` | `5076e86f8554bf01efb2b5766eee55ff0928c015e5ec7d9a4e14e344475e5137` | Cloned from `/var/tmp/mglru8-p3v5b-build`; `#1 SMP PREEMPT_RT` (`CONFIG_PREEMPT_RT=y` + `CONFIG_PROVE_LOCKING=y` + `CONFIG_LOCKDEP=y` + `CONFIG_DEBUG_ATOMIC_SLEEP=y`, `CONFIG_SHRINKER_DEBUG=n`) |
