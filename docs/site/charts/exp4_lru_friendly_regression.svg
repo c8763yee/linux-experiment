@@ -54,8 +54,8 @@
 <rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#334155"/><text class="c-axis-lbl" x="43.0" y="72.0">傳統 LRU</text><rect x="170.0" y="63.0" width="11" height="11" rx="2.5" fill="#64748b"/><text class="c-axis-lbl" x="185.0" y="72.0">原版</text><rect x="312.0" y="63.0" width="11" height="11" rx="2.5" fill="#d97706"/><text class="c-axis-lbl" x="327.0" y="72.0">感測修復</text><rect x="454.0" y="63.0" width="11" height="11" rx="2.5" fill="#0284c7"/><text class="c-axis-lbl" x="469.0" y="72.0">控制保護</text><rect x="596.0" y="63.0" width="11" height="11" rx="2.5" fill="#7c3aed"/><text class="c-axis-lbl" x="611.0" y="72.0">檔案分流</text><rect x="738.0" y="63.0" width="11" height="11" rx="2.5" fill="#059669"/><text class="c-axis-lbl" x="753.0" y="72.0">正交雙機制</text>
 <rect class="c-panel" x="58" y="94" width="438" height="232" rx="4"/>
 <rect class="c-panel" x="556" y="94" width="340" height="232" rx="4"/>
-<text class="c-panel-title" x="277.0" y="84" text-anchor="middle">檔案吞吐相對原版 MGLRU 變化（%，5 類工作負載）</text>
-<text class="c-panel-title" x="726.0" y="84" text-anchor="middle">雙熱集混載（384M 檔＋64M 匿名）匿名吞吐與檔速</text>
+<text class="c-panel-title" x="277.0" y="84" text-anchor="middle">檔案吞吐相對原版變化（%，↑ higher is better）</text>
+<text class="c-panel-title" x="726.0" y="84" text-anchor="middle">雙熱集混載匿名與檔速（M/s·k/s，↑ higher is better）</text>
 <line class="c-grid" x1="58" y1="307.4" x2="496" y2="307.4"/>
 <text class="c-tick" x="52" y="310.9" text-anchor="end">-50%</text>
 <line class="c-grid" x1="58" y1="261.0" x2="496" y2="261.0"/>
@@ -150,5 +150,5 @@
 <text class="c-axis-lbl" x="867.7" y="343" text-anchor="middle">正交雙機制</text>
 <text class="c-val-muted" x="867.7" y="356" text-anchor="middle">84k/s</text>
 <text class="c-note" x="28" y="384">資料來源：results/exp4_pillar3/lru_friendly_v1/runs.csv（90 筆 ok，0 OOM，256 MiB memcg，sw=60，3 種子）。</text>
-<text class="c-note" x="28" y="401">結論：控制保護全程無回歸（-0.4%..+0.3%）；檔案分流在純 pread Zipf 現 -13.2% 局部回歸（mmap 反而 +52.8%）；相變切換尾端讀同為 0.00 MiB。</text>
+<text class="c-note" x="28" y="401">結論：控制保護全程無回歸（-0.4%..+0.3%）；檔案分流在純 pread Zipf 現 -13.2% 局部回歸（mmap 反而 +52.8%）；相變切換尾端讀同為 0.00 MiB（↓ lower is better）。</text>
 </svg>

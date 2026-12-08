@@ -556,7 +556,7 @@
 <text class="c-tick" x="70" y="87.5" text-anchor="end">100M</text>
 <line class="c-ref" x1="78" y1="102.9" x2="848" y2="102.9"/>
 <text class="c-ref-lbl" x="842" y="97.9" text-anchor="end">Oracle (45.4M /s)</text>
-<text class="c-axis-lbl" transform="rotate(-90 22 194.5)" x="22" y="194.5" text-anchor="middle">匿名工作集吞吐量 (accesses/s, log10)</text>
+<text class="c-axis-lbl" transform="rotate(-90 22 194.5)" x="22" y="194.5" text-anchor="middle">匿名工作集吞吐量 (accesses/s, log10, ↑ higher is better)</text>
 <text class="c-axis-lbl" x="174.2" y="323" text-anchor="middle">Linux 6.17 原版</text>
 <text class="c-val-muted" x="174.2" y="337" text-anchor="middle">n=20</text>
 <rect x="126.2" y="162.6" width="42.0" height="142.4" rx="3" fill="#d97706" fill-opacity="0.88"/>
@@ -667,7 +667,7 @@
 <text class="c-tick" x="68" y="148.0" text-anchor="end">10M</text>
 <line class="c-grid" x1="76" y1="86.0" x2="892" y2="86.0"/>
 <text class="c-tick" x="68" y="89.5" text-anchor="end">100M</text>
-<text class="c-axis-lbl" transform="rotate(-90 22 203.0)" x="22" y="203.0" text-anchor="middle">匿名工作集吞吐量 (accesses/s, log10)</text>
+<text class="c-axis-lbl" transform="rotate(-90 22 203.0)" x="22" y="203.0" text-anchor="middle">匿名工作集吞吐量 (accesses/s, log10, ↑ higher is better)</text>
 <text class="c-axis-lbl" x="127.0" y="338" text-anchor="middle">sw=30</text>
 <text class="c-val-muted" x="127.0" y="351" text-anchor="middle">原感測</text>
 <rect x="91.5" y="108.4" width="21.0" height="211.6" rx="2.5" fill="#64748b" fill-opacity="0.88"/>
@@ -801,8 +801,8 @@
 <rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#64748b"/><text class="c-axis-lbl" x="43.0" y="72.0">原版 MGLRU</text><rect x="193.0" y="63.0" width="11" height="11" rx="2.5" fill="#d97706"/><text class="c-axis-lbl" x="208.0" y="72.0">感測對帳修復</text><rect x="358.0" y="63.0" width="11" height="11" rx="2.5" fill="#7c3aed"/><text class="c-axis-lbl" x="373.0" y="72.0">檔案放置分流</text>
 <rect class="c-panel" x="64" y="92" width="380" height="234" rx="4"/>
 <rect class="c-panel" x="514" y="92" width="380" height="234" rx="4"/>
-<text class="c-panel-title" x="254.0" y="82" text-anchor="middle">匿名運算工作集吞吐量（% of Oracle）</text>
-<text class="c-panel-title" x="704.0" y="82" text-anchor="middle">檔案快取循序吞吐量（% of Oracle，上方截斷標註溢位）</text>
+<text class="c-panel-title" x="254.0" y="82" text-anchor="middle">匿名工作集吞吐（% of Oracle，↑ higher is better）</text>
+<text class="c-panel-title" x="704.0" y="82" text-anchor="middle">檔案循序吞吐（% of Oracle，↑ higher is better）</text>
 <line class="c-grid" x1="64" y1="326.0" x2="444" y2="326.0"/>
 <text class="c-tick" x="58" y="329.5" text-anchor="end">0%</text>
 <line class="c-grid" x1="64" y1="267.5" x2="444" y2="267.5"/>
@@ -902,7 +902,7 @@
 
           </div>
           <p class="chart-caption">原版 MGLRU 與感測對帳修復在 r ≤ 1.25 時犧牲熱匿名工作集（0.06%–0.17% Oracle，僅原版 r=1.25 不穩）；檔案放置分流雖在 r ≤ 1.25 雙贏，卻於 r ≥ 1.5 使匿名崩至 0.16% / 0.13%；r=2.0 三者皆未同時過 90%。</p>
-          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>右圖在 r=0.9 對超出 230% 的原版（26,006%）與感測對帳修復（25,980%）以截斷標註處理，以便其餘 r=1.05–2.0 的 83%–200% 差異清楚可讀。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>兩軸皆以雙指標 ≥90% Oracle 為目標（↑ higher is better）。右圖在 r=0.9 對超出 230% 的原版（26,006%）與感測對帳修復（25,980%）以截斷標註處理，以便其餘 r=1.05–2.0 的 83%–200% 差異清楚可讀。</p>
         </article>
         </div>
       </details>

@@ -202,8 +202,9 @@ def render_charts_gallery(page: dict, charts: list[dict]) -> dict:
     toc_html = f"<ul>\n{toc_items}\n        </ul>"
     cards_html = "\n".join(render_chart_card(c) for c in charts)
     body_html = (
-        f'<h1>Exp 1–Exp 5 實證效能比較圖表總覽</h1>\n'
+        f'<h1>Exp 1–Exp 6 實證效能比較圖表總覽</h1>\n'
         f'<p>以下 {len(charts)} 張向量圖表皆由本機 <code>results/**/runs.csv</code> 直接彙整中位數與完整 <code>min–max</code> 範圍自動繪製，支援淺色／深色主題切換與單獨下載 SVG。</p>\n'
+        f'<p>判讀方向：所有吞吐量、推論速率（<code>tok/s</code>、<code>ops/s</code>、<code>M/s</code>）、<code>% of Oracle</code>、相對基準變化（<code>%</code>）與熱工作集常駐量皆為 <strong>↑ higher is better（越高越好）</strong>；主要缺頁（<code>maj</code>）、換入次數（<code>pswpin</code>）、延遲（<code>p99</code>）與磁碟／交換讀取量則為 <strong>↓ lower is better（越低越好）</strong>。</p>\n'
         f'<div class="charts-grid">\n{cards_html}\n</div>'
     )
     raw_summary = "\n\n".join(c["raw_summary"] for c in charts)

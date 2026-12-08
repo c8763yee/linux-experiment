@@ -207,7 +207,7 @@ def build_exp1_chart() -> dict:
     oy = log_y(oracle_med, y_min_e, y_max_e, pt, pb)
     els.append(f'<line class="c-ref" x1="{pl}" y1="{oy:.1f}" x2="{pr}" y2="{oy:.1f}"/>')
     els.append(f'<text class="c-ref-lbl" x="{pr - 6}" y="{oy - 5:.1f}" text-anchor="end">Oracle ({fmt_rate(oracle_med)} /s)</text>')
-    els.append(f'<text class="c-axis-lbl" transform="rotate(-90 22 {(pt + pb) / 2:.1f})" x="22" y="{(pt + pb) / 2:.1f}" text-anchor="middle">匿名工作集吞吐量 (accesses/s, log10)</text>')
+    els.append(f'<text class="c-axis-lbl" transform="rotate(-90 22 {(pt + pb) / 2:.1f})" x="22" y="{(pt + pb) / 2:.1f}" text-anchor="middle">匿名工作集吞吐量 (accesses/s, log10, ↑ higher is better)</text>')
 
     slot_w = (pr - pl) / len(kernels)
     bar_w = 42.0
@@ -276,7 +276,7 @@ def build_exp2_chart() -> dict:
         lbl = {4: "10k", 5: "100k", 6: "1M", 7: "10M", 8: "100M"}[exp]
         els.append(f'<line class="c-grid" x1="{pl}" y1="{y:.1f}" x2="{pr}" y2="{y:.1f}"/>')
         els.append(f'<text class="c-tick" x="{pl - 8}" y="{y + 3.5:.1f}" text-anchor="end">{lbl}</text>')
-    els.append(f'<text class="c-axis-lbl" transform="rotate(-90 22 {(pt + pb) / 2:.1f})" x="22" y="{(pt + pb) / 2:.1f}" text-anchor="middle">匿名工作集吞吐量 (accesses/s, log10)</text>')
+    els.append(f'<text class="c-axis-lbl" transform="rotate(-90 22 {(pt + pb) / 2:.1f})" x="22" y="{(pt + pb) / 2:.1f}" text-anchor="middle">匿名工作集吞吐量 (accesses/s, log10, ↑ higher is better)</text>')
 
     slot_w = (pr - pl) / len(combos)
     bar_w = 21.0
@@ -355,8 +355,8 @@ def build_exp3_chart() -> dict:
         render_legend([(lbl, col) for _, lbl, col in modes], 28, 72, step=165),
         f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
         f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
-        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">匿名運算工作集吞吐量（% of Oracle）</text>',
-        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">檔案快取循序吞吐量（% of Oracle，上方截斷標註溢位）</text>',
+        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">匿名工作集吞吐（% of Oracle，↑ higher is better）</text>',
+        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">檔案循序吞吐（% of Oracle，↑ higher is better）</text>',
     ]
 
     # Left panel: 0..120%
@@ -411,7 +411,7 @@ def build_exp3_chart() -> dict:
         "id": "exp3_complementary_failure",
         "title": "Exp 3｜跨檔案倍率之互補性失效",
         "caption": "原版 MGLRU 與感測對帳修復在 r ≤ 1.25 時犧牲熱匿名工作集（0.06%–0.17% Oracle，僅原版 r=1.25 不穩）；檔案放置分流雖在 r ≤ 1.25 雙贏，卻於 r ≥ 1.5 使匿名崩至 0.16% / 0.13%；r=2.0 三者皆未同時過 90%。",
-        "caveat": "右圖在 r=0.9 對超出 230% 的原版（26,006%）與感測對帳修復（25,980%）以截斷標註處理，以便其餘 r=1.05–2.0 的 83%–200% 差異清楚可讀。",
+        "caveat": "兩軸皆以雙指標 ≥90% Oracle 為目標（↑ higher is better）。右圖在 r=0.9 對超出 230% 的原版（26,006%）與感測對帳修復（25,980%）以截斷標註處理，以便其餘 r=1.05–2.0 的 83%–200% 差異清楚可讀。",
         "pages": ["charts", "outline", "proposal", "checkpoint2"],
         "svg": wrap_svg(w, h, "Exp 3 跨檔案倍率互補性失效", "\n".join(els)),
         "raw_summary": "\n".join(summary_lines),
@@ -447,8 +447,8 @@ def build_exp4_stage3_chart() -> dict:
         render_legend([(lbl, col) for _, lbl, col in modes], 28, 72, step=182),
         f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
         f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
-        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">sw=60 跨檔案倍率（匿名 % of Oracle）</text>',
-        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">r=1.25 高 swappiness 協同（匿名 % of Oracle）</text>',
+        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">sw=60 跨檔案倍率（匿名 % of Oracle，↑ higher is better）</text>',
+        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">r=1.25 高 swappiness 協同（匿名 % of Oracle，↑ higher is better）</text>',
     ]
 
     for pl, pr, is_left in [(pl1, pr1, True), (pl2, pr2, False)]:
@@ -544,8 +544,8 @@ def build_exp4_evolution_chart() -> dict:
         ], 28, 72, step=215),
         f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
         f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
-        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">160 MiB 大熱集對抗護欄（對數尺度，n=3 / 凍結版 n=5）</text>',
-        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">r=1.25 針對性效能驗證（線性 0–50 M/s，n=3）</text>',
+        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">160 MiB 大熱集護欄（對數，↑ higher is better）</text>',
+        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">r=1.25 針對性驗證（0–50 M/s，↑ higher is better）</text>',
     ]
 
     for exp in range(4, 9):
@@ -641,8 +641,8 @@ def build_exp5_chart() -> dict:
         render_legend([(lbl, col) for _, lbl, col in modes], 28, 72, step=142),
         f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
         f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
-        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">單獨推論生成速率（tokens/s，線性）</text>',
-        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">混載干擾下匿名熱集與推論速率（M/s ＋ tg）</text>',
+        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">單獨推論速率（tok/s，↑ higher is better）</text>',
+        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">混載匿名熱集與推論（M/s＋tg，↑ higher is better）</text>',
     ]
 
     for tick in (0.0, 0.5, 1.0, 1.5, 2.0):
@@ -690,13 +690,13 @@ def build_exp5_chart() -> dict:
         els.append(f'<text class="c-axis-lbl" x="{cx2:.1f}" y="{pb + 17}" text-anchor="middle">{esc(lbl)}</text>')
         els.append(f'<text class="c-val-muted" x="{cx2:.1f}" y="{pb + 30}" text-anchor="middle">tg:{med_mtg:.2f}</text>')
 
-    els.append(f'<text class="c-note" x="28" y="382">資料來源：results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv（60 筆 ok，0 OOM，Qwen3-8B Q8_0，6+1+1 CPU 隔離）。</text>')
+    els.append(f'<text class="c-note" x="28" y="382">資料來源：results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv（60 筆 ok，0 OOM，Qwen3-8B Q8_0，6+1+1 CPU 隔離）。下排：maj／pswpin ↓ lower is better，tg ↑ higher is better。</text>')
     els.append(f'<text class="c-note" x="28" y="398">重點對照：檔案分流混載匿名最小值跌至 16.01M/s（pswpin 243.6k）；正交雙機制 5/5 輪皆穩守 20.89–22.60M/s（最大 pswpin 62.4k）＋ 1.46 tok/s。</text>')
     return {
         "id": "exp5_llamacpp_summary",
         "title": "Exp 5｜真實世界 llama.cpp 實測（實體機 6+1+1 隔離 6 臂對照）",
         "caption": "排除首輪 CPU 超額干擾並補齊傳統 LRU 對照後，正交雙機制在單獨推論達 1.575 tok/s（原版 MGLRU 2.68×、傳統 LRU 3.77×），在混載下同步達成 1.459 tok/s 與 21.74 M/s（2.12× 與 30.2×，pswpin 降 98.7%），且消除了僅檔案分流在混載下的匿名尾端抖動。",
-        "caveat": "實體機 8 核心（nosmt）將推論 6 執行緒綁定 CPU 0–5、匿名工作集綁定 CPU 6、CPU 7 留空（未另外手動綁定 NVMe IRQ）；誤差線為 5 輪完整 min–max 區間。",
+        "caveat": "主柱（tok/s、M/s）與下排 tg（推論速率）皆為 ↑ higher is better；下排 maj（主要缺頁）與 pswpin（換入次數）皆為 ↓ lower is better。實體機 8 核心（nosmt）將推論 6 執行緒綁定 CPU 0–5、匿名工作集綁定 CPU 6、CPU 7 留空（誤差線為 5 輪 min–max）。",
         "pages": ["charts", "outline", "checkpoint4"],
         "svg": wrap_svg(w, h, "Exp 5 真實世界 llama.cpp 實測", "\n".join(els)),
         "raw_summary": "\n".join(summary_lines),
@@ -744,8 +744,8 @@ def build_lru_friendly_chart() -> dict:
         render_legend([(lbl, col) for _, lbl, col in right_modes], 28, 72, step=142),
         f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
         f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
-        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">檔案吞吐相對原版 MGLRU 變化（%，5 類工作負載）</text>',
-        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">雙熱集混載（384M 檔＋64M 匿名）匿名吞吐與檔速</text>',
+        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">檔案吞吐相對原版變化（%，↑ higher is better）</text>',
+        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">雙熱集混載匿名與檔速（M/s·k/s，↑ higher is better）</text>',
     ]
 
     # Left panel: diverging -60% .. +65%
@@ -807,7 +807,7 @@ def build_lru_friendly_chart() -> dict:
         els.append(f'<text class="c-val-muted" x="{cx:.1f}" y="{pb + 30}" text-anchor="middle">{med_f / 1e3:.0f}k/s</text>')
 
     els.append(f'<text class="c-note" x="28" y="384">資料來源：results/exp4_pillar3/lru_friendly_v1/runs.csv（90 筆 ok，0 OOM，256 MiB memcg，sw=60，3 種子）。</text>')
-    els.append(f'<text class="c-note" x="28" y="401">結論：控制保護全程無回歸（-0.4%..+0.3%）；檔案分流在純 pread Zipf 現 -13.2% 局部回歸（mmap 反而 +52.8%）；相變切換尾端讀同為 0.00 MiB。</text>')
+    els.append(f'<text class="c-note" x="28" y="401">結論：控制保護全程無回歸（-0.4%..+0.3%）；檔案分流在純 pread Zipf 現 -13.2% 局部回歸（mmap 反而 +52.8%）；相變切換尾端讀同為 0.00 MiB（↓ lower is better）。</text>')
     return {
         "id": "exp4_lru_friendly_regression",
         "title": "Exp 4｜LRU-Friendly 工作負載回歸評估（90 筆 KVM）",
@@ -858,8 +858,8 @@ def build_exp6_chart() -> dict:
         render_legend([(lbl, col) for _, lbl, col in modes], 28, 72, step=142),
         f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
         f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
-        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">Redis ＋ 4 GiB 掃描（ops/s 與常駐匿名 MiB）</text>',
-        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">無掃描／LevelDB 吞吐變化（相對同開機基線 %）</text>',
+        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">Redis＋4 GiB 掃描（ops/s，↑ higher is better）</text>',
+        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">無掃描／LevelDB 吞吐變化（%，↑ higher is better）</text>',
     ]
 
     for tick in (0, 50, 100, 150, 200):
@@ -921,7 +921,7 @@ def build_exp6_chart() -> dict:
         "id": "exp6_ycsb_redis",
         "title": "Exp 6｜實體機非 LLM 應用評估（Redis ＋ YCSB LevelDB，72 筆）",
         "caption": "在 2 GiB Redis 混載 4 GiB 循序掃描時，控制保護與正交雙機制同步把 Redis 吞吐救回 4.81×／4.69×、p99 由 365.6 us 壓低至 89.7／107.0 us、掃描速率反升 +28%，且正交雙機制將換出峰值壓低 45%；純匿名與 LevelDB 控制保護全程零退步，檔案分流於 pread LevelDB 有 -3.0%..−4.4% 小幅成本。",
-        "caveat": "左圖下排標註為結束常駐匿名（MiB）與檔案掃描速率（GB/s）；傳統 LRU 在純單次掃描表現優秀（171.3k），但在循環 LLM（Exp 5）與雙熱集混載表現顯著落後。",
+        "caveat": "左圖柱高與下排常駐匿名 MiB／掃描 GB/s 皆為 ↑ higher is better；對應報告中之 p99 延遲、pswpin 與 swap.peak 則為 ↓ lower is better。傳統 LRU 在純單次掃描表現優秀（171.3k），但在循環 LLM（Exp 5）與雙熱集混載表現顯著落後。",
         "pages": ["charts", "outline", "checkpoint5"],
         "svg": wrap_svg(w, h, "Exp 6 實體機 Redis 與 YCSB LevelDB 實測", "\n".join(els)),
         "raw_summary": "\n".join(summary_lines),
