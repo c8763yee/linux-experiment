@@ -213,4 +213,4 @@
 - `0010-v4` 的 `lru_gen_bip_pt_should_age()` 以 `guard_age = false` 老化時不更新 `anon_guard_age_jiffies`，與 v3 行為相同：兩種觸發可能僅隔 `ts_cd` 相繼老化。
 - `0008-v5b` 對乾淨 `6.17-0006` 以 `patch -p1 -F0` 套用乾淨；`0008-v5b` → `0010-v4` 依序疊加後，與建置樹逐位元組相同。建置 0 個 warning。
 
-> 狀態：`6.17-p3v5b` 已凍結並完成 42 筆針對性 KVM 驗證（`v5b_eval_160m` 10/10 PASS、`v5b_eval_guardrails` 20/20 PASS、`v5b_eval_r125` 12/12 `ok` 且 0 次崩潰，Codex 審查判決 `GO`）；完整 175-run `stage3`、72-run `regress_v5b` 及 `lockdep` / `PREEMPT_RT` 實機驗證仍為 NOT RUN。
+> 狀態：`6.17-p3v5b` 已凍結。先於 KVM 完成 42 筆針對性驗證（`v5b_eval_160m` 10/10 PASS、`v5b_eval_guardrails` 20/20 PASS、`v5b_eval_r125` 12/12 `ok`，Codex 審查判決 `GO`），後續再以實機主機建置 `#17` 完成完整 175 筆 [`bm_stage3_v5b`](../results/exp4_pillar3/bm_stage3_v5b/runs.csv)（175/175 `ok`，`0006_p3` 與 `split_0006_p3` 皆 8/8 格達 `91.6%–106.4%` Oracle 匿名）、72 筆 [`bm_regress_v5b`](../results/exp4_pillar3/bm_regress_v5b/runs.csv)（`0006_p3` 與 `split_0006_p3` 皆 18/18 100% PASS，含 `large_hot_anon_160m` 3/3 PASS）與 90 筆 [`bm_lru_friendly_v1`](../results/exp4_pillar3/bm_lru_friendly_v1/runs.csv)（90/90 `ok`，`0006_p3` 全程零回歸）。KVM `N3`（`lockdep` / `PREEMPT_RT`）排程於 04:00 cron VM 關機後執行。

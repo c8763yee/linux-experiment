@@ -160,10 +160,10 @@ def wrap_svg(width: int, height: int, title: str, body: str) -> str:
 
 
 def build_exp1_chart() -> dict:
-    """Exp 1: Cold-start (prewarm=0s) vs 30s Steady State across 6.17 & 7.4."""
-    rows_617 = load_ok_rows("results/exp1_steady/v617/runs.csv")
-    rows_74 = load_ok_rows("results/exp1_steady/v74/runs.csv")
-    rows_oracle = load_ok_rows("results/exp3_oracle/stage2/runs.csv")
+    """Exp 1: Cold-start (prewarm=0s) vs 30s Steady State across 6.17 & 7.4 on bare metal."""
+    rows_617 = load_ok_rows("results/exp1_steady/bm_v617/runs.csv")
+    rows_74 = load_ok_rows("results/exp1_steady/bm_v74/runs.csv")
+    rows_oracle = load_ok_rows("results/exp3_oracle/bm_stage2/runs.csv")
 
     oracle_vals = [
         float(r["anon_accesses_s"])
@@ -174,23 +174,23 @@ def build_exp1_chart() -> dict:
 
     groups: dict[tuple[str, str], list[float]] = defaultdict(list)
     for r in rows_617 + rows_74:
-        if r["observer"] == "stock":
+        if r["observer"] == "stock" and int(r["swappiness"]) == 60:
             groups[(r["kernel_label"], r["prewarm_s"])].append(float(r["anon_accesses_s"]))
 
     kernels = [
-        ("6.17-base", "Linux 6.17 原版", "n=20"),
-        ("6.17-0006", "6.17 感測修復", "n=20"),
+        ("6.17-base", "Linux 6.17 原版", "n=10"),
+        ("6.17-0006", "6.17 感測修復", "n=10"),
         ("7.4-base", "7.4-rc3 原版", "n=10"),
         ("7.4-fg", "7.4-rc3 細粒度", "n=10"),
     ]
     kernel_display = {k_id: k_lbl for k_id, k_lbl, _ in kernels}
-    w, h = 880, 380
+    w, h = 880, 388
     pl, pt, pr, pb = 78, 84, 848, 305
     y_min_e, y_max_e = 4.0, 8.0  # 10k .. 100M
 
     els: list[str] = [
-        f'<text class="c-title" x="28" y="30">{esc("Exp 1｜冷啟動（未預熱 0s）與 30 秒穩態跨版本對比（純量測組，對數尺度）")}</text>',
-        f'<text class="c-sub" x="28" y="49">{esc("未預熱（0s）曾誤導為「修復退步」，預熱 3s 進入 30s 穩態後四個核心全數崩潰至 28.1k–32.0k /s（Oracle 45.4M /s）")}</text>',
+        f'<text class="c-title" x="28" y="30">{esc("Exp 1｜冷啟動（未預熱 0s）與 30 秒穩態實體機對比（sw=60 純量測組，對數尺度）")}</text>',
+        f'<text class="c-sub" x="28" y="49">{esc("實體 NVMe 下 6.17 原版於 sw=60 呈雙穩態（8/10 存活 34.8M /s），感測修復（8/10 崩潰 51.9k /s，降 671×）與 7.4-rc3 細粒度（49.7k /s）仍陷飢餓")}</text>',
         render_legend([
             ("冷啟動（未預熱 0s）", PALETTE["0006"]),
             ("30 秒穩態（預熱 3s）", PALETTE["alert"]),
@@ -212,7 +212,7 @@ def build_exp1_chart() -> dict:
     slot_w = (pr - pl) / len(kernels)
     bar_w = 42.0
     gap = 12.0
-    summary_lines = ["Exp 1 (無期間 stat 幹擾對照組):"]
+    summary_lines = ["Exp 1 實體機 (sw=60 無期間 stat 幹擾對照組):"]
     for idx, (k_id, k_lbl, n_lbl) in enumerate(kernels):
         gx = pl + (idx + 0.5) * slot_w
         els.append(f'<text class="c-axis-lbl" x="{gx:.1f}" y="{pb + 18}" text-anchor="middle">{esc(k_lbl)}</text>')
@@ -231,22 +231,23 @@ def build_exp1_chart() -> dict:
             lbl_y = min(y_hi, by) - 5.0
             els.append(f'<text class="c-val" x="{cx:.1f}" y="{max(pt + 11, lbl_y):.1f}" text-anchor="middle">{fmt_rate(med)}</text>')
 
-    els.append(f'<text class="c-note" x="28" y="362">資料來源：results/exp1_steady/v617/runs.csv、v74/runs.csv；誤差線顯示 min–max 範圍。冷啟動為短測暫態，穩態下全數出現 >1,400× 崩潰。</text>')
+    els.append(f'<text class="c-note" x="28" y="362">資料來源：results/exp1_steady/bm_v617/runs.csv、bm_v74/runs.csv（sw=60 stock，各 n=10）；誤差線為 min–max 完整區間。</text>')
+    els.append(f'<text class="c-note" x="28" y="378">補充實測：sw=100 穩態下 6.17 原版僅 4/10 存活、感測修復 0/10 全崩（47.4k /s）；7.4 原版 pw=3 開 flush-50ms 則 10/10 崩至 42.6k /s（降 46×）。</text>')
     return {
         "id": "exp1_coldstart_vs_steady",
-        "title": "Exp 1｜冷啟動與 30 秒穩態跨版本對比",
-        "caption": "在未預熱（0s）冷啟動時，Linux 6.17 原版與 7.4-rc3 看似保留較多匿名效能；進入預熱 3s 後的 30 秒穩態後，四個核心中位數全數跌至 28.1k–32.0k accesses/s，證實早期差異屬於冷啟動假象。",
-        "caveat": "誤差線代表各組完整 min–max 實測區間（6.17 每組 n=20、7.4-rc3 每組 n=10）；Oracle 參考線取自 Exp 3 r=1.25 @ sw=60（45.4M /s）。",
-        "pages": ["charts", "outline", "proposal", "checkpoint1"],
-        "svg": wrap_svg(w, h, "Exp 1 冷啟動與 30 秒穩態跨版本對比", "\n".join(els)),
+        "title": "Exp 1｜冷啟動與 30 秒穩態實體機對比",
+        "caption": "在實體機 sw=60 純量測下，6.17 原版靠雙穩態維持 8/10 存活（34.8M /s），一旦補上檔案重讀感測修復（8/10 崩至 51.9k /s，降 671×）或換上 7.4-rc3 細粒度回饋（49.7k /s），熱匿名仍於 30 秒穩態顯著飢餓。",
+        "caveat": "誤差線代表各組完整 min–max 實測區間（實體機 8 核 nosmt + NVMe swapfile，每組 n=10）；Oracle 參考線取自實體機 Exp 3 r=1.25 @ sw=60（47.7M /s）。",
+        "pages": ["charts", "outline", "proposal", "checkpoint1", "checkpoint6"],
+        "svg": wrap_svg(w, h, "Exp 1 冷啟動與 30 秒穩態實體機對比", "\n".join(els)),
         "raw_summary": "\n".join(summary_lines),
     }
 
 
 def build_exp2_chart() -> dict:
-    """Exp 2: Bidirectional 3-arm causal shielding across (sw, rs)."""
-    rows_s2 = load_ok_rows("results/exp2_pid_diag/stage2/runs.csv")
-    rows_ai = load_ok_rows("results/exp2_pid_diag/anon_ignore/runs.csv")
+    """Exp 2: Bare-metal bidirectional 3-arm causal shielding across (sw, rs)."""
+    rows_s2 = load_ok_rows("results/exp2_pid_diag/bm_stage2/runs.csv")
+    rows_ai = load_ok_rows("results/exp2_pid_diag/bm_anon_ignore/runs.csv")
     groups: dict[tuple[int, int, str], list[float]] = defaultdict(list)
     for r in rows_s2:
         arm = "pi_file" if r["pid_ignore_file_type_ctrl"] == "1" else "both"
@@ -261,8 +262,8 @@ def build_exp2_chart() -> dict:
     y_min_e, y_max_e = 4.0, 8.0
 
     els: list[str] = [
-        f'<text class="c-title" x="28" y="30">{esc("Exp 2｜雙向三臂訊號封鎖因果驗證（診斷儀表核心，120 筆，n=5／柱，對數尺度）")}</text>',
-        f'<text class="c-sub" x="28" y="49">{esc("封鎖檔案重讀訊號使 8/8 組全數恢復 42.2M–43.5M /s；反向封鎖匿名訊號使 8/8 組全面崩潰至 24.1k–27.4k /s")}</text>',
+        f'<text class="c-title" x="28" y="30">{esc("Exp 2｜實體機雙向三臂訊號封鎖因果驗證（診斷儀表核心，120 筆，n=5／柱，對數尺度）")}</text>',
+        f'<text class="c-sub" x="28" y="49">{esc("實體機 100% 重現對稱因果：封鎖檔案訊號使 8/8 組全數恢復 44.6M–46.0M /s（pswpin 降 96.6%）；反向封鎖匿名訊號使 8/8 組全面崩至 41.9k–44.1k /s")}</text>',
         render_legend([
             ("原始雙向回饋", PALETTE["base"]),
             ("封鎖檔案訊號（僅留匿名）", PALETTE["0006_p3"]),
@@ -286,7 +287,7 @@ def build_exp2_chart() -> dict:
         "pi_file": "封鎖檔案訊號",
         "pi_anon": "封鎖匿名訊號",
     }
-    summary_lines = ["Exp 2 (120 runs, n=5/cell):"]
+    summary_lines = ["Exp 2 實體機 (120 runs, n=5/cell):"]
     for idx, (sw, rs) in enumerate(combos):
         rs_lbl = "含修復" if rs == 1 else "原感測"
         gx = pl + (idx + 0.5) * slot_w
@@ -310,21 +311,21 @@ def build_exp2_chart() -> dict:
                 lbl_y = pt + 14 if by < pt + 22 else by - 5.0
             els.append(f'<text class="c-val" x="{cx:.1f}" y="{lbl_y:.1f}" text-anchor="middle">{fmt_rate(med)}</text>')
 
-    els.append(f'<text class="c-note" x="28" y="382">資料來源：results/exp2_pid_diag/stage2/runs.csv（80 筆）與 anon_ignore/runs.csv（40 筆）。各柱顯示中位數（n=5）。</text>')
+    els.append(f'<text class="c-note" x="28" y="382">資料來源：results/exp2_pid_diag/bm_stage2/runs.csv（80 筆）與 bm_anon_ignore/runs.csv（40 筆）。各柱顯示實體機中位數（n=5）。</text>')
     return {
         "id": "exp2_symmetric_causality",
-        "title": "Exp 2｜雙向三臂訊號封鎖因果驗證",
-        "caption": "正向封鎖檔案重讀訊號後，8/8 組測試設定立即恢復 42.2M–43.5M /s（最高 1,551×）；反向封鎖匿名重讀訊號則連原本撐在高模式的低交換權重（sw=30/60）組別也全數崩至 24.1k–27.4k /s。",
-        "caveat": "使用診斷儀表核心實測。正式否證閘門判定類型選擇具雙向因果效應，但拒絕將「比例控制器對容量斷崖失明」視為唯一普遍機制。",
-        "pages": ["charts", "proposal", "checkpoint2"],
-        "svg": wrap_svg(w, h, "Exp 2 雙向三臂訊號封鎖因果驗證", "\n".join(els)),
+        "title": "Exp 2｜實體機雙向三臂訊號封鎖因果驗證",
+        "caption": "正向封鎖檔案重讀訊號後，8/8 組測試設定於實體機立即恢復 44.6M–46.0M /s（最高 1,013×，pswpin 降 96.6%）；反向封鎖匿名重讀訊號則連原本撐在高模態的 sw=30/60 組別也全數崩至 41.9k–44.1k /s。",
+        "caveat": "使用實體機診斷儀表核心實測。正式否證閘門判定類型選擇具雙向因果效應，但拒絕將「比例控制器對容量斷崖失明」視為唯一普遍機制。",
+        "pages": ["charts", "proposal", "checkpoint2", "checkpoint6"],
+        "svg": wrap_svg(w, h, "Exp 2 實體機雙向三臂訊號封鎖因果驗證", "\n".join(els)),
         "raw_summary": "\n".join(summary_lines),
     }
 
 
 def build_exp3_chart() -> dict:
-    """Exp 3: Complementary failure across file ratios r in [0.9, 2.0] at sw=60."""
-    rows = [r for r in load_ok_rows("results/exp3_oracle/stage2/runs.csv") if int(r["swappiness"]) == 60]
+    """Exp 3: Bare-metal complementary failure across file ratios r in [0.9, 2.0] at sw=60."""
+    rows = [r for r in load_ok_rows("results/exp3_oracle/bm_stage2/runs.csv") if int(r["swappiness"]) == 60]
     g: dict[tuple[str, float], list[tuple[float, float]]] = defaultdict(list)
     for r in rows:
         g[(r["mode"], float(r["ratio_r"]))].append((float(r["anon_accesses_s"]), float(r["file_mib_s"])))
@@ -333,7 +334,7 @@ def build_exp3_chart() -> dict:
     modes = [("default", "原版 MGLRU", PALETTE["base"]), ("0006", "感測對帳修復", PALETTE["0006"]), ("split_0006", "檔案放置分流", PALETTE["split_0006"])]
     anon_pct: dict[tuple[str, float], float] = {}
     file_pct: dict[tuple[str, float], float] = {}
-    summary_lines = ["Exp 3 (sw=60, % of Oracle):"]
+    summary_lines = ["Exp 3 實體機 (sw=60, % of Oracle):"]
     for rv in ratios:
         oa = statistics.median(v[0] for v in g[("oracle_64m", rv)])
         of = statistics.median(v[1] for v in g[("oracle_64m", rv)])
@@ -350,8 +351,8 @@ def build_exp3_chart() -> dict:
     pt, pb = 92, 326
 
     els: list[str] = [
-        f'<text class="c-title" x="28" y="30">{esc("Exp 3｜跨檔案倍率 r ∈ [0.9, 2.0] 之「互補性失效」（相對 Oracle %，sw=60）")}</text>',
-        f'<text class="c-sub" x="28" y="49">{esc("沒有現成單一策略能同時在整個掃描範圍通過雙 90% 門檻：原版與感測修復在 r ≤ 1.25 殺死匿名；檔案放置分流則在 r ≥ 1.5 翻船")}</text>',
+        f'<text class="c-title" x="28" y="30">{esc("Exp 3｜實體機跨檔案倍率 r ∈ [0.9, 2.0] 之「互補性失效」（相對 Oracle %，sw=60）")}</text>',
+        f'<text class="c-sub" x="28" y="49">{esc("沒有現成單一策略能通過全掃描雙 90% 門檻：原版與感測修復在 r ≤ 1.25 殺死匿名（0.09%–0.23%）；檔案分流在 r ≥ 1.5 翻船（36.9% / 0.21%）")}</text>',
         render_legend([(lbl, col) for _, lbl, col in modes], 28, 72, step=165),
         f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
         f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
@@ -368,12 +369,12 @@ def build_exp3_chart() -> dict:
     els.append(f'<line class="c-ref" x1="{pl1}" y1="{y90_1:.1f}" x2="{pr1}" y2="{y90_1:.1f}"/>')
     els.append(f'<text class="c-ref-lbl" x="{pl1 + 6}" y="{y90_1 - 4:.1f}">90% 達標線</text>')
 
-    # Right panel: 0..230%
+    # Right panel: 0..235%
     for tick in (0, 50, 100, 150, 200):
-        y = lin_y(tick, 0, 230, pt, pb)
+        y = lin_y(tick, 0, 235, pt, pb)
         els.append(f'<line class="c-grid" x1="{pl2}" y1="{y:.1f}" x2="{pr2}" y2="{y:.1f}"/>')
         els.append(f'<text class="c-tick" x="{pl2 - 6}" y="{y + 3.5:.1f}" text-anchor="end">{tick}%</text>')
-    y90_2 = lin_y(90, 0, 230, pt, pb)
+    y90_2 = lin_y(90, 0, 235, pt, pb)
     els.append(f'<line class="c-ref" x1="{pl2}" y1="{y90_2:.1f}" x2="{pr2}" y2="{y90_2:.1f}"/>')
     els.append(f'<text class="c-ref-lbl" x="{pr2 - 6}" y="{y90_2 - 4:.1f}" text-anchor="end">90% 達標線</text>')
 
@@ -397,31 +398,31 @@ def build_exp3_chart() -> dict:
 
             cx2 = gx2 + (j - 1) * (bw + gap)
             val2 = file_pct[(m, rv)]
-            capped = min(val2, 218.0)
-            y2 = lin_y(capped, 0, 230, pt, pb)
+            capped = min(val2, 222.0)
+            y2 = lin_y(capped, 0, 235, pt, pb)
             bh2 = max(1.0, pb - y2)
             els.append(f'<rect x="{cx2 - bw / 2:.1f}" y="{y2:.1f}" width="{bw:.1f}" height="{bh2:.1f}" rx="2" fill="{col}" fill-opacity="0.88"/>')
-            if val2 > 230:
+            if val2 > 235:
                 els.append(f'<text class="c-badge-txt" x="{cx2:.1f}" y="{y2 - 4:.1f}" text-anchor="middle">~{val2 / 1000:.0f}k%</text>')
             else:
                 els.append(f'<text class="c-val" x="{cx2:.1f}" y="{max(pt + 10, y2 - 4):.1f}" text-anchor="middle">{val2:.0f}%</text>')
 
-    els.append(f'<text class="c-note" x="28" y="384">資料來源：results/exp3_oracle/stage2/runs.csv（n=5／格）。註：r=0.9 時原版與感測修復皆踢出匿名頁留住整檔（26,006% / 25,980%），匿名僅 0.17% 不及格。</text>')
+    els.append(f'<text class="c-note" x="28" y="384">資料來源：results/exp3_oracle/bm_stage2/runs.csv（n=5／格）。註：r=0.9 時原版與感測修復皆踢出匿名頁留住整檔（17,377% / 17,335%），匿名僅 0.23% 不及格。</text>')
     return {
         "id": "exp3_complementary_failure",
-        "title": "Exp 3｜跨檔案倍率之互補性失效",
-        "caption": "原版 MGLRU 與感測對帳修復在 r ≤ 1.25 時犧牲熱匿名工作集（0.06%–0.17% Oracle，僅原版 r=1.25 不穩）；檔案放置分流雖在 r ≤ 1.25 雙贏，卻於 r ≥ 1.5 使匿名崩至 0.16% / 0.13%；r=2.0 三者皆未同時過 90%。",
-        "caveat": "兩軸皆以雙指標 ≥90% Oracle 為目標（↑ higher is better）。右圖在 r=0.9 對超出 230% 的原版（26,006%）與感測對帳修復（25,980%）以截斷標註處理，以便其餘 r=1.05–2.0 的 83%–200% 差異清楚可讀。",
-        "pages": ["charts", "outline", "proposal", "checkpoint2"],
-        "svg": wrap_svg(w, h, "Exp 3 跨檔案倍率互補性失效", "\n".join(els)),
+        "title": "Exp 3｜實體機跨檔案倍率之互補性失效",
+        "caption": "在實體機上原版 MGLRU 與感測修復在 r ≤ 1.25 皆徹底犧牲熱匿名工作集（0.09%–0.23% Oracle）；檔案放置分流雖在 r ≤ 1.25 雙贏（103.8%–106.7% 匿名、131%–230% 檔案），卻於 r ≥ 1.50 使匿名墜落至 36.9% / 0.21%。",
+        "caveat": "兩軸皆以雙指標 ≥90% Oracle 為目標（↑ higher is better）。右圖在 r=0.9 對超出 235% 的原版（17,377%）與感測對帳修復（17,335%）以截斷標註處理，以便其餘 r=1.05–2.0 的 85%–230% 差異清楚可讀。",
+        "pages": ["charts", "outline", "proposal", "checkpoint2", "checkpoint6"],
+        "svg": wrap_svg(w, h, "Exp 3 實體機跨檔案倍率互補性失效", "\n".join(els)),
         "raw_summary": "\n".join(summary_lines),
     }
 
 
 def build_exp4_stage3_chart() -> dict:
-    """Exp 4 Stage 3 (v3, 175 runs): 2x2 ablation across r (sw=60) and sw (r=1.25)."""
-    rows4 = load_ok_rows("results/exp4_pillar3/stage3_v3/runs.csv")
-    rows3 = load_ok_rows("results/exp3_oracle/stage2/runs.csv")
+    """Exp 4 Stage 3 bare-metal frozen 6.17-p3v5b (175 runs): 2x2 ablation across r (sw=60) and sw (r=1.25)."""
+    rows4 = load_ok_rows("results/exp4_pillar3/bm_stage3_v5b/runs.csv")
+    rows3 = load_ok_rows("results/exp3_oracle/bm_stage2/runs.csv")
     g: dict[tuple[str, float, int], list[tuple[float, float]]] = defaultdict(list)
     for r in rows3:
         if r["mode"] == "oracle_64m":
@@ -431,42 +432,42 @@ def build_exp4_stage3_chart() -> dict:
 
     modes = [
         ("0006", "感測對帳修復", PALETTE["0006"]),
-        ("0006_p3", "控制層保護", PALETTE["0006_p3"]),
+        ("0006_p3", "控制保護", PALETTE["0006_p3"]),
         ("split_0006", "檔案放置分流", PALETTE["split_0006"]),
         ("split_0006_p3", "正交雙機制（分流＋控制）", PALETTE["split_0006_p3"]),
     ]
 
-    w, h = 920, 410
-    pl1, pr1 = 62, 536
-    pl2, pr2 = 594, 896
+    w, h = 920, 412
+    pl1, pr1 = 62, 512
+    pl2, pr2 = 570, 896
     pt, pb = 94, 332
 
     els: list[str] = [
-        f'<text class="c-title" x="28" y="30">{esc("Exp 4｜2×2 正交消融（第 3 版消融核心 Stage 3，175 筆）：檔案倍率與高 swappiness 協同")}</text>',
-        f'<text class="c-sub" x="28" y="49">{esc("控制層匿名保護與檔案放置分流正交結合後，於 r=1.25 × sw=150 達成 613× 超加性協同（95.2% / 109.5% Oracle）")}</text>',
+        f'<text class="c-title" x="28" y="30">{esc("Exp 4｜實體機凍結版 2×2 正交消融（6.17-p3v5b Stage 3，175 筆）：全倍率與全 sw 達標")}</text>',
+        f'<text class="c-sub" x="28" y="49">{esc("凍結版於實體機徹底解決 v3 弱點：正交雙機制 8/8 格全達 96.0%–106.4% Oracle（r=2.0 躍升至 96.0%）；控制保護 8/8 格亦達 91.6%–98.5%")}</text>',
         render_legend([(lbl, col) for _, lbl, col in modes], 28, 72, step=182),
         f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
         f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
         f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">sw=60 跨檔案倍率（匿名 % of Oracle，↑ higher is better）</text>',
-        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">r=1.25 高 swappiness 協同（匿名 % of Oracle，↑ higher is better）</text>',
+        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">r=1.25 跨 swappiness（匿名 % of Oracle，↑ higher is better）</text>',
     ]
 
     for pl, pr, is_left in [(pl1, pr1, True), (pl2, pr2, False)]:
         for tick in (0, 25, 50, 75, 100):
-            y = lin_y(tick, 0, 115, pt, pb)
+            y = lin_y(tick, 0, 118, pt, pb)
             els.append(f'<line class="c-grid" x1="{pl}" y1="{y:.1f}" x2="{pr}" y2="{y:.1f}"/>')
             if is_left or tick in (0, 50, 100):
                 els.append(f'<text class="c-tick" x="{pl - 6}" y="{y + 3.5:.1f}" text-anchor="end">{tick}%</text>')
-        y90 = lin_y(90, 0, 115, pt, pb)
+        y90 = lin_y(90, 0, 118, pt, pb)
         els.append(f'<line class="c-ref" x1="{pl}" y1="{y90:.1f}" x2="{pr}" y2="{y90:.1f}"/>')
         if is_left:
             els.append(f'<text class="c-ref-lbl" x="{pl + 6}" y="{y90 - 4:.1f}">90% 達標線</text>')
 
     ratios = [0.9, 1.05, 1.25, 1.5, 2.0]
     slot1 = (pr1 - pl1) / len(ratios)
-    bw1 = 16.5
+    bw1 = 15.5
     gap1 = 2.5
-    summary_lines = ["Exp 4 Stage 3 (第 3 版消融核心, anon % of Oracle):"]
+    summary_lines = ["Exp 4 Stage 3 實體機凍結版 6.17-p3v5b (175 runs, anon % of Oracle):"]
     for idx, rv in enumerate(ratios):
         oa = statistics.median(v[0] for v in g[("oracle_64m", rv, 60)])
         gx = pl1 + (idx + 0.5) * slot1
@@ -475,14 +476,14 @@ def build_exp4_stage3_chart() -> dict:
             val = statistics.median(v[0] for v in g[(m, rv, 60)]) / oa * 100.0
             summary_lines.append(f"  sw=60 r={rv} {lbl}: anon={val:.2f}%")
             cx = gx + (j - 1.5) * (bw1 + gap1)
-            y = lin_y(val, 0, 115, pt, pb)
+            y = lin_y(val, 0, 118, pt, pb)
             els.append(f'<rect x="{cx - bw1 / 2:.1f}" y="{y:.1f}" width="{bw1:.1f}" height="{max(1.0, pb - y):.1f}" rx="2" fill="{col}" fill-opacity="0.88"/>')
             els.append(f'<text class="c-val" x="{cx:.1f}" y="{max(pt + 10, y - 4):.1f}" text-anchor="middle">{val:.0f}</text>')
 
-    sws = [60, 100, 150]
+    sws = [30, 60, 100, 150]
     slot2 = (pr2 - pl2) / len(sws)
-    bw2 = 17.5
-    gap2 = 2.5
+    bw2 = 14.0
+    gap2 = 2.2
     for idx, sw in enumerate(sws):
         oa = statistics.median(v[0] for v in g[("oracle_64m", 1.25, sw)])
         gx = pl2 + (idx + 0.5) * slot2
@@ -491,18 +492,18 @@ def build_exp4_stage3_chart() -> dict:
             val = statistics.median(v[0] for v in g[(m, 1.25, sw)]) / oa * 100.0
             summary_lines.append(f"  r=1.25 sw={sw} {lbl}: anon={val:.2f}%")
             cx = gx + (j - 1.5) * (bw2 + gap2)
-            y = lin_y(val, 0, 115, pt, pb)
+            y = lin_y(val, 0, 118, pt, pb)
             els.append(f'<rect x="{cx - bw2 / 2:.1f}" y="{y:.1f}" width="{bw2:.1f}" height="{max(1.0, pb - y):.1f}" rx="2" fill="{col}" fill-opacity="0.88"/>')
             els.append(f'<text class="c-val" x="{cx:.1f}" y="{max(pt + 10, y - 4):.1f}" text-anchor="middle">{val:.0f}</text>')
 
-    els.append(f'<text class="c-note" x="28" y="388">資料來源：results/exp4_pillar3/stage3_v3/runs.csv（n=5／格）。誠實範圍：此圖為第 3 版消融核心（r=2.0 @ sw=60 為 74.7%/80.6%）；凍結版完整矩陣尚未重跑。</text>')
+    els.append(f'<text class="c-note" x="28" y="388">資料來源：results/exp4_pillar3/bm_stage3_v5b/runs.csv（175 筆 ok，n=5／格）。正交雙機制 8/8 格達 96.0%–106.4% Oracle（r=2.0 檔案 89.4%），低／中倍率 pswpin 再降 78%–99%。</text>')
     return {
         "id": "exp4_stage3_ablation",
-        "title": "Exp 4｜2×2 正交消融（第 3 版消融核心 Stage 3）",
-        "caption": "2×2 消融驗證檔案放置分流與控制層匿名保護的互補協同：在高交換傾向 r=1.25 @ sw=150 下，單獨控制層保護為 32.4%、單獨檔案放置分流為 0.2%，正交雙機制躍升至 95.2% Oracle。",
-        "caveat": "對應第 3 版消融核心（初期控制層保護搭配初版老化解鎖），當時 160 MiB 大熱集保護亦受限，促成後續 v4→凍結版迭代；凍結版尚未執行完整 175 筆 Stage 3 矩陣。",
-        "pages": ["charts", "checkpoint3"],
-        "svg": wrap_svg(w, h, "Exp 4 2x2 正交消融 Stage 3", "\n".join(els)),
+        "title": "Exp 4｜實體機凍結版 2×2 正交消融（Stage 3）",
+        "caption": "凍結版 6.17-p3v5b 於實體機補齊完整 175 筆 Stage 3 矩陣：正交雙機制 8/8 格全達 96.0%–106.4% Oracle 匿名（含 r=2.0 躍升至 96.0% 與 sw=150 達 102.2%），同步消弭純檔案分流在 r=1.50（24.4%）、r=2.00（0.21%）與 sw=150（0.28%）的三個崩潰點。",
+        "caveat": "雙軸指標皆為 ↑ higher is better。相較 KVM 第 3 版消融核心，凍結版在實體 NVMe 上使單開控制保護亦全數達 91.6%–98.5% Oracle；疊加檔案分流後則額外大幅減少 pswpin（最低降至 376 次）。",
+        "pages": ["charts", "outline", "design0008", "checkpoint3", "checkpoint6"],
+        "svg": wrap_svg(w, h, "Exp 4 實體機凍結版 2x2 正交消融 Stage 3", "\n".join(els)),
         "raw_summary": "\n".join(summary_lines),
     }
 
@@ -601,12 +602,12 @@ def build_exp4_evolution_chart() -> dict:
             lbl_y = max(pt + 11, min(y_hi, by) - 4.0)
             els.append(f'<text class="c-val" x="{cx:.1f}" y="{lbl_y:.1f}" text-anchor="middle">{med / 1e6:.1f}M</text>')
 
-    els.append(f'<text class="c-note" x="28" y="386">資料來源：results/exp4_pillar3/{{regress_v3,v4_eval_*,v5_eval_*,v5b_eval_*}}/runs.csv。凍結版 42 筆針對性驗證全通過（另含 20 筆五類護欄），不含 r=2.0。</text>')
+    els.append(f'<text class="c-note" x="28" y="386">資料來源：results/exp4_pillar3/{{regress_v3,v4_eval_*,v5_eval_*,v5b_eval_*}}/runs.csv（KVM）；凍結版另已完成實體機 bm_stage3_v5b (175 筆) 與 bm_regress_v5b (18/18 PASS)。</text>')
     return {
         "id": "exp4_v3_to_v5b_evolution",
         "title": "Exp 4｜機制演進（v3 → v4 → v5 → 凍結版）",
-        "caption": "針對大熱工作集（160 MiB / 256 MiB），v3 與 v4 因動態配額誤判而鎖死在 0.03–0.57M /s；v5 改為兩階段保護後跳升至 27.3–28.6M /s，凍結版補上 seqcount 與記憶體屏障修補後維持 25.0–25.2M /s 且 r=1.25 達 37.6–43.6M /s。",
-        "caveat": "右側 r=1.25 為線性 M/s；凍結版針對性驗證共 42 筆（大熱集 10 筆、五類對抗護欄 20 筆、r=1.25 12 筆），全數 zero crash / zero OOM。",
+        "caption": "針對大熱工作集（160 MiB / 256 MiB），v3 與 v4 因動態配額誤判而鎖死在 0.03–0.57M /s；v5 改為兩階段保護後跳升至 27.3–28.6M /s，凍結版補上 seqcount 與記憶體屏障修補後維持 25.0–25.2M /s，後續並於實體機通過完整 175 筆 Stage 3 與 72 筆回歸套件。",
+        "caveat": "此圖呈現 KVM 演進（右側為線性 M/s；凍結版針對性 KVM 驗證共 42 筆）。實體機凍結版完整 175 筆矩陣請見 Exp 4 實體機凍結版 Stage 3 圖表。",
         "pages": ["charts", "outline", "design0008", "checkpoint3"],
         "svg": wrap_svg(w, h, "Exp 4 機制演進 v3 至凍結版", "\n".join(els)),
         "raw_summary": "\n".join(summary_lines),
@@ -690,22 +691,22 @@ def build_exp5_chart() -> dict:
         els.append(f'<text class="c-axis-lbl" x="{cx2:.1f}" y="{pb + 17}" text-anchor="middle">{esc(lbl)}</text>')
         els.append(f'<text class="c-val-muted" x="{cx2:.1f}" y="{pb + 30}" text-anchor="middle">tg:{med_mtg:.2f}</text>')
 
-    els.append(f'<text class="c-note" x="28" y="382">資料來源：results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv（60 筆 ok，0 OOM，Qwen3-8B Q8_0，6+1+1 CPU 隔離）。下排：maj／pswpin ↓ lower is better，tg ↑ higher is better。</text>')
-    els.append(f'<text class="c-note" x="28" y="398">重點對照：檔案分流混載匿名最小值跌至 16.01M/s（pswpin 243.6k）；正交雙機制 5/5 輪皆穩守 20.89–22.60M/s（最大 pswpin 62.4k）＋ 1.46 tok/s。</text>')
+    els.append(f'<text class="c-note" x="28" y="382">資料來源：results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv（60 筆 ok，0 OOM）與 bm_mixed_clean_pure_bip_v1（10 筆純分流補測）。下排：maj／pswpin ↓ lower is better，tg ↑ higher is better。</text>')
+    els.append(f'<text class="c-note" x="28" y="398">重點對照：純檔案分流（6.17-0006）於混載亦保住 21.81M/s 與 1.19 t/s（pswpin 9.2k），但老化僅進 5 步；凍結版檔案分流老化 37 步、正交雙機制再穩守 20.9–22.6M/s ＋ 1.46 t/s。</text>')
     return {
         "id": "exp5_llamacpp_summary",
         "title": "Exp 5｜真實世界 llama.cpp 實測（實體機 6+1+1 隔離 6 臂對照）",
-        "caption": "排除首輪 CPU 超額干擾並補齊傳統 LRU 對照後，正交雙機制在單獨推論達 1.575 tok/s（原版 MGLRU 2.68×、傳統 LRU 3.77×），在混載下同步達成 1.459 tok/s 與 21.74 M/s（2.12× 與 30.2×，pswpin 降 98.7%），且消除了僅檔案分流在混載下的匿名尾端抖動。",
-        "caveat": "主柱（tok/s、M/s）與下排 tg（推論速率）皆為 ↑ higher is better；下排 maj（主要缺頁）與 pswpin（換入次數）皆為 ↓ lower is better。實體機 8 核心（nosmt）將推論 6 執行緒綁定 CPU 0–5、匿名工作集綁定 CPU 6、CPU 7 留空（誤差線為 5 輪 min–max）。",
-        "pages": ["charts", "outline", "checkpoint4"],
+        "caption": "正交雙機制在單獨推論達 1.575 tok/s（原版 MGLRU 2.68×、傳統 LRU 3.77×），在混載下同步達成 1.459 tok/s 與 21.74 M/s（2.12× 與 30.2×，pswpin 降 98.7%），並消除檔案分流開啟老化解鎖後的匿名尾端抖動；後續 6.17-0006 純檔案分流對照（10 筆）亦確認 21.81 M/s 與 9.2k pswpin。",
+        "caveat": "主柱（tok/s、M/s）與下排 tg（推論速率）皆為 ↑ higher is better；下排 maj（主要缺頁）與 pswpin（換入次數）皆為 ↓ lower is better。實體機 8 核心（nosmt）6+1+1 隔離；6.17-0006 純分流補測係跨日獨立執行（詳細跨日溫度／時脈校正見 Checkpoint 6）。",
+        "pages": ["charts", "outline", "checkpoint4", "checkpoint6"],
         "svg": wrap_svg(w, h, "Exp 5 真實世界 llama.cpp 實測", "\n".join(els)),
         "raw_summary": "\n".join(summary_lines),
     }
 
 
 def build_lru_friendly_chart() -> dict:
-    """LRU-friendly workload regression suite (90 KVM runs): % file ops delta & mixed hot anon."""
-    rows = load_ok_rows("results/exp4_pillar3/lru_friendly_v1/runs.csv")
+    """LRU-friendly workload regression suite (90 bare-metal runs): % file ops delta & mixed hot anon."""
+    rows = load_ok_rows("results/exp4_pillar3/bm_lru_friendly_v1/runs.csv")
     g: dict[tuple[str, str], list[tuple[float, float | None, float]]] = defaultdict(list)
     for r in rows:
         anon = float(r["anon_accesses_s"]) if r["anon_accesses_s"] not in ("", None) else None
@@ -739,8 +740,8 @@ def build_lru_friendly_chart() -> dict:
     pt, pb = 94, 326
 
     els: list[str] = [
-        f'<text class="c-title" x="28" y="30">{esc("Exp 4｜LRU-Friendly 工作負載回歸評估（KVM，90 筆，n=3／組）")}</text>',
-        f'<text class="c-sub" x="28" y="49">{esc("控制保護於純檔案／閒置匿名全程零回歸（-0.4%..+0.3%）；檔案分流在純 pread Zipf 現 -13.2% 局部回歸，mmap 與混載則大勝")}</text>',
+        f'<text class="c-title" x="28" y="30">{esc("Exp 4｜實體機 LRU-Friendly 工作負載回歸評估（90 筆，n=3／組）")}</text>',
+        f'<text class="c-sub" x="28" y="49">{esc("控制保護於純檔案／閒置匿名全程零回歸（-0.8%..+1.5%）；正交雙機制於 mmap（+56.7%）與雙熱集混載大勝（+40% 檔速＋49.6M 匿名），pread 為 -9.0%")}</text>',
         render_legend([(lbl, col) for _, lbl, col in right_modes], 28, 72, step=142),
         f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
         f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
@@ -759,7 +760,7 @@ def build_lru_friendly_chart() -> dict:
     slot1 = (pr1 - pl1) / len(cases)
     bw1 = 16.0
     gap1 = 3.0
-    summary_lines = ["Exp 4 LRU-friendly 回歸評估 (90 runs, n=3/cell):"]
+    summary_lines = ["Exp 4 實體機 LRU-friendly 回歸評估 (90 runs, n=3/cell):"]
     for idx, (cid, clbl) in enumerate(cases):
         base_ops = statistics.median(v[0] for v in g[(cid, "base")])
         gx = pl1 + (idx + 0.5) * slot1
@@ -806,15 +807,15 @@ def build_lru_friendly_chart() -> dict:
         els.append(f'<text class="c-axis-lbl" x="{cx:.1f}" y="{pb + 17}" text-anchor="middle">{esc(mlbl)}</text>')
         els.append(f'<text class="c-val-muted" x="{cx:.1f}" y="{pb + 30}" text-anchor="middle">{med_f / 1e3:.0f}k/s</text>')
 
-    els.append(f'<text class="c-note" x="28" y="384">資料來源：results/exp4_pillar3/lru_friendly_v1/runs.csv（90 筆 ok，0 OOM，256 MiB memcg，sw=60，3 種子）。</text>')
-    els.append(f'<text class="c-note" x="28" y="401">結論：控制保護全程無回歸（-0.4%..+0.3%）；檔案分流在純 pread Zipf 現 -13.2% 局部回歸（mmap 反而 +52.8%）；相變切換尾端讀同為 0.00 MiB（↓ lower is better）。</text>')
+    els.append(f'<text class="c-note" x="28" y="384">資料來源：results/exp4_pillar3/bm_lru_friendly_v1/runs.csv（90 筆 ok，0 OOM，256 MiB memcg，sw=60，3 種子）。</text>')
+    els.append(f'<text class="c-note" x="28" y="401">結論：控制保護全程零回歸；正交雙機制在 pread 現 -9.0% 局部成本，於雙熱集混載同時提升檔案 +40.0% 並將熱匿名保於 49.6 M/s（559× vs 感測修復，pswpin 僅 272）。</text>')
     return {
         "id": "exp4_lru_friendly_regression",
-        "title": "Exp 4｜LRU-Friendly 工作負載回歸評估（90 筆 KVM）",
-        "caption": "針對 5 類經典 LRU-friendly 工作負載，控制保護在純檔案／閒置匿名情境完全零回歸（-0.4%..+0.3%）；檔案分流與正交雙機制僅在純 pread Zipf 出現局部 -13.2% 回歸（因低保留插入過早逐出中溫 Zipf 頁），在 mmap Zipf 反因過濾冷預讀而提升 +51.3%–+52.8%，於雙熱集混載更保住 584× 熱匿名並降低 6.6% 總磁碟讀。",
-        "caveat": "右圖下排數字（k/s）為該組中位數檔案存取速率，誤差線為 3 顆種子完整 min–max 區間；雙熱集混載中原版 MGLRU 與感測修復係犧牲全部匿名頁（0.08–2.66 M/s）換取較高檔案分數。",
-        "pages": ["charts", "outline", "checkpoint4"],
-        "svg": wrap_svg(w, h, "Exp 4 LRU-Friendly 工作負載回歸評估", "\n".join(els)),
+        "title": "Exp 4｜實體機 LRU-Friendly 工作負載回歸評估（90 筆）",
+        "caption": "在實體 NVMe 的 5 類 LRU-friendly 工作負載下，控制保護於純檔案與閒置匿名情境零回歸（-0.8%..+1.5%）；正交雙機制僅在純 pread Zipf 出現 -9.0% 局部成本，但在 mmap Zipf 提升 +56.7%、相變尾端讀 0.00 MiB，並在雙熱集混載同時拉升檔案 +40.0% 與熱匿名 49.6 M/s（559× vs 感測修復，pswpin 僅 272）。",
+        "caveat": "右圖下排數字（k/s）為該組中位數檔案存取速率（↑ higher is better），誤差線為 3 顆種子完整 min–max 區間；雙熱集混載中感測修復雖得 120.6k file ops/s，但匿名被殺至 88.7 k/s（pswpin 214k）。",
+        "pages": ["charts", "outline", "checkpoint4", "checkpoint6"],
+        "svg": wrap_svg(w, h, "Exp 4 實體機 LRU-Friendly 工作負載回歸評估", "\n".join(els)),
         "raw_summary": "\n".join(summary_lines),
     }
 

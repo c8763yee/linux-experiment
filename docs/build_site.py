@@ -23,7 +23,7 @@ PAGES = [
         "id": "outline",
         "label": "論文大綱",
         "badge": "最新架構",
-        "sub": "docs/THESIS_OUTLINE.md · 2026-12-08 完整故事線、Exp1–Exp6 實證與核實版",
+        "sub": "docs/THESIS_OUTLINE.md · 2026-12-09 完整故事線、Exp1–Exp6 實體機全套實證與核實版",
         "path": ROOT / "docs" / "THESIS_OUTLINE.md",
     },
     {
@@ -37,7 +37,7 @@ PAGES = [
         "id": "charts",
         "label": "效能圖表",
         "badge": "實證圖表",
-        "sub": "由 results/**/runs.csv 自動繪製 · Exp 1–Exp 6 完整效能比較圖表（可下載 SVG）",
+        "sub": "由 results/**/runs.csv 自動繪製 · Exp 1–Exp 6 實體機完整效能比較圖表（可下載 SVG）",
         "path": None,
     },
     {
@@ -88,6 +88,13 @@ PAGES = [
         "badge": "Exp 6 實機分析",
         "sub": "analysis/CHECKPOINT5_EXP6.md · 實體機 Redis 與 YCSB LevelDB 72 筆評估",
         "path": ROOT / "analysis" / "CHECKPOINT5_EXP6.md",
+    },
+    {
+        "id": "checkpoint6",
+        "label": "Checkpoint 6 實證",
+        "badge": "Exp 1–5 實機全套",
+        "sub": "analysis/CHECKPOINT6_BAREMETAL_EXP1TO5.md · 6 實驗核心 × 10 資料集 × 754 筆實體機全套驗證",
+        "path": ROOT / "analysis" / "CHECKPOINT6_BAREMETAL_EXP1TO5.md",
     },
 ]
 

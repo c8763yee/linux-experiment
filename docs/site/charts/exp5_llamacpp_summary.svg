@@ -134,6 +134,6 @@
 <text class="c-val" x="863.3" y="146.2" text-anchor="middle">21.7M</text>
 <text class="c-axis-lbl" x="863.3" y="343" text-anchor="middle">正交雙機制</text>
 <text class="c-val-muted" x="863.3" y="356" text-anchor="middle">tg:1.46</text>
-<text class="c-note" x="28" y="382">資料來源：results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv（60 筆 ok，0 OOM，Qwen3-8B Q8_0，6+1+1 CPU 隔離）。下排：maj／pswpin ↓ lower is better，tg ↑ higher is better。</text>
-<text class="c-note" x="28" y="398">重點對照：檔案分流混載匿名最小值跌至 16.01M/s（pswpin 243.6k）；正交雙機制 5/5 輪皆穩守 20.89–22.60M/s（最大 pswpin 62.4k）＋ 1.46 tok/s。</text>
+<text class="c-note" x="28" y="382">資料來源：results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv（60 筆 ok，0 OOM）與 bm_mixed_clean_pure_bip_v1（10 筆純分流補測）。下排：maj／pswpin ↓ lower is better，tg ↑ higher is better。</text>
+<text class="c-note" x="28" y="398">重點對照：純檔案分流（6.17-0006）於混載亦保住 21.81M/s 與 1.19 t/s（pswpin 9.2k），但老化僅進 5 步；凍結版檔案分流老化 37 步、正交雙機制再穩守 20.9–22.6M/s ＋ 1.46 t/s。</text>
 </svg>

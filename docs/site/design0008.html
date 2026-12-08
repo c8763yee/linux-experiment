@@ -447,6 +447,9 @@
       <a class="tab-btn" href="checkpoint5.html" data-tab="checkpoint5">
         <span class="tab-dot"></span>Checkpoint 5 實證
       </a>
+      <a class="tab-btn" href="checkpoint6.html" data-tab="checkpoint6">
+        <span class="tab-dot"></span>Checkpoint 6 實證
+      </a>
     </div>
   </nav>
 
@@ -499,8 +502,181 @@
 
       </details>
       <details class="charts-box" open>
-        <summary><span>相關效能比較圖表（1 張）</span><a class="charts-all-link" href="charts.html">檢視全部 8 張效能圖表 →</a></summary>
+        <summary><span>相關效能比較圖表（2 張）</span><a class="charts-all-link" href="charts.html">檢視全部 8 張效能圖表 →</a></summary>
         <div class="charts-grid">
+        <article class="chart-card" id="chart-exp4_stage3_ablation">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Exp 4｜實體機凍結版 2×2 正交消融（Stage 3）</h3>
+            <a class="chart-dl" href="charts/exp4_stage3_ablation.svg" download="exp4_stage3_ablation.svg">下載 SVG</a>
+          </div>
+          <div class="chart-frame">
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 412" role="img" aria-label="Exp 4 實體機凍結版 2x2 正交消融 Stage 3">
+  <title>Exp 4 實體機凍結版 2x2 正交消融 Stage 3</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="920" height="412" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 4｜實體機凍結版 2×2 正交消融（6.17-p3v5b Stage 3，175 筆）：全倍率與全 sw 達標</text>
+<text class="c-sub" x="28" y="49">凍結版於實體機徹底解決 v3 弱點：正交雙機制 8/8 格全達 96.0%–106.4% Oracle（r=2.0 躍升至 96.0%）；控制保護 8/8 格亦達 91.6%–98.5%</text>
+<rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#d97706"/><text class="c-axis-lbl" x="43.0" y="72.0">感測對帳修復</text><rect x="210.0" y="63.0" width="11" height="11" rx="2.5" fill="#0284c7"/><text class="c-axis-lbl" x="225.0" y="72.0">控制保護</text><rect x="392.0" y="63.0" width="11" height="11" rx="2.5" fill="#7c3aed"/><text class="c-axis-lbl" x="407.0" y="72.0">檔案放置分流</text><rect x="574.0" y="63.0" width="11" height="11" rx="2.5" fill="#059669"/><text class="c-axis-lbl" x="589.0" y="72.0">正交雙機制（分流＋控制）</text>
+<rect class="c-panel" x="62" y="94" width="450" height="238" rx="4"/>
+<rect class="c-panel" x="570" y="94" width="326" height="238" rx="4"/>
+<text class="c-panel-title" x="287.0" y="84" text-anchor="middle">sw=60 跨檔案倍率（匿名 % of Oracle，↑ higher is better）</text>
+<text class="c-panel-title" x="733.0" y="84" text-anchor="middle">r=1.25 跨 swappiness（匿名 % of Oracle，↑ higher is better）</text>
+<line class="c-grid" x1="62" y1="332.0" x2="512" y2="332.0"/>
+<text class="c-tick" x="56" y="335.5" text-anchor="end">0%</text>
+<line class="c-grid" x1="62" y1="281.6" x2="512" y2="281.6"/>
+<text class="c-tick" x="56" y="285.1" text-anchor="end">25%</text>
+<line class="c-grid" x1="62" y1="231.2" x2="512" y2="231.2"/>
+<text class="c-tick" x="56" y="234.7" text-anchor="end">50%</text>
+<line class="c-grid" x1="62" y1="180.7" x2="512" y2="180.7"/>
+<text class="c-tick" x="56" y="184.2" text-anchor="end">75%</text>
+<line class="c-grid" x1="62" y1="130.3" x2="512" y2="130.3"/>
+<text class="c-tick" x="56" y="133.8" text-anchor="end">100%</text>
+<line class="c-ref" x1="62" y1="150.5" x2="512" y2="150.5"/>
+<text class="c-ref-lbl" x="68" y="146.5">90% 達標線</text>
+<line class="c-grid" x1="570" y1="332.0" x2="896" y2="332.0"/>
+<text class="c-tick" x="564" y="335.5" text-anchor="end">0%</text>
+<line class="c-grid" x1="570" y1="281.6" x2="896" y2="281.6"/>
+<line class="c-grid" x1="570" y1="231.2" x2="896" y2="231.2"/>
+<text class="c-tick" x="564" y="234.7" text-anchor="end">50%</text>
+<line class="c-grid" x1="570" y1="180.7" x2="896" y2="180.7"/>
+<line class="c-grid" x1="570" y1="130.3" x2="896" y2="130.3"/>
+<text class="c-tick" x="564" y="133.8" text-anchor="end">100%</text>
+<line class="c-ref" x1="570" y1="150.5" x2="896" y2="150.5"/>
+<text class="c-axis-lbl" x="107.0" y="350" text-anchor="middle">r=0.9</text>
+<rect x="72.2" y="331.5" width="15.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="80.0" y="327.5" text-anchor="middle">0</text>
+<rect x="90.2" y="147.2" width="15.5" height="184.8" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="98.0" y="143.2" text-anchor="middle">92</text>
+<rect x="108.2" y="125.5" width="15.5" height="206.5" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="116.0" y="121.5" text-anchor="middle">102</text>
+<rect x="126.2" y="117.4" width="15.5" height="214.6" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="134.0" y="113.4" text-anchor="middle">106</text>
+<text class="c-axis-lbl" x="197.0" y="350" text-anchor="middle">r=1.05</text>
+<rect x="162.2" y="331.8" width="15.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="170.0" y="327.8" text-anchor="middle">0</text>
+<rect x="180.2" y="133.6" width="15.5" height="198.4" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="188.0" y="129.6" text-anchor="middle">98</text>
+<rect x="198.2" y="129.6" width="15.5" height="202.4" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="206.0" y="125.6" text-anchor="middle">100</text>
+<rect x="216.2" y="120.5" width="15.5" height="211.5" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="224.0" y="116.5" text-anchor="middle">105</text>
+<text class="c-axis-lbl" x="287.0" y="350" text-anchor="middle">r=1.25</text>
+<rect x="252.2" y="331.8" width="15.5" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="260.0" y="327.8" text-anchor="middle">0</text>
+<rect x="270.2" y="133.4" width="15.5" height="198.6" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="278.0" y="129.4" text-anchor="middle">98</text>
+<rect x="288.2" y="139.8" width="15.5" height="192.2" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="296.0" y="135.8" text-anchor="middle">95</text>
+<rect x="306.2" y="121.2" width="15.5" height="210.8" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="314.0" y="117.2" text-anchor="middle">105</text>
+<text class="c-axis-lbl" x="377.0" y="350" text-anchor="middle">r=1.5</text>
+<rect x="342.2" y="137.1" width="15.5" height="194.9" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="350.0" y="133.1" text-anchor="middle">97</text>
+<rect x="360.2" y="133.5" width="15.5" height="198.5" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="368.0" y="129.5" text-anchor="middle">98</text>
+<rect x="378.2" y="282.8" width="15.5" height="49.2" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="386.0" y="278.8" text-anchor="middle">24</text>
+<rect x="396.2" y="129.8" width="15.5" height="202.2" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="404.0" y="125.8" text-anchor="middle">100</text>
+<text class="c-axis-lbl" x="467.0" y="350" text-anchor="middle">r=2.0</text>
+<rect x="432.2" y="141.3" width="15.5" height="190.7" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="440.0" y="137.3" text-anchor="middle">95</text>
+<rect x="450.2" y="137.8" width="15.5" height="194.2" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="458.0" y="133.8" text-anchor="middle">96</text>
+<rect x="468.2" y="331.6" width="15.5" height="1.0" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="476.0" y="327.6" text-anchor="middle">0</text>
+<rect x="486.2" y="138.3" width="15.5" height="193.7" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="494.0" y="134.3" text-anchor="middle">96</text>
+<text class="c-axis-lbl" x="610.8" y="350" text-anchor="middle">sw=30</text>
+<rect x="579.5" y="331.8" width="14.0" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="586.5" y="327.8" text-anchor="middle">0</text>
+<rect x="595.6" y="134.3" width="14.0" height="197.7" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="602.6" y="130.3" text-anchor="middle">98</text>
+<rect x="611.9" y="129.3" width="14.0" height="202.7" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="618.9" y="125.3" text-anchor="middle">101</text>
+<rect x="628.0" y="122.2" width="14.0" height="209.8" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="635.0" y="118.2" text-anchor="middle">104</text>
+<text class="c-axis-lbl" x="692.2" y="350" text-anchor="middle">sw=60</text>
+<rect x="661.0" y="331.8" width="14.0" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="668.0" y="327.8" text-anchor="middle">0</text>
+<rect x="677.1" y="133.4" width="14.0" height="198.6" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="684.1" y="129.4" text-anchor="middle">98</text>
+<rect x="693.4" y="139.8" width="14.0" height="192.2" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="700.4" y="135.8" text-anchor="middle">95</text>
+<rect x="709.5" y="121.2" width="14.0" height="210.8" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="716.5" y="117.2" text-anchor="middle">105</text>
+<text class="c-axis-lbl" x="773.8" y="350" text-anchor="middle">sw=100</text>
+<rect x="742.5" y="331.8" width="14.0" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="749.5" y="327.8" text-anchor="middle">0</text>
+<rect x="758.6" y="138.7" width="14.0" height="193.3" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="765.6" y="134.7" text-anchor="middle">96</text>
+<rect x="774.9" y="130.3" width="14.0" height="201.7" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="781.9" y="126.3" text-anchor="middle">100</text>
+<rect x="791.0" y="124.5" width="14.0" height="207.5" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="798.0" y="120.5" text-anchor="middle">103</text>
+<text class="c-axis-lbl" x="855.2" y="350" text-anchor="middle">sw=150</text>
+<rect x="824.0" y="331.8" width="14.0" height="1.0" rx="2" fill="#d97706" fill-opacity="0.88"/>
+<text class="c-val" x="831.0" y="327.8" text-anchor="middle">0</text>
+<rect x="840.1" y="138.2" width="14.0" height="193.8" rx="2" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="847.1" y="134.2" text-anchor="middle">96</text>
+<rect x="856.4" y="331.4" width="14.0" height="1.0" rx="2" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="863.4" y="327.4" text-anchor="middle">0</text>
+<rect x="872.5" y="125.8" width="14.0" height="206.2" rx="2" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="879.5" y="121.8" text-anchor="middle">102</text>
+<text class="c-note" x="28" y="388">資料來源：results/exp4_pillar3/bm_stage3_v5b/runs.csv（175 筆 ok，n=5／格）。正交雙機制 8/8 格達 96.0%–106.4% Oracle（r=2.0 檔案 89.4%），低／中倍率 pswpin 再降 78%–99%。</text>
+</svg>
+
+          </div>
+          <p class="chart-caption">凍結版 6.17-p3v5b 於實體機補齊完整 175 筆 Stage 3 矩陣：正交雙機制 8/8 格全達 96.0%–106.4% Oracle 匿名（含 r=2.0 躍升至 96.0% 與 sw=150 達 102.2%），同步消弭純檔案分流在 r=1.50（24.4%）、r=2.00（0.21%）與 sw=150（0.28%）的三個崩潰點。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>雙軸指標皆為 ↑ higher is better。相較 KVM 第 3 版消融核心，凍結版在實體 NVMe 上使單開控制保護亦全數達 91.6%–98.5% Oracle；疊加檔案分流後則額外大幅減少 pswpin（最低降至 376 次）。</p>
+        </article>
         <article class="chart-card" id="chart-exp4_v3_to_v5b_evolution">
           <div class="chart-card-head">
             <h3 class="chart-card-title">Exp 4｜機制演進（v3 → v4 → v5 → 凍結版）</h3>
@@ -663,12 +839,12 @@
 <rect x="865.3" y="122.2" width="20.0" height="205.8" rx="2.5" fill="#059669" fill-opacity="0.88"/>
 <line class="c-whisker" x1="875.3" y1="119.1" x2="875.3" y2="142.7"/><line class="c-whisker" x1="872.3" y1="119.1" x2="878.3" y2="119.1"/><line class="c-whisker" x1="872.3" y1="142.7" x2="878.3" y2="142.7"/>
 <text class="c-val" x="875.3" y="115.1" text-anchor="middle">43.6M</text>
-<text class="c-note" x="28" y="386">資料來源：results/exp4_pillar3/{regress_v3,v4_eval_*,v5_eval_*,v5b_eval_*}/runs.csv。凍結版 42 筆針對性驗證全通過（另含 20 筆五類護欄），不含 r=2.0。</text>
+<text class="c-note" x="28" y="386">資料來源：results/exp4_pillar3/{regress_v3,v4_eval_*,v5_eval_*,v5b_eval_*}/runs.csv（KVM）；凍結版另已完成實體機 bm_stage3_v5b (175 筆) 與 bm_regress_v5b (18/18 PASS)。</text>
 </svg>
 
           </div>
-          <p class="chart-caption">針對大熱工作集（160 MiB / 256 MiB），v3 與 v4 因動態配額誤判而鎖死在 0.03–0.57M /s；v5 改為兩階段保護後跳升至 27.3–28.6M /s，凍結版補上 seqcount 與記憶體屏障修補後維持 25.0–25.2M /s 且 r=1.25 達 37.6–43.6M /s。</p>
-          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>右側 r=1.25 為線性 M/s；凍結版針對性驗證共 42 筆（大熱集 10 筆、五類對抗護欄 20 筆、r=1.25 12 筆），全數 zero crash / zero OOM。</p>
+          <p class="chart-caption">針對大熱工作集（160 MiB / 256 MiB），v3 與 v4 因動態配額誤判而鎖死在 0.03–0.57M /s；v5 改為兩階段保護後跳升至 27.3–28.6M /s，凍結版補上 seqcount 與記憶體屏障修補後維持 25.0–25.2M /s，後續並於實體機通過完整 175 筆 Stage 3 與 72 筆回歸套件。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>此圖呈現 KVM 演進（右側為線性 M/s；凍結版針對性 KVM 驗證共 42 筆）。實體機凍結版完整 175 筆矩陣請見 Exp 4 實體機凍結版 Stage 3 圖表。</p>
         </article>
         </div>
       </details>
@@ -877,7 +1053,7 @@
 <li><code>0008-v5b</code> 對乾淨 <code>6.17-0006</code> 以 <code>patch -p1 -F0</code> 套用乾淨；<code>0008-v5b</code> → <code>0010-v4</code> 依序疊加後，與建置樹逐位元組相同。建置 0 個 warning。</li>
 </ul>
 <blockquote>
-<p>狀態：<code>6.17-p3v5b</code> 已凍結並完成 42 筆針對性 KVM 驗證（<code>v5b_eval_160m</code> 10/10 PASS、<code>v5b_eval_guardrails</code> 20/20 PASS、<code>v5b_eval_r125</code> 12/12 <code>ok</code> 且 0 次崩潰，Codex 審查判決 <code>GO</code>）；完整 175-run <code>stage3</code>、72-run <code>regress_v5b</code> 及 <code>lockdep</code> / <code>PREEMPT_RT</code> 實機驗證仍為 NOT RUN。</p>
+<p>狀態：<code>6.17-p3v5b</code> 已凍結。先於 KVM 完成 42 筆針對性驗證（<code>v5b_eval_160m</code> 10/10 PASS、<code>v5b_eval_guardrails</code> 20/20 PASS、<code>v5b_eval_r125</code> 12/12 <code>ok</code>，Codex 審查判決 <code>GO</code>），後續再以實機主機建置 <code>#17</code> 完成完整 175 筆 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/bm_stage3_v5b/runs.csv" target="_blank" rel="noopener noreferrer"><code>bm_stage3_v5b</code></a>（175/175 <code>ok</code>，<code>0006_p3</code> 與 <code>split_0006_p3</code> 皆 8/8 格達 <code>91.6%–106.4%</code> Oracle 匿名）、72 筆 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/bm_regress_v5b/runs.csv" target="_blank" rel="noopener noreferrer"><code>bm_regress_v5b</code></a>（<code>0006_p3</code> 與 <code>split_0006_p3</code> 皆 18/18 100% PASS，含 <code>large_hot_anon_160m</code> 3/3 PASS）與 90 筆 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/bm_lru_friendly_v1/runs.csv" target="_blank" rel="noopener noreferrer"><code>bm_lru_friendly_v1</code></a>（90/90 <code>ok</code>，<code>0006_p3</code> 全程零回歸）。KVM <code>N3</code>（<code>lockdep</code> / <code>PREEMPT_RT</code>）排程於 04:00 cron VM 關機後執行。</p>
 </blockquote>
       </div>
       <pre class="raw-md" hidden><code># 支柱三 `0008` 核心設計規格書（`0008-mm-mglru-gen-anon-guard.patch`）
@@ -1095,7 +1271,7 @@
 - `0010-v4` 的 `lru_gen_bip_pt_should_age()` 以 `guard_age = false` 老化時不更新 `anon_guard_age_jiffies`，與 v3 行為相同：兩種觸發可能僅隔 `ts_cd` 相繼老化。
 - `0008-v5b` 對乾淨 `6.17-0006` 以 `patch -p1 -F0` 套用乾淨；`0008-v5b` → `0010-v4` 依序疊加後，與建置樹逐位元組相同。建置 0 個 warning。
 
-&gt; 狀態：`6.17-p3v5b` 已凍結並完成 42 筆針對性 KVM 驗證（`v5b_eval_160m` 10/10 PASS、`v5b_eval_guardrails` 20/20 PASS、`v5b_eval_r125` 12/12 `ok` 且 0 次崩潰，Codex 審查判決 `GO`）；完整 175-run `stage3`、72-run `regress_v5b` 及 `lockdep` / `PREEMPT_RT` 實機驗證仍為 NOT RUN。
+&gt; 狀態：`6.17-p3v5b` 已凍結。先於 KVM 完成 42 筆針對性驗證（`v5b_eval_160m` 10/10 PASS、`v5b_eval_guardrails` 20/20 PASS、`v5b_eval_r125` 12/12 `ok`，Codex 審查判決 `GO`），後續再以實機主機建置 `#17` 完成完整 175 筆 [`bm_stage3_v5b`](../results/exp4_pillar3/bm_stage3_v5b/runs.csv)（175/175 `ok`，`0006_p3` 與 `split_0006_p3` 皆 8/8 格達 `91.6%–106.4%` Oracle 匿名）、72 筆 [`bm_regress_v5b`](../results/exp4_pillar3/bm_regress_v5b/runs.csv)（`0006_p3` 與 `split_0006_p3` 皆 18/18 100% PASS，含 `large_hot_anon_160m` 3/3 PASS）與 90 筆 [`bm_lru_friendly_v1`](../results/exp4_pillar3/bm_lru_friendly_v1/runs.csv)（90/90 `ok`，`0006_p3` 全程零回歸）。KVM `N3`（`lockdep` / `PREEMPT_RT`）排程於 04:00 cron VM 關機後執行。
 </code></pre>
     </section>
   </main>

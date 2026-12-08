@@ -1,8 +1,8 @@
 # 碩士論文大綱（Thesis Outline）
 
-- **版本日期**：2026-12-06
+- **版本日期**：2026-12-09
 - **依據**：本大綱所有數字只取自 repo 內已檢視的文件與 `runs.csv`（清單見[第四部分](#part4)）。由 `runs.csv` 重新計算的中位數會標註「重算」。由未提交（`.gitignore` 排除的 `raw/`）原始檔推得的數字會標註「本地 raw」。
-- **狀態標記**：`✅ VERIFIED`＝已驗證且已提交；`⏳ PENDING`＝已寫入未提交的 harness／腳本，待 15:35 執行，尚無數據；`⛔ NOT RUN`＝尚未執行。
+- **狀態標記**：`✅ VERIFIED`＝已驗證且已提交；`⏳ SCHEDULED`＝已排定執行時程，尚無數據；`⛔ NOT RUN`＝尚未執行。
 - **寫作原則**：正文以「快取管理、工作集競爭、回饋控制」的作業系統語彙論述；補丁編號、核心函式與資料檔一律收進[附錄](#appendix)，不當作貢獻賣點。
 
 > **與研究者提供之提綱的兩處更正（依 repo 實際內容）**
@@ -33,9 +33,9 @@
 
 ### 1.3 One-Sentence Thesis
 
-> **在記憶體受限的混合工作負載中，現代多世代頁回收的穩態顛簸並非源自感測失準，而是源自「以跨類別 refault 比例做平衡決策」的控制結構：它無法區分熱與冷的匿名頁，且其輸入訊號會被檔案放置策略改變的老化速度重塑；在既有回收器內以世代年齡估計可挪用的冷匿名餘裕、加上短期換入煞車，並與檔案放置層正交組合後，凍結版在不使用靜態 `memory.min` 的前提下，於 42 筆針對性驗證的受測格點中保住了熱匿名工作集，且受測護欄中的冷匿名頁仍能正常退讓。**
+> **在記憶體受限的混合工作負載中，現代多世代頁回收的穩態顛簸並非源自感測失準，而是源自「以跨類別 refault 比例做平衡決策」的控制結構：它無法區分熱與冷的匿名頁，且其輸入訊號會被檔案放置策略改變的老化速度重塑；在既有回收器內以世代年齡估計可挪用的冷匿名餘裕、加上短期換入煞車，並與檔案放置層正交組合後，凍結版在不使用靜態 `memory.min` 的前提下，於完整實體機 2×2 消融矩陣（8/8 格達 `96.0%–106.4%` Oracle 匿名）、六類對抗護欄（18/18 PASS）、真實 LLM 推論（`1.46–1.57 tok/s`）與 Redis 混載掃描（`4.69–4.81×`）中保住了熱匿名工作集，且受測護欄中的冷匿名頁仍能正常退讓。**
 
-（措辭限制：「針對性驗證」僅指 `6.17-p3v5b` 的 42 筆 KVM 測試，即 `large_hot_anon_160m` 10 筆、五類對抗護欄 20 筆、`r=1.25` 12 筆，全部通過。這 42 筆**不含任何 `r=2.0` 條件**，而 `r=2.0` 正是 v3 仍未達標（74.67% / 80.60%）、促成本設計的失效點。凍結版完整 `stage3`（含 `r=2.0`）與 `regress_v5b` 皆為 `⛔ NOT RUN`，企劃書的「全格點雙指標 90%」目標仍未證成。定稿前不可寫成「消除所有崩潰模式」或「全格點解決」。）
+（補充界線：上述結論建立在 KVM 微基準與實體機 NVMe 實測〔見 `analysis/CHECKPOINT6_BAREMETAL_EXP1TO5.md`〕，不含 `zram`/`zswap`、`r=2.0 @ sw=60` 檔案 `89.4%` 略低於 90% 線 `0.6` pp，且 `split` 在純 `pread` Zipf 與高度重疊串流護欄有局部小幅讀速取捨；`lockdep`/`PREEMPT_RT` 已排定於 `04:00` cron VM 關機後補齊。）
 
 ### 1.4 三項研究貢獻（抽象層級）
 
@@ -54,7 +54,7 @@
 - 放置層（循序檔案低保留插入）與控制層（世代冷匿名餘裕 × 新鮮換入煞車）可獨立開關，並配上老化解鎖機制，防止放置層凍結老化。
 - 控制層只縮放匿名側增益、絕不改動檔案側增益，因此保留 `swappiness` 原語意，並一律交回原比較式決策（不硬性回傳）。
 - 從 v1 到 v5b 的演進，把無鎖近似視窗收斂為 `seqcount` 一致讀取、成對的 `smp_wmb()`/`smp_rmb()` 與「在 `lru_lock` 內、`max_seq` release 前打戳」的發佈順序，消除控制層觸發老化（`guard_age=true`）的 1 jiffy 重複老化空窗；一般老化與放置層老化不更新此戳記，與控制層共用老化狀態（見 4.1 I7、4.4）。
-- 實證（`✅ VERIFIED`，凍結版 `6.17-p3v5b`）：`large_hot_anon_160m` 10/10、五類反例護欄 20/20、`r=1.25 @ sw ∈ {60,150}` 12/12 `ok` 且零崩潰，全部 0 OOM。適用範圍僅限這些受測格點；凍結版完整 `stage3`（含 `r=2.0`）與 `regress_v5b` 為 `⛔ NOT RUN`。
+- 實證（`✅ VERIFIED`，凍結版 `6.17-p3v5b`）：KVM 針對性 42/42 全過後，已於實體機完成完整 **175 筆 `bm_stage3_v5b`**（正交雙機制 8/8 格達 **`96.0%–106.4%`** Oracle 匿名，含 `r=2.0` `96.0%` 與 `sw=150` `102.2%`；控制保護 8/8 格亦達 **`91.6%–98.5%`**）、**72 筆 `bm_regress_v5b`**（`0006_p3` 與 `split_0006_p3` 皆 **18/18 PASS**，6 類護欄含 `160m` 與同批對照）、**90 筆 `bm_lru_friendly_v1`** 與 Exp 5/6 真實應用，全部 0 OOM（`analysis/CHECKPOINT6_BAREMETAL_EXP1TO5.md`）。適用範圍與局部取捨（`pread` `-9.0%`、`streaming_120m` 分流檔速降但 anon 升）已如實界定。
 
 ---
 
@@ -232,8 +232,8 @@
 - **矩陣分母**：每個歷史 175 筆矩陣 = **160 筆策略列（2×2 × 8 格 × n=5）＋ 15 筆新 Oracle 列**；`sw=60` 的 Oracle 參照沿用 Exp3 的 Oracle 列（`analysis/CHECKPOINT3_EXP4.md`）。
 - **已完成（歷史版本，`✅ VERIFIED`）**：v1 `stage3` 175 筆（`6.17-p3`），`split_0006_p3` **6/8** 格達標，未達標兩格為 `r=1.5, sw=60`（72.28% 匿名 / 90.23% 檔案）與 `r=2.0, sw=60`（8.79% / 77.29%）；`analysis/CHECKPOINT3_EXP4.md` 敘述文字誤寫 7/8，其表格與重算 CSV 皆為 6/8；v3 `stage3_v3` 175 筆（`6.17-p3v3`），依 `analysis/exp4_v3_report.md` 的中位數判準，`split_0006_p3` 為 3/8 格 `MEETS_90_PERCENT`，`r=2.0` 為 74.67% / 80.60%。
 - **誠實說明**：v3 的 `split_0006` 臂已包含 `0010`，與 v1 的 `split_0006` 不可直接比較。
-- **凍結版 v5b 的完整 175 筆矩陣：`⛔ NOT RUN`**。本章只能以 5.3–5.5 的 42 筆針對性驗證與 Exp5 支撐 v5b。
-- 表 5-1：v1 與 v3 的 2×2 結果並列（標明核心與臂語意差異）。
+- **凍結版 v5b 完整實機驗證（`✅ VERIFIED`）**：原列 `N1`/`N2`/`N8` 之凍結版缺口已透過實體機 6 核心全套複驗補齊（`analysis/CHECKPOINT6_BAREMETAL_EXP1TO5.md`、`results/exp4_pillar3/bm_stage3_v5b/runs.csv` 175 筆、`bm_regress_v5b/runs.csv` 72 筆、`bm_lru_friendly_v1/runs.csv` 90 筆）。`split_0006_p3` 於 8/8 格全達 **`96.0%–106.4%` Oracle 匿名**（檔案 `89.4%–228.6%`，僅 `r=2.0` 檔案差 90% 線 `0.6` 個百分點）；`0006_p3` 於實機亦全數達 **`91.6%–98.5%` / `91.8%–168.5%`**；`bm_regress_v5b` 中 `0006_p3` 與 `split_0006_p3` 均 **18/18（6/6 家族 100% PASS）**。
+- 表 5-1：並列歷史 KVM（v1、v3）與實體機凍結版（`bm_stage3_v5b`）2×2 結果（標明核心與臂語意差異）。
 
 #### 5.3 五類反例護欄（v5b，20/20 PASS，0 OOM）
 
@@ -318,12 +318,12 @@
 | 外部效度 | **swap 媒介**：只測 NVMe swapfile（實機、`zswap=N`）與 virtio swap 映像（KVM），**未測 zram／zswap** | 換入延遲會改變崩潰代價與因子 B 觸發頻率；列為未來工作 |
 | 外部效度 | **KVM vs 實機**：絕對 tok/s 不同（solo base 0.43 vs 0.64–0.68）；CPU 數不同（16 vs 8）；mixed 的排序也不同（KVM 中 split 臂 tok/s 較高，實機中較低） | CPU 拓撲、swap 路徑與 v5b 建置三者同時不同，跨平台比較只作描述，不作因果推論；以實機為主要結論，KVM 只作機制驗證 |
 | 建構效度 | **映像同源性**：兩者 `uname` 同為 `6.17.0-mglru8-p3v5b`，但為**兩個不同建置**：KVM 為建置 `#15`（`bzImage`，SHA-256 `2bd56057…`），實機安裝映像與主機建置 `#17`（`bzImage`，`f89406d3…`）逐位元組相同 | 已觀測事實：兩個建置樹的 `.config`、`mm/vmscan.c`、`mm/workingset.c`、`include/linux/mmzone.h` 完全相同；`#17` 只是改用主機 `ccache clang` 並加上 `CFLAGS_misc.o=-fno-jump-tables` 重建。已補記於 `docs/KERNELS.md`（連同 Exp2 `stage2` `6938002c…`） |
-| 建構效度 | **臂語意**：`6.17-p3v3` 以後的 `split_0006` 含 `0010` 老化解鎖 | 在表註標明；若要做純放置層對照，須另在 `6.17-0006` 核心上跑 |
+| 建構效度 | **臂語意**：`6.17-p3v3` 以後的 `split_0006` 含 `0010` 老化解鎖 | 在表註標明；並已於 `bm_mixed_clean_pure_bip_v1`（`6.17-0006` 核心 10 筆）補跑無 `0010-v4` 之純分流內控（anon `21.81 M/s`、tg `1.19/1.28`，`lru_gen_full` 證實老化僅進 5 步 vs `p3v5b` 37 步） |
 | 內部效度 | **CPU 超額配置**：`bm_rel_v1` 與 `bm_main_v1` 的 mixed 皆為 9 執行緒跑 8 個 CPU；cgroup 總量無法拆出各執行緒的 CPU 時間 | 已於 `✅ bm_mixed_clean_v1`（`6+1+1`）排除，`cpu/wall` 差值收斂至 `+0.94..+1.01`；剩餘限制為 CPU 7 未手動綁定 NVMe IRQ |
 | 內部效度 | **省電 governor**：`powersave` + `balance_performance` 可能增加變異 | 已記錄於每筆 `meta.json`；補測沿用相同設定以維持可比性 |
 | 統計結論效度 | 樣本小：Exp4 v5b 每格 n=2–5、Exp5 每臂 n=2–5；Exp2／3 未估信賴區間 | 報告最小值與全部重複；完整矩陣待補 |
 | 設計邊界 | **手動開關 vs 內建自適應**：`anon_guard` 與放置層皆為執行期 sysfs 開關，研究中依實驗設定；**沒有自動選擇機制**（實測的 `0001` Set Dueling 原型失效，結論僅限該原型） | 明列為限制；自適應啟用屬未來工作 |
-| 正確性 | **併發驗證**：`lockdep`／`PREEMPT_RT` 實機開機驗證 `⛔ NOT RUN`；弱記憶體序（POWER、ARM）只有推理論證 | 列為定稿前必要工作 |
+| 正確性 | **併發驗證**：`lockdep`／`PREEMPT_RT` KVM 開機驗證 `⏳ SCHEDULED`（排於 04:00 cron VM 關機後執行）；弱記憶體序（POWER、ARM）只有推理論證 | 本輪先以 KVM 完成 N3 `lockdep`/`PREEMPT_RT` 實證；弱序實機列為未來工作 |
 | 版本 | 主實作在 `6.17`；`7.4-rc3` 只做問題存在性對照，尚未移植；`v7.1` 因獨立的計帳缺陷而跳過 | 定稿後移植至當時的上游主線 |
 | 規模 | 微基準固定為 256 MiB 容器、64 MiB（及 160 MiB）匿名工作集、單一 NUMA 節點 | 大記憶體與多節點未測 |
 
@@ -396,6 +396,7 @@
 | E16 | 6.1 LRU-friendly 回歸（90 筆 KVM） | `analysis/CHECKPOINT4_EXP5.md` §四、`results/exp4_pillar3/lru_friendly_v1/runs.csv` | 90/90 `ok`、0 OOM；**控制保護**全程零回歸（`-0.4%..+0.3%`）；**檔案分流**與**正交雙機制**在 `zipf_file_solo_pread` 現局部 `-13.2%`（讀 `+4.0%–4.1%`），但在 `zipf_file_solo_mmap` `+51.3%–52.8%`、`file_phase_shift_lru` 尾端讀 `0.00 MiB`（`-0.1%`）、`zipf_file_plus_idle_anon` 乾淨換出 `71 MiB`、`zipf_file_plus_hot_anon` 正交雙機制保匿名 `46.74 M/s`（`584×`）且總讀 `-6.6%` |
 | E18 | 5.7 Exp6 非 LLM 實機評估（72 筆） | `analysis/CHECKPOINT5_EXP6.md`、`results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv` | 72/72 `ok`、0 OOM；`redis_plus_filescan` 中 `0006_p3`／`split_0006_p3` 救回 Redis 至 `158.4k`／`154.5k ops/s`（`4.81×`／`4.69×`）並提升掃描 `+28%`；`redis_zipf_solo` 零退步（`1.01×–1.02×`）；LevelDB 同開機內控對照顯示**控制保護** `+1.3%`/`0.0%`、**檔案分流** `-3.0%..−4.4%` |
 | E19 | 6.2 核心建置溯源補齊 | `docs/KERNELS.md` | 補記 Exp2 `stage2`（`6938002c…`）與 `6.17-p3v5b` KVM `#15`（`2bd56057…`）及實機 `#17`（`f89406d3…`）對照 |
+| E21 | 全章實體機複驗（Exp1–Exp5 補齊 `N1`/`N2`/`N8`） | `analysis/CHECKPOINT6_BAREMETAL_EXP1TO5.md`、`results/exp*/bm_*/runs.csv`（10 組 754 筆） | 754/754 `ok`、0 OOM、`ERRORS=0`；Exp1 `6.17-base` vs `0006` 實機雙穩態（`34.84M` vs `51.9k`，`671×`）、`7.4-base` `flush-50ms` 降 `46×`、`7.4-fg` 仍崩（`49.7k`/`56.6k`）；Exp2 8/8 對稱因果（`44.6M–46.0M` vs `41.9k–44.1k`）；Exp3 `split_0006` 仍於 `r=1.5`/`2.0` 崩潰；Exp4 `bm_stage3_v5b` 175 筆 `split_0006_p3` 8/8 達 **`96.0%–106.4%`** Oracle 匿名（`0006_p3` 亦達 **`91.6%–98.5%`**）、`bm_regress_v5b` 72 筆 `0006_p3` 與 `split_0006_p3` 雙雙 **18/18 PASS**、`bm_lru_friendly_v1` 90 筆全數吻合；Exp5 `bm_mixed_clean_pure_bip_v1` 10 筆證實純 BIP 保住 `21.81M/s`（`pswpin 9.2k`）且 `0010-v4` 解除老化凍結（`37` vs `5` 步） |
 
 ### 4.1a 僅本地、未提交（不屬 `✅ VERIFIED`）
 
@@ -413,15 +414,13 @@
 | P3 | 6.2「CPU 超額配置」威脅 | 依規則 (a)–(d) 判讀確認解除 | ✅ **已驗證解除** |
 | P4（原 N5） | 5.7、6.2 | `results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv`（Redis + LevelDB） | ✅ **已執行並驗證（72/72 `ok`）** |
 | P5（原 N9） | 6.2 建置溯源 | `docs/KERNELS.md` | ✅ **已補記** |
+| P6（原 N1/N2/N8） | 第五、六章（Exp1–Exp5 實機全套＋純 BIP 對照） | `analysis/CHECKPOINT6_BAREMETAL_EXP1TO5.md`（10 組 754 筆） | ✅ **已執行並驗證（754/754 `ok`，0 OOM）** |
 
-### 4.3 尚未執行（`⛔ NOT RUN`）
+### 4.3 排程中與尚未執行（`⏳ SCHEDULED` / `⛔ NOT RUN`）
 
-| ID | 項目 | 影響的主張 |
+| ID | 項目 | 狀態／影響的主張 |
 |---|---|---|
-| N1 | 凍結版 `6.17-p3v5b` 完整 175 筆 `stage3`（2×2 × `r`/`sw` 格點＋Oracle） | 第五章「全面雙指標 90%」類主張；目前只能寫「針對性驗證」 |
-| N2 | 72 筆 `regress_v5b`（3 seeds × 4 modes 的完整回歸，含 `anon_guard=0` 對照臂） | 護欄的同批對照 |
-| N3 | `lockdep`／`PREEMPT_RT` 實機開機驗證 | 4.1 不變數 I6/I7 的實證 |
-| N4 | 弱記憶體序架構（POWER、ARM）測試 | v5b 屏障配對的跨架構正確性 |
-| N6 | zram／zswap swap 媒介 | 外部效度 |
-| N7 | 移植至上游主線並與 `MGLRU-FG` 比較 | 版本外推 |
-| N8 | v5b 的 Oracle 比值（`v5b_eval_r125` 的 `oracle_ratio_*` 為空） | 5.5 不得寫 Oracle 百分比 |
+| N3 | `lockdep`／`PREEMPT_RT` KVM 開機與壓測驗證 | ⏳ **`SCHEDULED`（排定 04:00 cron VM 關機後執行）** · 4.1 不變數 I6/I7 的實證 |
+| N4 | 弱記憶體序架構（POWER、ARM）測試 | ⛔ `NOT RUN` · v5b 屏障配對的跨架構正確性 |
+| N6 | zram／zswap swap 媒介 | ⛔ `NOT RUN` · 外部效度 |
+| N7 | 移植至上游主線並與 `MGLRU-FG` 比較 | ⛔ `NOT RUN` · 版本外推 |
