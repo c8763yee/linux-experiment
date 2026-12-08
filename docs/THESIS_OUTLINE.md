@@ -294,22 +294,30 @@
 - 圖 5-1：Exp5 solo／mixed 雙指標比較與 `bm_mixed_clean_v1` 6 臂對照。
 - 圖 5-2：`bm_main_v1` vs `bm_mixed_clean_v1` 的 `cpu/wall` 驗證與 `r=1.25` 每 token I/O／直接回收四層延遲瀑布圖。
 
+#### 5.7 Exp6：非 LLM 真實應用（Redis 與 YCSB LevelDB，實體機 72 筆，`✅ VERIFIED`）
+
+- **資料來源**：`results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv`（72/72 `ok`，0 OOM，每格 `n=3`）與 `analysis/CHECKPOINT5_EXP6.md`。
+- **`redis_plus_filescan`（`2 GiB` memcg，Redis `360k` 鍵 `~1.49 GiB` ＋ `4 GiB` 循序 `mmap` 掃描）**：原版 MGLRU（`32,925 ops/s`、`p99 365.6 us`、`anon 70 MiB`）與感測修復（`32,845 ops/s`、`anon 56 MiB`）皆洗出 Redis 匿名頁；僅檔案分流仍壓至 `290 MiB`（`69,417 ops/s`）；**控制保護**（`158,449 ops/s`，`4.81×`、`p99 89.7 us`、掃描 `1,716.5 MB/s` `+28.8%`）與**正交雙機制**（`154,467 ops/s`，`4.69×`、`p99 107.0 us`、`anon 1,357 MiB`、掃描 `1,708.6 MB/s` `+28.2%`）同步救回 Redis 並釋放 NVMe 頻寬；疊加檔案分流更將 `memory.swap.peak` 中位數由 `346.9 MiB`（最高 `938.5 MiB`）壓低至 `190.0 MiB`。傳統 LRU 在此單次掃描達 `171,338 ops/s`（`anon 1,463 MiB`）。
+- **`redis_zipf_solo`（純匿名超限 `2 GiB` memcg）**：`0006_p3`（`1.02×`）與 `split_0006_p3`（`1.01×`）相較原版零退步。
+- **`ycsb_c_solo` 與 `ycsb_get_scan`（`4 GiB` memcg，`109 GiB` LevelDB）**：`6.17-base` `r1` 具冷碟高頻寬暫態（`1,089–1,140 MB/s`）而於 `r3` 落至 `840–908 MB/s` 穩態平台（與 `6.17-p3v5b` 全 48 筆的 `810–919 MB/s` 一致）。同開機內控比較顯示**控制保護**零退步（`+1.3%` / `0.0%`），而**檔案分流**與**正交雙機制**微降 `3.0%–4.4%`（與 `zipf_file_solo_pread` 一致）。
+- 圖 5-3：Exp6 `redis_plus_filescan` 6 臂對照與非 LLM 穩態退步評估。
+
 ### 第六章　討論、威脅效度與未來工作
 
 #### 6.1 討論
 
 - **放置層與控制層的分工（附歸因界線）**：`bm_mixed_clean_v1` 證實「BIP＋`0010-v4`」主導 LLM 權重讀取效率（solo `2.47×–2.68×`），但目前仍無「只有 BIP、無 `0010-v4`」的對照；在混載情境下，**控制層保護**可單獨把匿名 worker 由 `0.71` 救回 `21.61 M/s`（`30.4×`）且不傷及共存推論（`0.656` vs `0.665 tok/s`），而**檔案分流**雖達 `1.484 tok/s` 卻在 5 輪內出現 2 次匿名尾端跌落（最低 `16.01 M/s`、`pswpin 243.6k`）；唯有**正交雙機制**同時穩守 **`1.459 tok/s` ＋ `20.89–22.60 M/s`**（最大 `pswpin` 降至 `62.4k`），支持兩者在實體機上的正交互補防線角色。
 - **超加性協同**：v1 `r=1.25, sw=150` 只有兩者並用時才恢復（613×），但 v1 為 6/8、v3 為 3/8，並非所有格點都達標。
-- **手動開關與局部回歸的代價**：在 90 筆 LRU-friendly 回歸評估（`lru_friendly_v1`）中，**控制保護**本身在四項純檔案／閒置匿名測試完全零回歸（`-0.4%` 至 `+0.3%`）；然而**檔案分流**在純緩衝讀取的 `zipf_file_solo_pread` 上確實出現 **`-13.2%`** 局部吞吐退步（磁碟讀多 `+4.0%–4.1%`），但在 `zipf_file_solo_mmap` 因過濾冷預讀而提升 **`+51.3%–52.8%`**，且於混載 `zipf_file_plus_hot_anon` 使正交雙機制保住 `46.74 M/s` 熱匿名（`584×`）並降低 `6.6%` 總磁碟讀。這與既有「設計邊界」吻合，並為「依工作負載特性自適應切換放置分流」提供直接動機。
+- **手動開關與局部回歸的代價**：在 90 筆 LRU-friendly 回歸評估（`lru_friendly_v1`）與 Exp 6 LevelDB 實測中，**控制保護**本身在純檔案／閒置匿名與 `pread` 點查／掃描工作負載全程零回歸（`-0.4%` 至 `+1.3%`）；然而**檔案分流**在純緩衝讀取的 `zipf_file_solo_pread` 上出現 **`-13.2%`** 局部吞吐退步（磁碟讀多 `+4.0%–4.1%`），在 `ycsb_c_solo`／`ycsb_get_scan` 亦出現 **`-3.0%` 至 `-4.4%`** 小幅成本，但在 `zipf_file_solo_mmap` 因過濾冷預讀而提升 **`+51.3%–52.8%`**，且於混載 `zipf_file_plus_hot_anon` 使正交雙機制保住 `46.74 M/s` 熱匿名（`584×`）並降低 `6.6%` 總磁碟讀，於 `redis_plus_filescan` 更將量測換出峰值壓低至 `190.0 MiB`。這與既有「設計邊界」吻合，並為「依工作負載特性自適應切換放置分流」提供直接動機。
 
 #### 6.2 威脅效度（Threats to Validity）
 
 | 類別 | 威脅 | 現況與緩解 |
 |---|---|---|
-| 外部效度 | **單一真實應用**：只有 `llama.cpp` 與單一模型（Qwen3-8B Q8_0） | 非 LLM 真實應用（KV 儲存、資料庫掃描）`⛔ NOT RUN` |
+| 外部效度 | **工作負載涵蓋範圍**：已測真實 LLM（`llama.cpp`）、記憶體 KV（Redis）與儲存型 KV（LevelDB），尚未測關聯式資料庫／`zram` | Exp 6 已補齊 72 筆 Redis + LevelDB 實機驗證；傳統 LRU 在純單次掃描（`redis_plus_filescan`）與冷匿名 cache（LevelDB）表現良好已如實對照 |
 | 外部效度 | **swap 媒介**：只測 NVMe swapfile（實機、`zswap=N`）與 virtio swap 映像（KVM），**未測 zram／zswap** | 換入延遲會改變崩潰代價與因子 B 觸發頻率；列為未來工作 |
 | 外部效度 | **KVM vs 實機**：絕對 tok/s 不同（solo base 0.43 vs 0.64–0.68）；CPU 數不同（16 vs 8）；mixed 的排序也不同（KVM 中 split 臂 tok/s 較高，實機中較低） | CPU 拓撲、swap 路徑與 v5b 建置三者同時不同，跨平台比較只作描述，不作因果推論；以實機為主要結論，KVM 只作機制驗證 |
-| 建構效度 | **映像同源性**：兩者 `uname` 同為 `6.17.0-mglru8-p3v5b`，但為**兩個不同建置**：KVM 為建置 `#15`（`bzImage`，SHA-256 `2bd56057…`），實機安裝映像與主機建置 `#17`（`bzImage`，`f89406d3…`）逐位元組相同 | 已觀測事實：兩個建置樹的 `.config`、`mm/vmscan.c`、`mm/workingset.c`、`include/linux/mmzone.h` 完全相同；`#17` 只是改用主機 `ccache clang` 並加上 `CFLAGS_misc.o=-fno-jump-tables` 重建。這支持機制程式碼一致，但不等於完整建置溯源；`docs/KERNELS.md` 須補記兩個建置（本大綱不修改該檔） |
+| 建構效度 | **映像同源性**：兩者 `uname` 同為 `6.17.0-mglru8-p3v5b`，但為**兩個不同建置**：KVM 為建置 `#15`（`bzImage`，SHA-256 `2bd56057…`），實機安裝映像與主機建置 `#17`（`bzImage`，`f89406d3…`）逐位元組相同 | 已觀測事實：兩個建置樹的 `.config`、`mm/vmscan.c`、`mm/workingset.c`、`include/linux/mmzone.h` 完全相同；`#17` 只是改用主機 `ccache clang` 並加上 `CFLAGS_misc.o=-fno-jump-tables` 重建。已補記於 `docs/KERNELS.md`（連同 Exp2 `stage2` `6938002c…`） |
 | 建構效度 | **臂語意**：`6.17-p3v3` 以後的 `split_0006` 含 `0010` 老化解鎖 | 在表註標明；若要做純放置層對照，須另在 `6.17-0006` 核心上跑 |
 | 內部效度 | **CPU 超額配置**：`bm_rel_v1` 與 `bm_main_v1` 的 mixed 皆為 9 執行緒跑 8 個 CPU；cgroup 總量無法拆出各執行緒的 CPU 時間 | 已於 `✅ bm_mixed_clean_v1`（`6+1+1`）排除，`cpu/wall` 差值收斂至 `+0.94..+1.01`；剩餘限制為 CPU 7 未手動綁定 NVMe IRQ |
 | 內部效度 | **省電 governor**：`powersave` + `balance_performance` 可能增加變異 | 已記錄於每筆 `meta.json`；補測沿用相同設定以維持可比性 |
@@ -323,7 +331,7 @@
 
 1. 完成凍結版的 175 筆 `stage3` 與 72 筆 `regress_v5b`。
 2. `lockdep`／`PREEMPT_RT` 實機驗證，以及弱記憶體序架構測試。
-3. 非 LLM 真實應用（KV 儲存、資料庫掃描）、zram／zswap、多租戶 cgroup。
+3. zram／zswap、關聯式資料庫分析掃描、多租戶 cgroup。
 4. 自適應啟用條件（取代手動開關），並與 PSI／TMO 類使用者空間控制器整合。
 5. 移植上游主線並與 `MGLRU-FG` 系列比較。
 
@@ -386,12 +394,15 @@
 | E14 | 5.6 表、圖 5-1 | `results/exp5_llamacpp/bm_main_v1/runs.csv` | 50/50 `ok`、0 OOM；solo split／split_p3 相對 base 2.32×／2.40×；mixed 匿名 0006 0.974 → 0006_p3 23.80 M/s、split 24.39 → split_p3 24.70 M/s；mixed `pswpin` 中位數 1,937,503／162,764／28,511；mixed `split_0006` r3 為 **1.0419 tok/s**（SD 0.556065）、匿名 16.15 M/s、`pswpin` 480,948 |
 | E15 | 5.6 `bm_mixed_clean_v1`（6 臂完整補測） | `analysis/CHECKPOINT4_EXP5.md`、`results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv` | 60/60 `ok`、0 OOM；solo 傳統 LRU 0.418、原版 0.588、感測修復 0.589、控制保護 0.650、檔案分流 1.450、**正交雙機制 1.575 tok/s**；mixed **正交雙機制 1.459 tok/s + 21.74 M/s**（`[20.89..22.60]`, max `pswpin` 62.4k）vs 檔案分流 `[16.01..21.94]`（max 243.6k）vs 原版 `0.690 / 0.72` vs 傳統 LRU `0.767 / 1.04` |
 | E16 | 6.1 LRU-friendly 回歸（90 筆 KVM） | `analysis/CHECKPOINT4_EXP5.md` §四、`results/exp4_pillar3/lru_friendly_v1/runs.csv` | 90/90 `ok`、0 OOM；**控制保護**全程零回歸（`-0.4%..+0.3%`）；**檔案分流**與**正交雙機制**在 `zipf_file_solo_pread` 現局部 `-13.2%`（讀 `+4.0%–4.1%`），但在 `zipf_file_solo_mmap` `+51.3%–52.8%`、`file_phase_shift_lru` 尾端讀 `0.00 MiB`（`-0.1%`）、`zipf_file_plus_idle_anon` 乾淨換出 `71 MiB`、`zipf_file_plus_hot_anon` 正交雙機制保匿名 `46.74 M/s`（`584×`）且總讀 `-6.6%` |
+| E18 | 5.7 Exp6 非 LLM 實機評估（72 筆） | `analysis/CHECKPOINT5_EXP6.md`、`results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv` | 72/72 `ok`、0 OOM；`redis_plus_filescan` 中 `0006_p3`／`split_0006_p3` 救回 Redis 至 `158.4k`／`154.5k ops/s`（`4.81×`／`4.69×`）並提升掃描 `+28%`；`redis_zipf_solo` 零退步（`1.01×–1.02×`）；LevelDB 同開機內控對照顯示**控制保護** `+1.3%`/`0.0%`、**檔案分流** `-3.0%..−4.4%` |
+| E19 | 6.2 核心建置溯源補齊 | `docs/KERNELS.md` | 補記 Exp2 `stage2`（`6938002c…`）與 `6.17-p3v5b` KVM `#15`（`2bd56057…`）及實機 `#17`（`f89406d3…`）對照 |
 
 ### 4.1a 僅本地、未提交（不屬 `✅ VERIFIED`）
 
 | ID | 論文位置 | 證據檔案 | 實測數字 |
 |---|---|---|---|
 | E17 | 5.6 `cpu/wall`、`io.stat` 每 token 拆解 | `results/exp5_llamacpp/{bm_main_v1,bm_mixed_clean_v1}/raw/*`（**本地 raw，被 `.gitignore` 排除、未提交**） | `bm_main_v1` mixed `cpu/wall` 4.30..7.28；`bm_mixed_clean_v1` mixed−solo `cpu/wall` 差 `+0.94..+1.01`；`bm_mixed_clean_v1` solo 每 token NVMe 讀：傳統 LRU `7.66 GiB`、原版 `4.38 GiB`、正交雙機制 `1.57 GiB`（摘要收錄於 [CHECKPOINT4_EXP5.md](file:///home/c8763yee/dynamic-reclaim/analysis/CHECKPOINT4_EXP5.md)） |
+| E20 | 5.7 LevelDB 時間序頻寬與 Redis swap peak | `results/exp6_ycsb_redis/bm_ycsb_redis_v1/raw/*`（**本地 raw，未提交**） | `6.17-base` LevelDB `r1` 1,089–1,140 MB/s 降載至 `r3` 840–908 MB/s（與 `6.17-p3v5b` 810–919 MB/s 一致）；`redis_plus_filescan` `swap.peak` 中位數 `0006_p3` `346.9M` `[332..938.5]` vs `split_0006_p3` `190.0M` `[183.3..229.9]`（摘要收錄於 [CHECKPOINT5_EXP6.md](file:///home/c8763yee/dynamic-reclaim/analysis/CHECKPOINT5_EXP6.md)） |
 
 ### 4.2 先前排程項目狀態（均已結案轉入 4.1）
 
@@ -400,6 +411,8 @@
 | P1 | 5.6、圖 5-1/5-2 | `results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv`（`6+1+1`） | ✅ **已執行並驗證（60/60 `ok`）** |
 | P2 | 5.6、6.1 | `classic_lru`（`lru_gen/enabled=0`）6 臂對照 | ✅ **已執行並驗證** |
 | P3 | 6.2「CPU 超額配置」威脅 | 依規則 (a)–(d) 判讀確認解除 | ✅ **已驗證解除** |
+| P4（原 N5） | 5.7、6.2 | `results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv`（Redis + LevelDB） | ✅ **已執行並驗證（72/72 `ok`）** |
+| P5（原 N9） | 6.2 建置溯源 | `docs/KERNELS.md` | ✅ **已補記** |
 
 ### 4.3 尚未執行（`⛔ NOT RUN`）
 
@@ -409,8 +422,6 @@
 | N2 | 72 筆 `regress_v5b`（3 seeds × 4 modes 的完整回歸，含 `anon_guard=0` 對照臂） | 護欄的同批對照 |
 | N3 | `lockdep`／`PREEMPT_RT` 實機開機驗證 | 4.1 不變數 I6/I7 的實證 |
 | N4 | 弱記憶體序架構（POWER、ARM）測試 | v5b 屏障配對的跨架構正確性 |
-| N5 | 非 LLM 真實應用（KV 儲存、資料庫掃描） | 外部效度 |
 | N6 | zram／zswap swap 媒介 | 外部效度 |
 | N7 | 移植至上游主線並與 `MGLRU-FG` 比較 | 版本外推 |
 | N8 | v5b 的 Oracle 比值（`v5b_eval_r125` 的 `oracle_ratio_*` 為空） | 5.5 不得寫 Oracle 百分比 |
-| N9 | 完整建置溯源（實機 `#17` `f89406d3…` vs KVM `#15` `2bd56057…`）：機制原始碼與 `.config` 已確認相同，但尚未在 `docs/KERNELS.md` 記錄兩個建置與 Exp2 `stage2` 的 `6938002c…` | 6.2 建構效度 |

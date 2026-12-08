@@ -1,0 +1,1344 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Checkpoint 5 實證 — Linux MGLRU 論文與實證文件 (dynamic-reclaim)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b5bdb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='15' font-family='monospace' fill='white'%3EM%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-2: #f1f4f9;
+      --text: #1b2230;
+      --text-muted: #596579;
+      --border: #dfe4ec;
+      --accent: #3b5bdb;
+      --accent-soft: rgba(59, 91, 219, 0.10);
+      --outline: #e11d48;
+      --outline-soft: rgba(225, 29, 72, 0.11);
+      --proposal: #3b5bdb;
+      --proposal-soft: rgba(59, 91, 219, 0.12);
+      --charts: #db2777;
+      --charts-soft: rgba(219, 39, 119, 0.11);
+      --architecture: #0ca678;
+      --architecture-soft: rgba(12, 166, 120, 0.12);
+      --design0008: #0284c7;
+      --design0008-soft: rgba(2, 132, 199, 0.12);
+      --checkpoint1: #d97706;
+      --checkpoint1-soft: rgba(217, 119, 6, 0.12);
+      --checkpoint2: #7c3aed;
+      --checkpoint2-soft: rgba(124, 58, 237, 0.12);
+      --checkpoint3: #059669;
+      --checkpoint3-soft: rgba(5, 150, 105, 0.12);
+      --checkpoint4: #0891b2;
+      --checkpoint4-soft: rgba(8, 145, 178, 0.12);
+      --checkpoint5: #be185d;
+      --checkpoint5-soft: rgba(190, 24, 93, 0.12);
+      --code-bg: #eef2f7;
+      --blockquote-bg: #f3f6fc;
+      --shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      --base-size: 16px;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0e1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --text: #e6edf3;
+      --text-muted: #9ba7b4;
+      --border: #2c3543;
+      --accent: #748ffc;
+      --accent-soft: rgba(116, 143, 252, 0.14);
+      --outline: #fb7185;
+      --outline-soft: rgba(251, 113, 133, 0.16);
+      --proposal: #748ffc;
+      --proposal-soft: rgba(116, 143, 252, 0.16);
+      --charts: #f472b6;
+      --charts-soft: rgba(244, 114, 182, 0.15);
+      --architecture: #38d9a9;
+      --architecture-soft: rgba(56, 217, 169, 0.14);
+      --design0008: #38bdf8;
+      --design0008-soft: rgba(56, 189, 248, 0.15);
+      --checkpoint1: #fbbf24;
+      --checkpoint1-soft: rgba(251, 191, 36, 0.14);
+      --checkpoint2: #c084fc;
+      --checkpoint2-soft: rgba(192, 132, 252, 0.14);
+      --checkpoint3: #34d399;
+      --checkpoint3-soft: rgba(52, 211, 153, 0.15);
+      --checkpoint4: #22d3ee;
+      --checkpoint4-soft: rgba(34, 211, 238, 0.15);
+      --checkpoint5: #f472b6;
+      --checkpoint5-soft: rgba(244, 114, 182, 0.15);
+      --code-bg: #222a36;
+      --blockquote-bg: #1a2232;
+      --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: var(--base-size); scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      line-height: 1.75;
+      padding-bottom: 4.5rem;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.95rem 1.2rem;
+    }
+    .topbar-inner {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .title-block h1 { margin: 0; font-size: 1.22rem; line-height: 1.35; }
+    .meta-line { margin-top: 0.25rem; font-size: 0.8rem; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.38rem 0.68rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 36px;
+    }
+    .ctrl-btn[aria-pressed="true"] {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .tabs-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 0.48rem 1rem;
+    }
+    .tabs {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      gap: 0.48rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      appearance: none;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 0.42rem 0.9rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+    }
+    .tab-btn:hover { border-color: var(--accent); color: var(--text); }
+    .tab-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: 0.8; }
+    .tab-btn[aria-current="page"] { color: var(--text); background: var(--accent-soft); border-color: var(--accent); }
+    .tab-btn[data-tab="outline"][aria-current="page"] { color: var(--outline); background: var(--outline-soft); border-color: var(--outline); }
+    .tab-btn[data-tab="proposal"][aria-current="page"] { color: var(--proposal); background: var(--proposal-soft); border-color: var(--proposal); }
+    .tab-btn[data-tab="charts"][aria-current="page"] { color: var(--charts); background: var(--charts-soft); border-color: var(--charts); }
+    .tab-btn[data-tab="architecture"][aria-current="page"] { color: var(--architecture); background: var(--architecture-soft); border-color: var(--architecture); }
+    .tab-btn[data-tab="design0008"][aria-current="page"] { color: var(--design0008); background: var(--design0008-soft); border-color: var(--design0008); }
+    .tab-btn[data-tab="checkpoint1"][aria-current="page"] { color: var(--checkpoint1); background: var(--checkpoint1-soft); border-color: var(--checkpoint1); }
+    .tab-btn[data-tab="checkpoint2"][aria-current="page"] { color: var(--checkpoint2); background: var(--checkpoint2-soft); border-color: var(--checkpoint2); }
+    .tab-btn[data-tab="checkpoint3"][aria-current="page"] { color: var(--checkpoint3); background: var(--checkpoint3-soft); border-color: var(--checkpoint3); }
+    .tab-btn[data-tab="checkpoint4"][aria-current="page"] { color: var(--checkpoint4); background: var(--checkpoint4-soft); border-color: var(--checkpoint4); }
+    .tab-btn[data-tab="checkpoint5"][aria-current="page"] { color: var(--checkpoint5); background: var(--checkpoint5-soft); border-color: var(--checkpoint5); }
+
+    main { max-width: 980px; margin: 0 auto; padding: 1.15rem 1rem; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem 1.6rem;
+      margin-bottom: 1.25rem;
+      box-shadow: var(--shadow);
+    }
+    .panel[hidden] { display: none; }
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding-bottom: 0.75rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .badge { font-size: 0.82rem; font-weight: 700; padding: 0.24rem 0.7rem; border-radius: 999px; }
+    .badge-outline { color: var(--outline); background: var(--outline-soft); }
+    .badge-proposal { color: var(--proposal); background: var(--proposal-soft); }
+    .badge-charts { color: var(--charts); background: var(--charts-soft); }
+    .badge-architecture { color: var(--architecture); background: var(--architecture-soft); }
+    .badge-design0008 { color: var(--design0008); background: var(--design0008-soft); }
+    .badge-checkpoint1 { color: var(--checkpoint1); background: var(--checkpoint1-soft); }
+    .badge-checkpoint2 { color: var(--checkpoint2); background: var(--checkpoint2-soft); }
+    .badge-checkpoint3 { color: var(--checkpoint3); background: var(--checkpoint3-soft); }
+    .badge-checkpoint4 { color: var(--checkpoint4); background: var(--checkpoint4-soft); }
+    .badge-checkpoint5 { color: var(--checkpoint5); background: var(--checkpoint5-soft); }
+    .panel-sub { font-size: 0.78rem; color: var(--text-muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+    .toc-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
+      margin-bottom: 1.2rem;
+      font-size: 0.88rem;
+    }
+    .toc-box summary { font-weight: 700; cursor: pointer; color: var(--text); }
+    .toc-box ul { margin: 0.45rem 0 0.2rem; padding-left: 1.25rem; }
+    .toc-box li { margin: 0.2rem 0; }
+    .toc-box a { text-decoration: none; }
+
+    .rendered-md h1 { font-size: 1.45rem; margin: 0.4rem 0 0.8rem; line-height: 1.35; }
+    .rendered-md h2 {
+      font-size: 1.18rem;
+      margin: 1.6rem 0 0.65rem;
+      padding-left: 0.6rem;
+      border-left: 3px solid var(--accent);
+    }
+    .panel[data-page="outline"] .rendered-md h2 { border-left-color: var(--outline); }
+    .panel[data-page="proposal"] .rendered-md h2 { border-left-color: var(--proposal); }
+    .panel[data-page="charts"] .rendered-md h2 { border-left-color: var(--charts); }
+    .panel[data-page="architecture"] .rendered-md h2 { border-left-color: var(--architecture); }
+    .panel[data-page="design0008"] .rendered-md h2 { border-left-color: var(--design0008); }
+    .panel[data-page="checkpoint1"] .rendered-md h2 { border-left-color: var(--checkpoint1); }
+    .panel[data-page="checkpoint2"] .rendered-md h2 { border-left-color: var(--checkpoint2); }
+    .panel[data-page="checkpoint3"] .rendered-md h2 { border-left-color: var(--checkpoint3); }
+    .panel[data-page="checkpoint4"] .rendered-md h2 { border-left-color: var(--checkpoint4); }
+    .rendered-md h3 { font-size: 1.03rem; margin: 1.2rem 0 0.45rem; }
+    .headerlink { opacity: 0; margin-left: 0.4rem; text-decoration: none; font-size: 0.85em; color: var(--text-muted); }
+    h1:hover .headerlink, h2:hover .headerlink, h3:hover .headerlink { opacity: 0.75; }
+
+    p { margin: 0.6rem 0; }
+    ul, ol { margin: 0.5rem 0 0.85rem; padding-left: 1.4rem; }
+    li { margin: 0.38rem 0; }
+    blockquote {
+      margin: 0.9rem 0;
+      padding: 0.75rem 1rem;
+      background: var(--blockquote-bg);
+      border-left: 4px solid var(--accent);
+      border-radius: 0 10px 10px 0;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.87em;
+      background: var(--code-bg);
+      padding: 0.12em 0.38em;
+      border-radius: 5px;
+    }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+    pre code { background: transparent; padding: 0; }
+    .raw-md { font-size: 0.84rem; white-space: pre-wrap; word-break: break-word; }
+    a { color: var(--accent); text-underline-offset: 2px; word-break: break-word; }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 0.85rem 0 1.1rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; line-height: 1.55; min-width: 520px; }
+    th, td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { background: var(--surface-2); font-weight: 700; }
+    tr:last-child td { border-bottom: none; }
+
+    .mermaid-wrap {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      margin: 1rem 0;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .mermaid { min-width: 320px; }
+    .math-block { margin: 0.9rem 0; overflow-x: auto; text-align: center; }
+
+    .charts-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.75rem 1rem 1rem;
+      margin-bottom: 1.35rem;
+    }
+    .charts-box > summary {
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--text);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .charts-all-link { font-size: 0.84rem; font-weight: 600; text-decoration: none; }
+    .charts-grid { display: flex; flex-direction: column; gap: 1rem; margin-top: 0.85rem; }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1rem;
+    }
+    .chart-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.65rem;
+    }
+    .chart-card-title { margin: 0; font-size: 1rem; color: var(--text); }
+    .chart-dl {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 0.22rem 0.6rem;
+      border-radius: 7px;
+    }
+    .chart-dl:hover { border-color: var(--accent); color: var(--accent); }
+    .chart-frame { width: 100%; overflow-x: auto; }
+    .chart-svg { width: 100%; height: auto; min-width: 560px; display: block; }
+    html[data-theme="light"] .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+    }
+    html[data-theme="dark"] .chart-svg {
+      --c-bg: #161b22;
+      --c-surface: #1f2630;
+      --c-text: #e6edf3;
+      --c-muted: #9ba7b4;
+      --c-grid: #2c3543;
+      --c-axis: #64748b;
+      --c-border: #303a49;
+      --c-badge-bg: #3b121f;
+      --c-badge-fg: #fda4af;
+    }
+    .chart-caption { margin: 0.65rem 0 0.25rem; font-size: 0.9rem; color: var(--text); }
+    .chart-caveat { margin: 0; font-size: 0.82rem; color: var(--text-muted); }
+
+    .back-top {
+      position: fixed;
+      right: 1rem;
+      bottom: 1rem;
+      z-index: 40;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 0.55rem 0.9rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .back-top.visible { opacity: 1; pointer-events: auto; }
+
+    @media (max-width: 640px) {
+      .panel { padding: 1rem 0.95rem; }
+    }
+    @media print {
+      .topbar .controls, .tabs-wrap, .back-top, .toc-box { display: none !important; }
+      .panel { display: block !important; box-shadow: none; border: none; padding: 0; page-break-after: always; }
+      body { background: #fff; color: #000; padding-bottom: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="title-block">
+        <h1>Linux MGLRU 碩士論文大綱、企劃書與系統架構</h1>
+        <div class="meta-line">
+          <span>專案：<code>dynamic-reclaim</code></span>
+          <span>·</span>
+          <span>2026-12-06（各分頁獨立 HTML 版）</span>
+        </div>
+      </div>
+      <div class="controls" aria-label="閱讀設定">
+        <button class="ctrl-btn" id="rawToggle" type="button" aria-pressed="false" title="切換渲染檢視或原始 Markdown 語法">原始 MD</button>
+        <button class="ctrl-btn" id="fontDec" type="button" title="縮小字體">A-</button>
+        <button class="ctrl-btn" id="fontInc" type="button" title="放大字體">A+</button>
+        <button class="ctrl-btn" id="themeToggle" type="button" title="切換深色／淺色模式">主題</button>
+        <button class="ctrl-btn" id="printBtn" type="button" title="列印或存成 PDF">列印</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs-wrap" aria-label="文件切換">
+    <div class="tabs">
+      <a class="tab-btn" href="outline.html" data-tab="outline">
+        <span class="tab-dot"></span>論文大綱
+      </a>
+      <a class="tab-btn" href="proposal.html" data-tab="proposal">
+        <span class="tab-dot"></span>論文企劃書
+      </a>
+      <a class="tab-btn" href="charts.html" data-tab="charts">
+        <span class="tab-dot"></span>效能圖表
+      </a>
+      <a class="tab-btn" href="architecture.html" data-tab="architecture">
+        <span class="tab-dot"></span>系統架構設計
+      </a>
+      <a class="tab-btn" href="design0008.html" data-tab="design0008">
+        <span class="tab-dot"></span>支柱三設計
+      </a>
+      <a class="tab-btn" href="checkpoint1.html" data-tab="checkpoint1">
+        <span class="tab-dot"></span>Checkpoint 1 實證
+      </a>
+      <a class="tab-btn" href="checkpoint2.html" data-tab="checkpoint2">
+        <span class="tab-dot"></span>Checkpoint 2 實證
+      </a>
+      <a class="tab-btn" href="checkpoint3.html" data-tab="checkpoint3">
+        <span class="tab-dot"></span>Checkpoint 3 實證
+      </a>
+      <a class="tab-btn" href="checkpoint4.html" data-tab="checkpoint4">
+        <span class="tab-dot"></span>Checkpoint 4 實證
+      </a>
+      <a class="tab-btn" href="checkpoint5.html" data-tab="checkpoint5" aria-current="page">
+        <span class="tab-dot"></span>Checkpoint 5 實證
+      </a>
+    </div>
+  </nav>
+
+  <main>
+    <section class="panel" id="panel-checkpoint5" data-page="checkpoint5">
+      <div class="panel-header">
+        <span class="badge badge-checkpoint5">Exp 6 實機分析</span>
+        <span class="panel-sub">analysis/CHECKPOINT5_EXP6.md · 實體機 Redis 與 YCSB LevelDB 72 筆評估</span>
+      </div>
+      <details class="toc-box" open>
+        <summary>目錄導覽</summary>
+        <div class="toc">
+<ul>
+<li><a href="#_1">一、核心結論</a></li>
+<li><a href="#n3-minmax">二、工作負載規格與完整量化數據（n=3／組，中位數與 [min..max]）</a><ul>
+<li><a href="#21-redis_plus_filescan2-gib-memcgredis-4-gib-mmap">2.1 redis_plus_filescan（核心混載測試：2 GiB memcg，Redis ＋ 4 GiB 循序 mmap 掃描）</a></li>
+<li><a href="#22-redis_zipf_solo2-gib-memcg-4142-gib-redis">2.2 redis_zipf_solo（純匿名超限測試：2 GiB memcg，約 4.1–4.2 GiB Redis）</a></li>
+<li><a href="#23-ycsb_c_solo-ycsb_get_scanleveldb-4-gib-memcg109-gib">2.3 ycsb_c_solo 與 ycsb_get_scan（LevelDB 4 GiB memcg，109 GiB 資料庫）</a></li>
+</ul>
+</li>
+<li><a href="#leveldb-nvme-lru">三、LevelDB 跨開機 NVMe 穩態漂移查證與傳統 LRU 對照</a></li>
+<li><a href="#_2">附錄：原始組別識別與資料說明</a></li>
+</ul>
+</div>
+
+      </details>
+      <details class="charts-box" open>
+        <summary><span>相關效能比較圖表（1 張）</span><a class="charts-all-link" href="charts.html">檢視全部 8 張效能圖表 →</a></summary>
+        <div class="charts-grid">
+        <article class="chart-card" id="chart-exp6_ycsb_redis">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Exp 6｜實體機非 LLM 應用評估（Redis ＋ YCSB LevelDB，72 筆）</h3>
+            <a class="chart-dl" href="charts/exp6_ycsb_redis.svg" download="exp6_ycsb_redis.svg">下載 SVG</a>
+          </div>
+          <div class="chart-frame">
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 425" role="img" aria-label="Exp 6 實體機 Redis 與 YCSB LevelDB 實測">
+  <title>Exp 6 實體機 Redis 與 YCSB LevelDB 實測</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="920" height="425" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 6｜實體機非 LLM 應用評估（Redis ＋ YCSB LevelDB，72 筆，n=3／組）</text>
+<text class="c-sub" x="28" y="49">混載掃描中控制保護與正交雙機制將 Redis 救回 158.4k／154.5k ops/s（4.81×／4.69×）並提升掃描 +28%；純匿名與 LevelDB 控制保護零回歸</text>
+<rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#334155"/><text class="c-axis-lbl" x="43.0" y="72.0">傳統 LRU</text><rect x="170.0" y="63.0" width="11" height="11" rx="2.5" fill="#64748b"/><text class="c-axis-lbl" x="185.0" y="72.0">原版</text><rect x="312.0" y="63.0" width="11" height="11" rx="2.5" fill="#d97706"/><text class="c-axis-lbl" x="327.0" y="72.0">感測修復</text><rect x="454.0" y="63.0" width="11" height="11" rx="2.5" fill="#0284c7"/><text class="c-axis-lbl" x="469.0" y="72.0">控制保護</text><rect x="596.0" y="63.0" width="11" height="11" rx="2.5" fill="#7c3aed"/><text class="c-axis-lbl" x="611.0" y="72.0">檔案分流</text><rect x="738.0" y="63.0" width="11" height="11" rx="2.5" fill="#059669"/><text class="c-axis-lbl" x="753.0" y="72.0">正交雙機制</text>
+<rect class="c-panel" x="64" y="94" width="402" height="236" rx="4"/>
+<rect class="c-panel" x="528" y="94" width="368" height="236" rx="4"/>
+<text class="c-panel-title" x="265.0" y="84" text-anchor="middle">Redis ＋ 4 GiB 掃描（ops/s 與常駐匿名 MiB）</text>
+<text class="c-panel-title" x="712.0" y="84" text-anchor="middle">無掃描／LevelDB 吞吐變化（相對同開機基線 %）</text>
+<line class="c-grid" x1="64" y1="330.0" x2="466" y2="330.0"/>
+<text class="c-tick" x="58" y="333.5" text-anchor="end">0k</text>
+<line class="c-grid" x1="64" y1="271.0" x2="466" y2="271.0"/>
+<text class="c-tick" x="58" y="274.5" text-anchor="end">50k</text>
+<line class="c-grid" x1="64" y1="212.0" x2="466" y2="212.0"/>
+<text class="c-tick" x="58" y="215.5" text-anchor="end">100k</text>
+<line class="c-grid" x1="64" y1="153.0" x2="466" y2="153.0"/>
+<text class="c-tick" x="58" y="156.5" text-anchor="end">150k</text>
+<line class="c-grid" x1="64" y1="94.0" x2="466" y2="94.0"/>
+<text class="c-tick" x="58" y="97.5" text-anchor="end">200k</text>
+<rect x="79.5" y="127.8" width="36.0" height="202.2" rx="3" fill="#334155" fill-opacity="0.88"/>
+<line class="c-whisker" x1="97.5" y1="126.9" x2="97.5" y2="129.4"/><line class="c-whisker" x1="93.5" y1="126.9" x2="101.5" y2="126.9"/><line class="c-whisker" x1="93.5" y1="129.4" x2="101.5" y2="129.4"/>
+<text class="c-val" x="97.5" y="121.9" text-anchor="middle">171.3k</text>
+<text class="c-axis-lbl" x="97.5" y="346" text-anchor="middle">傳統 LRU</text>
+<text class="c-val-muted" x="97.5" y="359" text-anchor="middle">1463M·1.96G/s</text>
+<rect x="146.5" y="291.1" width="36.0" height="38.9" rx="3" fill="#64748b" fill-opacity="0.88"/>
+
+<text class="c-val" x="164.5" y="285.9" text-anchor="middle">32.9k</text>
+<text class="c-axis-lbl" x="164.5" y="346" text-anchor="middle">原版</text>
+<text class="c-val-muted" x="164.5" y="359" text-anchor="middle">70M·1.33G/s</text>
+<rect x="213.5" y="291.2" width="36.0" height="38.8" rx="3" fill="#d97706" fill-opacity="0.88"/>
+<line class="c-whisker" x1="231.5" y1="288.9" x2="231.5" y2="292.0"/><line class="c-whisker" x1="227.5" y1="288.9" x2="235.5" y2="288.9"/><line class="c-whisker" x1="227.5" y1="292.0" x2="235.5" y2="292.0"/>
+<text class="c-val" x="231.5" y="283.9" text-anchor="middle">32.8k</text>
+<text class="c-axis-lbl" x="231.5" y="346" text-anchor="middle">感測修復</text>
+<text class="c-val-muted" x="231.5" y="359" text-anchor="middle">56M·1.34G/s</text>
+<rect x="280.5" y="143.0" width="36.0" height="187.0" rx="3" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="298.5" y1="142.7" x2="298.5" y2="144.8"/><line class="c-whisker" x1="294.5" y1="142.7" x2="302.5" y2="142.7"/><line class="c-whisker" x1="294.5" y1="144.8" x2="302.5" y2="144.8"/>
+<text class="c-val" x="298.5" y="137.7" text-anchor="middle">158.4k</text>
+<text class="c-axis-lbl" x="298.5" y="346" text-anchor="middle">控制保護</text>
+<text class="c-val-muted" x="298.5" y="359" text-anchor="middle">1286M·1.72G/s</text>
+<rect x="347.5" y="248.1" width="36.0" height="81.9" rx="3" fill="#7c3aed" fill-opacity="0.88"/>
+<line class="c-whisker" x1="365.5" y1="245.4" x2="365.5" y2="251.5"/><line class="c-whisker" x1="361.5" y1="245.4" x2="369.5" y2="245.4"/><line class="c-whisker" x1="361.5" y1="251.5" x2="369.5" y2="251.5"/>
+<text class="c-val" x="365.5" y="240.4" text-anchor="middle">69.4k</text>
+<text class="c-axis-lbl" x="365.5" y="346" text-anchor="middle">檔案分流</text>
+<text class="c-val-muted" x="365.5" y="359" text-anchor="middle">290M·1.28G/s</text>
+<rect x="414.5" y="147.7" width="36.0" height="182.3" rx="3" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="432.5" y1="146.5" x2="432.5" y2="151.2"/><line class="c-whisker" x1="428.5" y1="146.5" x2="436.5" y2="146.5"/><line class="c-whisker" x1="428.5" y1="151.2" x2="436.5" y2="151.2"/>
+<text class="c-val" x="432.5" y="141.5" text-anchor="middle">154.5k</text>
+<text class="c-axis-lbl" x="432.5" y="346" text-anchor="middle">正交雙機制</text>
+<text class="c-val-muted" x="432.5" y="359" text-anchor="middle">1357M·1.71G/s</text>
+<line class="c-grid" x1="528" y1="310.3" x2="896" y2="310.3"/>
+<text class="c-tick" x="522" y="313.8" text-anchor="end">-10%</text>
+<line class="c-grid" x1="528" y1="261.2" x2="896" y2="261.2"/>
+<text class="c-tick" x="522" y="264.7" text-anchor="end">-5%</text>
+<line class="c-axis" x1="528" y1="212.0" x2="896" y2="212.0"/>
+<text class="c-tick" x="522" y="215.5" text-anchor="end">+0%</text>
+<line class="c-grid" x1="528" y1="162.8" x2="896" y2="162.8"/>
+<text class="c-tick" x="522" y="166.3" text-anchor="end">+5%</text>
+<line class="c-grid" x1="528" y1="113.7" x2="896" y2="113.7"/>
+<text class="c-tick" x="522" y="117.2" text-anchor="end">+10%</text>
+<text class="c-axis-lbl" x="589.3" y="346" text-anchor="middle">Redis 純匿名</text>
+<text class="c-val-muted" x="589.3" y="359" text-anchor="middle">vs 原版</text>
+<rect x="549.3" y="197.0" width="24.0" height="15.0" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="561.3" y="193.0" text-anchor="middle">+1.5%</text>
+<rect x="577.3" y="203.8" width="24.0" height="8.2" rx="2.5" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="589.3" y="199.8" text-anchor="middle">+0.8%</text>
+<rect x="605.3" y="198.7" width="24.0" height="13.3" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="617.3" y="194.7" text-anchor="middle">+1.3%</text>
+<text class="c-axis-lbl" x="712.0" y="346" text-anchor="middle">LevelDB GET*</text>
+<text class="c-val-muted" x="712.0" y="359" text-anchor="middle">vs 感測修復</text>
+<rect x="672.0" y="199.7" width="24.0" height="12.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="684.0" y="195.7" text-anchor="middle">+1.3%</text>
+<rect x="700.0" y="212.0" width="24.0" height="29.5" rx="2.5" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="712.0" y="251.5" text-anchor="middle">-3.0%</text>
+<rect x="728.0" y="212.0" width="24.0" height="41.6" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="740.0" y="263.6" text-anchor="middle">-4.2%</text>
+<text class="c-axis-lbl" x="834.7" y="346" text-anchor="middle">LevelDB 混掃*</text>
+<text class="c-val-muted" x="834.7" y="359" text-anchor="middle">vs 感測修復</text>
+<rect x="794.7" y="211.9" width="24.0" height="1.0" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="806.7" y="207.9" text-anchor="middle">+0.0%</text>
+<rect x="822.7" y="212.0" width="24.0" height="38.3" rx="2.5" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="834.7" y="260.3" text-anchor="middle">-3.9%</text>
+<rect x="850.7" y="212.0" width="24.0" height="43.5" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="862.7" y="265.5" text-anchor="middle">-4.4%</text>
+<text class="c-note" x="28" y="388">資料來源：results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv（72 筆 ok，0 OOM，8 核 nosmt 實體機，8 GiB NVMe swapfile，zswap=N）。</text>
+<text class="c-note" x="28" y="405">*LevelDB（ycsb_c_solo / ycsb_get_scan）因 6.17-base 首輪 r1 處於冷碟高速窗口（1,089–1,140 MB/s），故 6.17-p3v5b 以同開機穩態感測修復（810–919 MB/s）為對照基準。</text>
+</svg>
+
+          </div>
+          <p class="chart-caption">在 2 GiB Redis 混載 4 GiB 循序掃描時，控制保護與正交雙機制同步把 Redis 吞吐救回 4.81×／4.69×、p99 由 365.6 us 壓低至 89.7／107.0 us、掃描速率反升 +28%，且正交雙機制將換出峰值壓低 45%；純匿名與 LevelDB 控制保護全程零退步，檔案分流於 pread LevelDB 有 -3.0%..−4.4% 小幅成本。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>左圖下排標註為結束常駐匿名（MiB）與檔案掃描速率（GB/s）；傳統 LRU 在純單次掃描表現優秀（171.3k），但在循環 LLM（Exp 5）與雙熱集混載表現顯著落後。</p>
+        </article>
+        </div>
+      </details>
+      <div class="rendered-md">
+<h1 id="checkpoint-5exp-6-llm-redis-ycsb-leveldb">Checkpoint 5｜Exp 6 實體機非 LLM 真實應用評估（Redis 與 YCSB LevelDB）<a class="headerlink" href="#checkpoint-5exp-6-llm-redis-ycsb-leveldb" title="Permanent link">#</a></h1>
+<ul>
+<li><strong>分析對象</strong>：<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv" target="_blank" rel="noopener noreferrer">runs.csv</a>（72 筆全數 <code>status=ok</code>、零 OOM；4 種工作負載 × 6 種機制 × 3 重複）。</li>
+<li><strong>測試腳本與建置</strong>：<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp6_ycsb_redis/bench_ycsb_redis.py" target="_blank" rel="noopener noreferrer">bench_ycsb_redis.py</a>、<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp5_llamacpp/run_baremetal.sh" target="_blank" rel="noopener noreferrer">run_baremetal.sh</a>（<code>--profile ycsb_redis</code>）。</li>
+<li><strong>硬體與軟體配置</strong>：實體機 8 核心（<code>nosmt</code>）、Kingston KC3000 PCIe 4.0 ×4 NVMe（<code>read_ahead_kb=128</code>）、8 GiB NVMe swapfile（<code>zswap=N</code>）、<code>vm.swappiness=60</code>、<code>memory.swap.max=max</code>、governor <code>powersave</code>、EPP <code>balance_performance</code>；每輪暖機 <code>10 s</code>＋量測 <code>40 s</code>。</li>
+<li><strong>名詞對照原則</strong>：正文使用統一作業系統機制名稱——<strong>傳統 LRU</strong>、<strong>原版 MGLRU</strong>、<strong>感測修復</strong>、<strong>控制保護</strong>、<strong>檔案分流</strong>、<strong>正交雙機制（分流＋控制）</strong>；原始 CSV 識別欄與本地 <code>raw/</code> 統計說明見文末<a href="#appendix">附錄</a>。</li>
+</ul>
+<hr />
+<h2 id="_1">一、核心結論<a class="headerlink" href="#_1" title="Permanent link">#</a></h2>
+<ol>
+<li><strong>Redis 混載循序掃描（<code>redis_plus_filescan</code>）全面重現並驗證跨類別保護效果</strong>：
+   - 在 <code>2 GiB</code> memcg 內，<code>360k</code> 筆鍵值（約 <code>1.49 GiB</code> 匿名工作集，<code>init</code> 後 <code>swap = 0</code>）與 <code>4 GiB</code> 循序 <code>mmap</code> 掃描共存時，<strong>原版 MGLRU</strong> 與<strong>感測修復</strong>將 Redis 匿名頁清洗至僅剩 <strong><code>56–70 MiB</code></strong>（<code>swap</code> 膨脹至 <code>1,479–1,480 MiB</code>、<code>pswpin ≈ 468k–473k</code>），Redis 吞吐跌至 <strong><code>32,925</code> / <code>32,845 ops/s</code></strong>、<code>read p99</code> 惡化至 <strong><code>365.6</code> / <code>372.2 us</code></strong>。
+   - <strong>僅檔案分流</strong>不足以保住熱匿名頁：Redis 常駐僅回復至 <strong><code>290 MiB</code></strong>（<code>69,417 ops/s</code>、<code>p99 = 221.2 us</code>、<code>pswpin = 356k</code>）。
+   - <strong>控制保護</strong>與<strong>正交雙機制</strong>分別將 Redis 救回 <strong><code>158,449</code> ops/s（<code>4.81×</code>）</strong> 與 <strong><code>154,467</code> ops/s（<code>4.69×</code>）</strong>，常駐匿名達 <strong><code>1,286</code> / <code>1,357 MiB</code></strong>、<code>read p99</code> 降至 <strong><code>89.7</code> / <code>107.0 us</code></strong>、<code>pswpin</code> 銳減 <strong><code>95.7%</code> / <code>90.6%</code></strong>；同時因消除對 swap 的 I/O 爭用，檔案循序掃描速率反由 <code>1,332.3 MB/s</code> 提升至 <strong><code>1,716.5</code> / <code>1,708.6 MB/s</code>（<code>+28.8%</code> / <code>+28.2%</code>）</strong>。
+   - 疊加檔案分流後，<strong>正交雙機制</strong>將量測期間換出峰值（<code>memory.swap.peak</code>）壓低至 <strong><code>190.0 MiB [183.3..229.9]</code></strong>（相對<strong>控制保護</strong>的 <code>346.9 MiB [332.0..938.5]</code> 降低約 <code>45%</code>，<code>pswpout</code> 減少 <code>54.4%</code>）。
+   - <strong>對傳統 LRU 的誠實對照</strong>：在此單次冷掃描工作負載上，<strong>傳統 LRU</strong> 雙串列機制本身即不易被一次性循序 <code>mmap</code> 淹沒（<code>171,338 ops/s</code>、<code>p99 = 35.9 us</code>、<code>anon = 1,463 MiB</code>）。這反映病態並非所有回收器共有，而是 MGLRU 跨類別回饋迴路在混合掃描下的結構性失衡；相較之下，傳統 LRU 在真實 LLM 循環推論（<a href="checkpoint4.html">CHECKPOINT4_EXP5.md</a>）與雙熱集混載表現顯著落後，而<strong>正交雙機制</strong>把 MGLRU 在 <code>redis_plus_filescan</code> 的缺口幾乎補齊，並同時保留循環推論 <code>3.77×</code> 的優勢。</li>
+<li><strong>純匿名過度受限情境（<code>redis_zipf_solo</code>）零退步</strong>：
+   - <code>1M</code> 筆鍵值（約 <code>4.1–4.2 GiB</code> RSS）運行於 <code>2 GiB</code> memcg（純匿名換入／換出，檔案頁僅 <code>1 MiB</code>）。<strong>控制保護</strong>（<code>106,270 ops/s</code>，<code>1.02×</code>）與<strong>正交雙機制</strong>（<code>106,080 ops/s</code>，<code>1.01×</code>）相較<strong>原版 MGLRU</strong>（<code>104,668 ops/s</code>）完全無退步，<code>p99</code> 同為 <code>136.8–137.4 us</code>，非飢餓前置條件正確退出。</li>
+<li><strong>唯讀／讀掃描 LevelDB（<code>ycsb_c_solo</code> 與 <code>ycsb_get_scan</code>）受跨開機 NVMe 穩態漂移影響，同開機內控對照顯示控制層零回歸、檔案分流有 <code>-3.0%</code> 至 <code>-4.4%</code> 小幅成本</strong>：
+   - 第一階段開機（<code>6.17-base</code>）首輪 <code>r1</code> 處於 NVMe 冷碟高速窗口（<code>1,089–1,140 MB/s</code>），隨累積讀取升溫至第 3 輪 <code>r3</code> 收斂到 <code>840–908 MB/s</code> 穩態平台（<code>base</code> 由 <code>5,137</code> 降至 <code>3,682.4 ops/s</code>）；第二階段開機（<code>6.17-p3v5b</code>）全部 48 筆皆穩定落在相同的 <strong><code>810–919 MB/s</code></strong> 平台。
+   - 因此跨開機直接拿 <code>median(6.17-p3v5b) / median(6.17-base)</code> 會被 <code>r1</code> 暫態扭曲。在同一次穩態開機（<code>6.17-p3v5b</code>）內以<strong>感測修復</strong>為基準：<strong>控制保護</strong>在兩項 LevelDB 負載達成 <strong><code>+1.3%</code> 與 <code>0.0%</code></strong>（零退步且減少 <code>pswpin</code>）；<strong>檔案分流</strong>與<strong>正交雙機制</strong>則出現 <strong><code>-3.0%</code> 至 <code>-4.4%</code></strong> 小幅吞吐下降，方向與 Exp 4 <code>zipf_file_solo_pread</code>（<code>-13.2%</code>）一致，源自 LevelDB SSTable 透過 <code>pread</code> 進行的 Zipfian 點查詢受低保留插入影響。</li>
+</ol>
+<hr />
+<h2 id="n3-minmax">二、工作負載規格與完整量化數據（<code>n=3</code>／組，中位數與 <code>[min..max]</code>）<a class="headerlink" href="#n3-minmax" title="Permanent link">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>工作負載</th>
+<th>Memcg 上限</th>
+<th>工作集與執行緒配置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ycsb_c_solo</code></td>
+<td><code>4 GiB</code></td>
+<td><code>109 GiB</code> LevelDB（57,906 份 SSTable proxy），<code>100%</code> Zipfian（<code>0.99</code>）點讀取，4 執行緒綁 CPU <code>0–5</code></td>
+</tr>
+<tr>
+<td><code>ycsb_get_scan</code></td>
+<td><code>4 GiB</code></td>
+<td>同上 LevelDB，<code>95%</code> Zipfian（<code>0.99</code>）GET ＋ <code>5%</code> SCAN（<code>scan_length=10000</code>），4 執行緒綁 CPU <code>0–5</code></td>
+</tr>
+<tr>
+<td><code>redis_zipf_solo</code></td>
+<td><code>2 GiB</code></td>
+<td><code>redis-server</code>（<code>1M</code> × <code>4088 B</code>，約 <code>4.1–4.2 GiB</code> RSS）綁 CPU <code>0–1</code>（<code>THP=never</code>）；cgroup 外 <code>run_redis</code> 4 執行緒（<code>Zipfian 0.96</code>）綁 CPU <code>2–5</code></td>
+</tr>
+<tr>
+<td><code>redis_plus_filescan</code></td>
+<td><code>2 GiB</code></td>
+<td><code>redis-server</code>（<code>360k</code> × <code>4088 B</code>，暖載後約 <code>1,489–1,490 MiB</code>、<code>swap=0</code>）綁 CPU <code>0–1</code> ＋ 同 memcg 內 <code>4 GiB</code> 循序 <code>mmap</code> 掃描（<code>loopread_steady</code>）綁 CPU <code>6</code> ＋ cgroup 外 <code>run_redis</code>（<code>Zipfian 0.99</code>）綁 CPU <code>2–5</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="21-redis_plus_filescan2-gib-memcgredis-4-gib-mmap">2.1 <code>redis_plus_filescan</code>（核心混載測試：<code>2 GiB</code> memcg，Redis ＋ <code>4 GiB</code> 循序 <code>mmap</code> 掃描）<a class="headerlink" href="#21-redis_plus_filescan2-gib-memcgredis-4-gib-mmap" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>機制</th>
+<th style="text-align: right;">Redis 吞吐（<code>ops/s</code>）</th>
+<th style="text-align: right;">相對原版</th>
+<th style="text-align: right;"><code>read avg</code> / <code>p99</code>（<code>us</code>）</th>
+<th style="text-align: right;">檔案掃描（<code>MB/s</code>）</th>
+<th style="text-align: right;"><code>pswpin</code> / <code>pswpout</code></th>
+<th style="text-align: right;"><code>io_rbytes</code>（MiB）</th>
+<th style="text-align: right;">結束 A/F/S（MiB）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>傳統 LRU</strong></td>
+<td style="text-align: right;"><code>171,338</code> <code>[170.0k..172.1k]</code></td>
+<td style="text-align: right;"><code>5.20×</code></td>
+<td style="text-align: right;"><code>23.14</code> / <code>35.9</code></td>
+<td style="text-align: right;"><code>1,956.6</code> <code>[1861..2444]</code></td>
+<td style="text-align: right;"><code>1,876</code> / <code>65</code></td>
+<td style="text-align: right;"><code>78,308</code></td>
+<td style="text-align: right;"><code>1,463</code> / <code>564</code> / <code>39</code></td>
+</tr>
+<tr>
+<td><strong>原版 MGLRU</strong></td>
+<td style="text-align: right;"><code>32,925</code> <code>[32.0k..33.1k]</code></td>
+<td style="text-align: right;"><code>1.00×</code></td>
+<td style="text-align: right;"><code>121.28</code> / <code>365.6</code></td>
+<td style="text-align: right;"><code>1,332.3</code> <code>[1274..1347]</code></td>
+<td style="text-align: right;"><code>468,163</code> / <code>3,328</code></td>
+<td style="text-align: right;"><code>42,243</code></td>
+<td style="text-align: right;"><code>70</code> / <code>1,957</code> / <code>1,479</code></td>
+</tr>
+<tr>
+<td><strong>感測修復</strong></td>
+<td style="text-align: right;"><code>32,845</code> <code>[32.2k..34.8k]</code></td>
+<td style="text-align: right;"><code>1.00×</code></td>
+<td style="text-align: right;"><code>121.58</code> / <code>372.2</code></td>
+<td style="text-align: right;"><code>1,340.3</code> <code>[1314..1367]</code></td>
+<td style="text-align: right;"><code>472,560</code> / <code>3,263</code></td>
+<td style="text-align: right;"><code>42,995</code></td>
+<td style="text-align: right;"><code>56</code> / <code>1,970</code> / <code>1,480</code></td>
+</tr>
+<tr>
+<td><strong>控制保護</strong></td>
+<td style="text-align: right;"><strong><code>158,449</code></strong> <code>[157.0k..158.7k]</code></td>
+<td style="text-align: right;"><strong><code>4.81×</code></strong></td>
+<td style="text-align: right;"><strong><code>25.03</code></strong> / <strong><code>89.7</code></strong></td>
+<td style="text-align: right;"><strong><code>1,716.5</code></strong> <code>[1689..1732]</code></td>
+<td style="text-align: right;"><strong><code>20,127</code></strong> / <code>46,629</code></td>
+<td style="text-align: right;"><code>68,767</code></td>
+<td style="text-align: right;"><code>1,286</code> / <code>650</code> / <code>321</code></td>
+</tr>
+<tr>
+<td><strong>檔案分流</strong></td>
+<td style="text-align: right;"><code>69,417</code> <code>[66.5k..71.7k]</code></td>
+<td style="text-align: right;"><code>2.11×</code></td>
+<td style="text-align: right;"><code>57.41</code> / <code>221.2</code></td>
+<td style="text-align: right;"><code>1,276.0</code> <code>[1244..1308]</code></td>
+<td style="text-align: right;"><code>356,417</code> / <code>4,464</code></td>
+<td style="text-align: right;"><code>33,261</code></td>
+<td style="text-align: right;"><code>290</code> / <code>1,737</code> / <code>1,455</code></td>
+</tr>
+<tr>
+<td><strong>正交雙機制</strong></td>
+<td style="text-align: right;"><strong><code>154,467</code></strong> <code>[151.5k..155.5k]</code></td>
+<td style="text-align: right;"><strong><code>4.69×</code></strong></td>
+<td style="text-align: right;"><strong><code>25.66</code></strong> / <strong><code>107.0</code></strong></td>
+<td style="text-align: right;"><strong><code>1,708.6</code></strong> <code>[1623..1711]</code></td>
+<td style="text-align: right;"><code>43,879</code> / <strong><code>21,241</code></strong></td>
+<td style="text-align: right;"><code>67,839</code></td>
+<td style="text-align: right;"><strong><code>1,357</code></strong> / <code>654</code> / <strong><code>189</code></strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>為何控制保護同時加速檔案掃描？</strong>：<code>base</code>／<code>0006</code> 並非沒把記憶體分給檔案（結束時檔案快取佔 <code>1,957–1,970 MiB</code>），但 Redis 被換出後每次 GET 都要觸發同步 <code>pswpin</code>（<code>468k–473k</code> 次、相當於約 <code>1.8 GiB</code> 隨機 4 KiB swap-in 爭用同顆 NVMe 佇列），且整個 cgroup 因 Redis 阻塞導致整體掃描節奏反受拖累；開啟控制保護後 <code>pswpin</code> 降逾 <code>90%</code>，NVMe 頻寬完整釋放給循序讀取，使掃描速率躍升 <code>+28%</code>（<code>io_rbytes</code> 由 <code>42.2 GiB</code> 升至 <code>67.8–68.8 GiB</code>）。</li>
+<li><strong>檔案分流在 Redis 混載的互補角色</strong>：單靠<strong>檔案分流</strong>雖比原版提升 <code>2.11×</code>，但隨掃描推進仍將 Redis 匿名常駐洗到僅 <code>240–325 MiB</code>（<code>swap = 1,447–1,465 MiB</code>）。加上控制層構成<strong>正交雙機制</strong>後，不僅穩定維持 <code>1,357 MiB</code> 匿名常駐，更使 <code>memory.swap.peak</code> 維持在 <strong><code>183.3–229.9 MiB</code></strong>，避免<strong>控制保護</strong>首輪曾出現的 <strong><code>938.5 MiB</code></strong> 暫態換出尖峰。</li>
+</ul>
+<h3 id="22-redis_zipf_solo2-gib-memcg-4142-gib-redis">2.2 <code>redis_zipf_solo</code>（純匿名超限測試：<code>2 GiB</code> memcg，約 <code>4.1–4.2 GiB</code> Redis）<a class="headerlink" href="#22-redis_zipf_solo2-gib-memcg-4142-gib-redis" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>機制</th>
+<th style="text-align: right;">Redis 吞吐（<code>ops/s</code>）</th>
+<th style="text-align: right;">相對原版</th>
+<th style="text-align: right;"><code>read avg</code> / <code>p99</code>（<code>us</code>）</th>
+<th style="text-align: right;"><code>pswpin</code> / <code>pswpout</code></th>
+<th style="text-align: right;"><code>io_r</code> / <code>io_w</code>（MiB）</th>
+<th style="text-align: right;">結束 A/F/S（MiB）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>傳統 LRU</strong></td>
+<td style="text-align: right;"><code>114,051</code> <code>[114.0k..114.1k]</code></td>
+<td style="text-align: right;"><code>1.09×</code></td>
+<td style="text-align: right;"><code>34.84</code> / <code>135.5</code></td>
+<td style="text-align: right;"><code>232,517</code> / <code>234,286</code></td>
+<td style="text-align: right;"><code>908</code> / <code>915</code></td>
+<td style="text-align: right;"><code>2,030</code> / <code>1</code> / <code>3,384</code></td>
+</tr>
+<tr>
+<td><strong>原版 MGLRU</strong></td>
+<td style="text-align: right;"><code>104,668</code> <code>[101.9k..105.9k]</code></td>
+<td style="text-align: right;"><code>1.00×</code></td>
+<td style="text-align: right;"><code>37.99</code> / <code>137.4</code></td>
+<td style="text-align: right;"><code>262,671</code> / <code>217,073</code></td>
+<td style="text-align: right;"><code>1,026</code> / <code>848</code></td>
+<td style="text-align: right;"><code>2,034</code> / <code>1</code> / <code>3,328</code></td>
+</tr>
+<tr>
+<td><strong>感測修復</strong></td>
+<td style="text-align: right;"><code>106,123</code> <code>[105.3k..106.1k]</code></td>
+<td style="text-align: right;"><code>1.01×</code></td>
+<td style="text-align: right;"><code>37.47</code> / <code>136.8</code></td>
+<td style="text-align: right;"><code>265,303</code> / <code>217,457</code></td>
+<td style="text-align: right;"><code>1,036</code> / <code>849</code></td>
+<td style="text-align: right;"><code>2,034</code> / <code>1</code> / <code>3,334</code></td>
+</tr>
+<tr>
+<td><strong>控制保護</strong></td>
+<td style="text-align: right;"><code>106,270</code> <code>[105.3k..106.6k]</code></td>
+<td style="text-align: right;"><code>1.02×</code></td>
+<td style="text-align: right;"><code>37.41</code> / <code>137.1</code></td>
+<td style="text-align: right;"><code>263,190</code> / <code>218,221</code></td>
+<td style="text-align: right;"><code>1,029</code> / <code>852</code></td>
+<td style="text-align: right;"><code>2,034</code> / <code>1</code> / <code>3,339</code></td>
+</tr>
+<tr>
+<td><strong>檔案分流</strong></td>
+<td style="text-align: right;"><code>105,537</code> <code>[104.2k..105.9k]</code></td>
+<td style="text-align: right;"><code>1.01×</code></td>
+<td style="text-align: right;"><code>37.67</code> / <code>137.1</code></td>
+<td style="text-align: right;"><code>263,421</code> / <code>216,633</code></td>
+<td style="text-align: right;"><code>1,029</code> / <code>846</code></td>
+<td style="text-align: right;"><code>2,034</code> / <code>1</code> / <code>3,331</code></td>
+</tr>
+<tr>
+<td><strong>正交雙機制</strong></td>
+<td style="text-align: right;"><code>106,080</code> <code>[105.8k..106.1k]</code></td>
+<td style="text-align: right;"><code>1.01×</code></td>
+<td style="text-align: right;"><code>37.48</code> / <code>136.8</code></td>
+<td style="text-align: right;"><code>264,986</code> / <code>217,464</code></td>
+<td style="text-align: right;"><code>1,036</code> / <code>849</code></td>
+<td style="text-align: right;"><code>2,035</code> / <code>1</code> / <code>3,334</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="23-ycsb_c_solo-ycsb_get_scanleveldb-4-gib-memcg109-gib">2.3 <code>ycsb_c_solo</code> 與 <code>ycsb_get_scan</code>（LevelDB <code>4 GiB</code> memcg，<code>109 GiB</code> 資料庫）<a class="headerlink" href="#23-ycsb_c_solo-ycsb_get_scanleveldb-4-gib-memcg109-gib" title="Permanent link">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>工作負載</th>
+<th>機制</th>
+<th style="text-align: right;">總吞吐（<code>ops/s</code>）</th>
+<th style="text-align: right;">相對同開機基線＊</th>
+<th style="text-align: right;"><code>read avg</code> / <code>p99</code>（<code>us</code>）</th>
+<th><code>scan</code>（<code>ops/s</code> / <code>p99 us</code>）</th>
+<th style="text-align: right;"><code>pswpin</code></th>
+<th style="text-align: right;"><code>io_rbytes</code>（MiB）</th>
+<th style="text-align: right;">結束 A/F/S（MiB）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>ycsb_c_solo</code></strong></td>
+<td>傳統 LRU</td>
+<td style="text-align: right;"><code>4,429.6</code> <code>[4,242..6,137]</code></td>
+<td style="text-align: right;"><code>1.12×</code> (vs 原版)</td>
+<td style="text-align: right;"><code>901.9</code> / <code>21,798</code></td>
+<td>—</td>
+<td style="text-align: right;"><code>0</code></td>
+<td style="text-align: right;"><code>34,047</code></td>
+<td style="text-align: right;"><code>351</code> / <code>3,601</code> / <code>46</code></td>
+</tr>
+<tr>
+<td></td>
+<td>原版 MGLRU</td>
+<td style="text-align: right;"><code>3,963.3</code> <code>[3,682..5,137]</code></td>
+<td style="text-align: right;"><code>1.00×</code></td>
+<td style="text-align: right;"><code>1,008.1</code> / <code>21,992</code></td>
+<td>—</td>
+<td style="text-align: right;"><code>5,815</code></td>
+<td style="text-align: right;"><code>36,084</code></td>
+<td style="text-align: right;"><code>82</code> / <code>3,872</code> / <code>338</code></td>
+</tr>
+<tr>
+<td></td>
+<td>感測修復</td>
+<td style="text-align: right;"><code>3,630.7</code> <code>[3,625..3,682]</code></td>
+<td style="text-align: right;"><code>1.00×</code> (同開機基線)</td>
+<td style="text-align: right;"><code>1,100.5</code> / <code>22,087</code></td>
+<td>—</td>
+<td style="text-align: right;"><code>6,764</code></td>
+<td style="text-align: right;"><code>33,486</code></td>
+<td style="text-align: right;"><code>82</code> / <code>3,873</code> / <code>337</code></td>
+</tr>
+<tr>
+<td></td>
+<td>控制保護</td>
+<td style="text-align: right;"><code>3,676.3</code> <code>[3,628..3,703]</code></td>
+<td style="text-align: right;"><strong><code>1.01×</code> (<code>+1.3%</code>)</strong></td>
+<td style="text-align: right;"><code>1,086.8</code> / <code>21,995</code></td>
+<td>—</td>
+<td style="text-align: right;"><code>5,151</code></td>
+<td style="text-align: right;"><code>33,702</code></td>
+<td style="text-align: right;"><code>82</code> / <code>3,871</code> / <code>335</code></td>
+</tr>
+<tr>
+<td></td>
+<td>檔案分流</td>
+<td style="text-align: right;"><code>3,521.9</code> <code>[3,387..3,523]</code></td>
+<td style="text-align: right;"><code>0.97×</code> (<code>-3.0%</code>)</td>
+<td style="text-align: right;"><code>1,134.1</code> / <code>22,103</code></td>
+<td>—</td>
+<td style="text-align: right;"><code>3,367</code></td>
+<td style="text-align: right;"><code>33,000</code></td>
+<td style="text-align: right;"><code>82</code> / <code>3,871</code> / <code>337</code></td>
+</tr>
+<tr>
+<td></td>
+<td>正交雙機制</td>
+<td style="text-align: right;"><code>3,477.1</code> <code>[3,477..3,535]</code></td>
+<td style="text-align: right;"><code>0.96×</code> (<code>-4.2%</code>)</td>
+<td style="text-align: right;"><code>1,148.7</code> / <code>22,045</code></td>
+<td>—</td>
+<td style="text-align: right;"><code>4,450</code></td>
+<td style="text-align: right;"><code>33,108</code></td>
+<td style="text-align: right;"><code>85</code> / <code>3,867</code> / <code>323</code></td>
+</tr>
+<tr>
+<td><strong><code>ycsb_get_scan</code></strong></td>
+<td>傳統 LRU</td>
+<td style="text-align: right;"><code>3,527.2</code> <code>[3,072..4,266]</code></td>
+<td style="text-align: right;"><code>1.18×</code> (vs 原版)</td>
+<td style="text-align: right;"><code>886.0</code> / <code>21,928</code></td>
+<td><code>145.3</code> / <code>28,989</code></td>
+<td style="text-align: right;"><code>0</code></td>
+<td style="text-align: right;"><code>39,557</code></td>
+<td style="text-align: right;"><code>332</code> / <code>3,625</code> / <code>68</code></td>
+</tr>
+<tr>
+<td></td>
+<td>原版 MGLRU</td>
+<td style="text-align: right;"><code>2,997.6</code> <code>[2,628..3,341]</code></td>
+<td style="text-align: right;"><code>1.00×</code></td>
+<td style="text-align: right;"><code>1,048.7</code> / <code>22,349</code></td>
+<td><code>140.2</code> / <code>29,179</code></td>
+<td style="text-align: right;"><code>7,738</code></td>
+<td style="text-align: right;"><code>40,064</code></td>
+<td style="text-align: right;"><code>81</code> / <code>3,880</code> / <code>337</code></td>
+</tr>
+<tr>
+<td></td>
+<td>感測修復</td>
+<td style="text-align: right;"><code>2,624.7</code> <code>[2,623..2,633]</code></td>
+<td style="text-align: right;"><code>1.00×</code> (同開機基線)</td>
+<td style="text-align: right;"><code>1,202.3</code> / <code>22,288</code></td>
+<td><code>132.3</code> / <code>29,373</code></td>
+<td style="text-align: right;"><code>11,177</code></td>
+<td style="text-align: right;"><code>36,464</code></td>
+<td style="text-align: right;"><code>80</code> / <code>3,876</code> / <code>341</code></td>
+</tr>
+<tr>
+<td></td>
+<td>控制保護</td>
+<td style="text-align: right;"><code>2,625.0</code> <code>[2,453..2,665]</code></td>
+<td style="text-align: right;"><strong><code>1.00×</code> (<code>0.0%</code>)</strong></td>
+<td style="text-align: right;"><code>1,202.2</code> / <code>22,242</code></td>
+<td><code>132.2</code> / <code>29,442</code></td>
+<td style="text-align: right;"><code>7,123</code></td>
+<td style="text-align: right;"><code>36,674</code></td>
+<td style="text-align: right;"><code>81</code> / <code>3,880</code> / <code>335</code></td>
+</tr>
+<tr>
+<td></td>
+<td>檔案分流</td>
+<td style="text-align: right;"><code>2,522.6</code> <code>[2,391..2,528]</code></td>
+<td style="text-align: right;"><code>0.96×</code> (<code>-3.9%</code>)</td>
+<td style="text-align: right;"><code>1,252.0</code> / <code>22,254</code></td>
+<td><code>129.5</code> / <code>29,533</code></td>
+<td style="text-align: right;"><code>3,805</code></td>
+<td style="text-align: right;"><code>36,068</code></td>
+<td style="text-align: right;"><code>79</code> / <code>3,881</code> / <code>331</code></td>
+</tr>
+<tr>
+<td></td>
+<td>正交雙機制</td>
+<td style="text-align: right;"><code>2,508.5</code> <code>[2,339..2,536]</code></td>
+<td style="text-align: right;"><code>0.96×</code> (<code>-4.4%</code>)</td>
+<td style="text-align: right;"><code>1,259.6</code> / <code>22,359</code></td>
+<td><code>128.6</code> / <code>29,540</code></td>
+<td style="text-align: right;"><code>1,291</code></td>
+<td style="text-align: right;"><code>36,044</code></td>
+<td style="text-align: right;"><code>85</code> / <code>3,874</code> / <code>325</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>＊註：<code>6.17-base</code> 與 <code>6.17-p3v5b</code> 分屬兩次開機；因第一階段開機 <code>r1</code> 遭遇冷碟高速窗口（見第三節），上表將 <code>6.17-p3v5b</code> 四臂與同開機的<strong>感測修復</strong>比較，而<strong>傳統 LRU</strong> 與<strong>原版 MGLRU</strong> 則互為同開機對照。</p>
+<hr />
+<h2 id="leveldb-nvme-lru">三、LevelDB 跨開機 NVMe 穩態漂移查證與傳統 LRU 對照<a class="headerlink" href="#leveldb-nvme-lru" title="Permanent link">#</a></h2>
+<p>依本地 <code>raw/</code> 內的 <code>meta.json</code> 與 <code>io.stat.{before,after}</code> 還原兩次開機的時間序，確認所有 <code>ycsb_c_solo</code> 與 <code>ycsb_get_scan</code> 的 <code>ops/s</code> 差異幾乎完全受當輪實測 NVMe 讀取速率主導（每輪平均讀取 I/O 大小皆穩定為 <code>73.0–84.9 KiB</code>）：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>開機階段</th>
+<th>工作負載</th>
+<th>重複輪次</th>
+<th>機制</th>
+<th style="text-align: right;">實測 <code>ops/s</code></th>
+<th style="text-align: right;">NVMe 讀取量 / 實測頻寬</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Phase 1 (<code>6.17-base</code>)</td>
+<td><code>ycsb_c_solo</code></td>
+<td><code>r1</code></td>
+<td>傳統 LRU / 原版 MGLRU</td>
+<td style="text-align: right;"><code>6,137.4</code> / <code>5,137.3</code></td>
+<td style="text-align: right;"><code>44.3</code> / <code>44.5 GiB</code>（<code>1,108</code> / <code>1,112 MB/s</code>）</td>
+<td>冷開機初始 SLC／溫控高速期</td>
+</tr>
+<tr>
+<td>Phase 1 (<code>6.17-base</code>)</td>
+<td><code>ycsb_get_scan</code></td>
+<td><code>r1</code></td>
+<td>傳統 LRU / 原版 MGLRU</td>
+<td style="text-align: right;"><code>4,265.9</code> / <code>3,340.8</code></td>
+<td style="text-align: right;"><code>45.6</code> / <code>43.6 GiB</code>（<code>1,140</code> / <code>1,089 MB/s</code>）</td>
+<td>同上</td>
+</tr>
+<tr>
+<td>Phase 1 (<code>6.17-base</code>)</td>
+<td><code>ycsb_c_solo</code></td>
+<td><code>r2</code></td>
+<td>原版 MGLRU / 傳統 LRU</td>
+<td style="text-align: right;"><code>3,963.3</code> / <code>4,242.3</code></td>
+<td style="text-align: right;"><code>36.1</code> / <code>33.4 GiB</code>（<code>902</code> / <code>835 MB/s</code>）</td>
+<td>進入穩態</td>
+</tr>
+<tr>
+<td>Phase 1 (<code>6.17-base</code>)</td>
+<td><code>ycsb_c_solo</code></td>
+<td><code>r3</code></td>
+<td>傳統 LRU / 原版 MGLRU</td>
+<td style="text-align: right;"><code>4,429.6</code> / <code>3,682.4</code></td>
+<td style="text-align: right;"><code>34.0</code> / <code>33.6 GiB</code>（<code>851</code> / <code>840 MB/s</code>）</td>
+<td><strong><code>base r3 = 3,682.4</code> 已貼近 Phase 2</strong></td>
+</tr>
+<tr>
+<td>Phase 1 (<code>6.17-base</code>)</td>
+<td><code>ycsb_get_scan</code></td>
+<td><code>r3</code></td>
+<td>傳統 LRU / 原版 MGLRU</td>
+<td style="text-align: right;"><code>3,071.8</code> / <code>2,627.6</code></td>
+<td style="text-align: right;"><code>36.3</code> / <code>36.3 GiB</code>（<code>907</code> / <code>908 MB/s</code>）</td>
+<td><strong><code>base r3 = 2,627.6</code> 與 <code>0006</code> 相等</strong></td>
+</tr>
+<tr>
+<td>Phase 2 (<code>6.17-p3v5b</code>)</td>
+<td><code>ycsb_c_solo</code></td>
+<td><code>r1–r3</code></td>
+<td>感測修復 / 控制保護 / 分流 / 雙機制</td>
+<td style="text-align: right;"><code>3,386.7–3,702.8</code></td>
+<td style="text-align: right;"><code>32.4–33.8 GiB</code>（<code>810–846 MB/s</code>）</td>
+<td>連續跑於穩態平台</td>
+</tr>
+<tr>
+<td>Phase 2 (<code>6.17-p3v5b</code>)</td>
+<td><code>ycsb_get_scan</code></td>
+<td><code>r1–r3</code></td>
+<td>感測修復 / 控制保護 / 分流 / 雙機制</td>
+<td style="text-align: right;"><code>2,339.2–2,665.4</code></td>
+<td style="text-align: right;"><code>34.6–36.7 GiB</code>（<code>865–919 MB/s</code>）</td>
+<td>連續跑於穩態平台</td>
+</tr>
+</tbody>
+</table></div>
+<ol>
+<li><strong>排除跨開機假象後的真實效應</strong>：在穩態 <code>r3</code> 下，<strong>原版 MGLRU</strong>（<code>3,682.4</code> / <code>2,627.6 ops/s</code>）與<strong>感測修復</strong>（<code>3,630.7</code> / <code>2,624.7 ops/s</code>）幾乎一致。<strong>控制保護</strong>維持 <code>3,676.3</code> / <code>2,625.0 ops/s</code>（零退步）；<strong>檔案分流</strong>與<strong>正交雙機制</strong>微幅下降 <code>3.0%–4.4%</code>（對應 <code>io_rbytes</code> 僅差約 <code>1%</code> 的極端冷熱取捨：少許熱門 <code>pread</code> SSTable 頁被低保留插入更快逐出，同時 <code>pswpin</code> 由 <code>6.8k–11.2k</code> 降至 <code>1.3k–4.5k</code>）。</li>
+<li><strong>為何傳統 LRU 在 LevelDB 仍高於 MGLRU 約 <code>16%–20%</code>（<code>r3</code> <code>4,429.6</code> vs <code>3,682.4</code>、<code>3,071.8</code> vs <code>2,627.6</code>）？</strong>：LevelDB 進程含約 <code>330–350 MiB</code> 匿名頁（內建 block cache 與執行期結構）；MGLRU 在大量檔案讀取下把匿名壓至 <code>~80–85 MiB</code>（換出約 <code>335 MiB</code>、<code>pswpin 5k–11k</code>），而<strong>傳統 LRU</strong> 保留了 <strong><code>332–351 MiB</code></strong> 匿名頁（<code>pswpin = 0</code>），維持較高的 LevelDB 應用層快取命中率（讀寫總 I/O 仍略高但吞吐較快）。這屬於 LevelDB 匿名 block cache 較冷（重讀距離長於 MGLRU 預設匿名配額）的特性；本論文之設計目標為保護熱工作集與抑制跨類別顛簸，此差異依實驗事實如實記錄。</li>
+</ol>
+<hr />
+<p><a id="appendix"></a></p>
+<h2 id="_2">附錄：原始組別識別與資料說明<a class="headerlink" href="#_2" title="Permanent link">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>本報告統一名稱</th>
+<th>原始 <code>runs.csv</code> <code>mode</code> / <code>kernel_label</code></th>
+<th>核心版本與開關</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>傳統 LRU</strong></td>
+<td><code>classic_lru</code> / <code>6.17-base</code></td>
+<td>停用 MGLRU（<code>lru_gen/enabled=0</code>）</td>
+</tr>
+<tr>
+<td><strong>原版 MGLRU</strong></td>
+<td><code>base</code> / <code>6.17-base</code></td>
+<td>啟用原版 MGLRU（恢復預設旗標）</td>
+</tr>
+<tr>
+<td><strong>感測修復</strong></td>
+<td><code>0006</code> / <code>6.17-p3v5b</code></td>
+<td>僅感測對帳修復（<code>anon_guard=0</code>, 分流關閉）</td>
+</tr>
+<tr>
+<td><strong>控制保護</strong></td>
+<td><code>0006_p3</code> / <code>6.17-p3v5b</code></td>
+<td>啟用控制層匿名保護（<code>anon_guard=1</code>, 分流關閉）</td>
+</tr>
+<tr>
+<td><strong>檔案分流</strong></td>
+<td><code>split_0006</code> / <code>6.17-p3v5b</code></td>
+<td>凍結版啟用檔案放置分流＋老化解鎖（<code>anon_guard=0</code>）</td>
+</tr>
+<tr>
+<td><strong>正交雙機制</strong></td>
+<td><code>split_0006_p3</code> / <code>6.17-p3v5b</code></td>
+<td>同時啟用檔案放置分流＋老化解鎖＋控制層保護（<code>anon_guard=1</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>資料來源聲明</strong>：表中彙總吞吐、延遲、<code>filescan_mbs</code>、<code>pgmajfault</code>、<code>pswpin</code>、<code>pswpout</code>、<code>io_rbytes</code>、<code>io_wbytes</code> 與結束常駐頁數皆取自已提交之 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv" target="_blank" rel="noopener noreferrer">runs.csv</a>；時間序頻寬、<code>memory.swap.peak</code> 與 <code>memory.swap.current</code> 則取自本地 <code>.gitignore</code> 排除之 <code>results/exp6_ycsb_redis/bm_ycsb_redis_v1/raw/</code> 快照，並於本文明註。</p>
+</blockquote>
+      </div>
+      <pre class="raw-md" hidden><code># Checkpoint 5｜Exp 6 實體機非 LLM 真實應用評估（Redis 與 YCSB LevelDB）
+
+- **分析對象**：[runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv)（72 筆全數 `status=ok`、零 OOM；4 種工作負載 × 6 種機制 × 3 重複）。
+- **測試腳本與建置**：[bench_ycsb_redis.py](file:///home/c8763yee/dynamic-reclaim/exp6_ycsb_redis/bench_ycsb_redis.py)、[run_baremetal.sh](file:///home/c8763yee/dynamic-reclaim/exp5_llamacpp/run_baremetal.sh)（`--profile ycsb_redis`）。
+- **硬體與軟體配置**：實體機 8 核心（`nosmt`）、Kingston KC3000 PCIe 4.0 ×4 NVMe（`read_ahead_kb=128`）、8 GiB NVMe swapfile（`zswap=N`）、`vm.swappiness=60`、`memory.swap.max=max`、governor `powersave`、EPP `balance_performance`；每輪暖機 `10 s`＋量測 `40 s`。
+- **名詞對照原則**：正文使用統一作業系統機制名稱——**傳統 LRU**、**原版 MGLRU**、**感測修復**、**控制保護**、**檔案分流**、**正交雙機制（分流＋控制）**；原始 CSV 識別欄與本地 `raw/` 統計說明見文末[附錄](#appendix)。
+
+---
+
+## 一、核心結論
+
+1. **Redis 混載循序掃描（`redis_plus_filescan`）全面重現並驗證跨類別保護效果**：
+   - 在 `2 GiB` memcg 內，`360k` 筆鍵值（約 `1.49 GiB` 匿名工作集，`init` 後 `swap = 0`）與 `4 GiB` 循序 `mmap` 掃描共存時，**原版 MGLRU** 與**感測修復**將 Redis 匿名頁清洗至僅剩 **`56–70 MiB`**（`swap` 膨脹至 `1,479–1,480 MiB`、`pswpin ≈ 468k–473k`），Redis 吞吐跌至 **`32,925` / `32,845 ops/s`**、`read p99` 惡化至 **`365.6` / `372.2 us`**。
+   - **僅檔案分流**不足以保住熱匿名頁：Redis 常駐僅回復至 **`290 MiB`**（`69,417 ops/s`、`p99 = 221.2 us`、`pswpin = 356k`）。
+   - **控制保護**與**正交雙機制**分別將 Redis 救回 **`158,449` ops/s（`4.81×`）** 與 **`154,467` ops/s（`4.69×`）**，常駐匿名達 **`1,286` / `1,357 MiB`**、`read p99` 降至 **`89.7` / `107.0 us`**、`pswpin` 銳減 **`95.7%` / `90.6%`**；同時因消除對 swap 的 I/O 爭用，檔案循序掃描速率反由 `1,332.3 MB/s` 提升至 **`1,716.5` / `1,708.6 MB/s`（`+28.8%` / `+28.2%`）**。
+   - 疊加檔案分流後，**正交雙機制**將量測期間換出峰值（`memory.swap.peak`）壓低至 **`190.0 MiB [183.3..229.9]`**（相對**控制保護**的 `346.9 MiB [332.0..938.5]` 降低約 `45%`，`pswpout` 減少 `54.4%`）。
+   - **對傳統 LRU 的誠實對照**：在此單次冷掃描工作負載上，**傳統 LRU** 雙串列機制本身即不易被一次性循序 `mmap` 淹沒（`171,338 ops/s`、`p99 = 35.9 us`、`anon = 1,463 MiB`）。這反映病態並非所有回收器共有，而是 MGLRU 跨類別回饋迴路在混合掃描下的結構性失衡；相較之下，傳統 LRU 在真實 LLM 循環推論（[CHECKPOINT4_EXP5.md](file:///home/c8763yee/dynamic-reclaim/analysis/CHECKPOINT4_EXP5.md)）與雙熱集混載表現顯著落後，而**正交雙機制**把 MGLRU 在 `redis_plus_filescan` 的缺口幾乎補齊，並同時保留循環推論 `3.77×` 的優勢。
+2. **純匿名過度受限情境（`redis_zipf_solo`）零退步**：
+   - `1M` 筆鍵值（約 `4.1–4.2 GiB` RSS）運行於 `2 GiB` memcg（純匿名換入／換出，檔案頁僅 `1 MiB`）。**控制保護**（`106,270 ops/s`，`1.02×`）與**正交雙機制**（`106,080 ops/s`，`1.01×`）相較**原版 MGLRU**（`104,668 ops/s`）完全無退步，`p99` 同為 `136.8–137.4 us`，非飢餓前置條件正確退出。
+3. **唯讀／讀掃描 LevelDB（`ycsb_c_solo` 與 `ycsb_get_scan`）受跨開機 NVMe 穩態漂移影響，同開機內控對照顯示控制層零回歸、檔案分流有 `-3.0%` 至 `-4.4%` 小幅成本**：
+   - 第一階段開機（`6.17-base`）首輪 `r1` 處於 NVMe 冷碟高速窗口（`1,089–1,140 MB/s`），隨累積讀取升溫至第 3 輪 `r3` 收斂到 `840–908 MB/s` 穩態平台（`base` 由 `5,137` 降至 `3,682.4 ops/s`）；第二階段開機（`6.17-p3v5b`）全部 48 筆皆穩定落在相同的 **`810–919 MB/s`** 平台。
+   - 因此跨開機直接拿 `median(6.17-p3v5b) / median(6.17-base)` 會被 `r1` 暫態扭曲。在同一次穩態開機（`6.17-p3v5b`）內以**感測修復**為基準：**控制保護**在兩項 LevelDB 負載達成 **`+1.3%` 與 `0.0%`**（零退步且減少 `pswpin`）；**檔案分流**與**正交雙機制**則出現 **`-3.0%` 至 `-4.4%`** 小幅吞吐下降，方向與 Exp 4 `zipf_file_solo_pread`（`-13.2%`）一致，源自 LevelDB SSTable 透過 `pread` 進行的 Zipfian 點查詢受低保留插入影響。
+
+---
+
+## 二、工作負載規格與完整量化數據（`n=3`／組，中位數與 `[min..max]`）
+
+| 工作負載 | Memcg 上限 | 工作集與執行緒配置 |
+|---|---|---|
+| `ycsb_c_solo` | `4 GiB` | `109 GiB` LevelDB（57,906 份 SSTable proxy），`100%` Zipfian（`0.99`）點讀取，4 執行緒綁 CPU `0–5` |
+| `ycsb_get_scan` | `4 GiB` | 同上 LevelDB，`95%` Zipfian（`0.99`）GET ＋ `5%` SCAN（`scan_length=10000`），4 執行緒綁 CPU `0–5` |
+| `redis_zipf_solo` | `2 GiB` | `redis-server`（`1M` × `4088 B`，約 `4.1–4.2 GiB` RSS）綁 CPU `0–1`（`THP=never`）；cgroup 外 `run_redis` 4 執行緒（`Zipfian 0.96`）綁 CPU `2–5` |
+| `redis_plus_filescan` | `2 GiB` | `redis-server`（`360k` × `4088 B`，暖載後約 `1,489–1,490 MiB`、`swap=0`）綁 CPU `0–1` ＋ 同 memcg 內 `4 GiB` 循序 `mmap` 掃描（`loopread_steady`）綁 CPU `6` ＋ cgroup 外 `run_redis`（`Zipfian 0.99`）綁 CPU `2–5` |
+
+### 2.1 `redis_plus_filescan`（核心混載測試：`2 GiB` memcg，Redis ＋ `4 GiB` 循序 `mmap` 掃描）
+
+| 機制 | Redis 吞吐（`ops/s`） | 相對原版 | `read avg` / `p99`（`us`） | 檔案掃描（`MB/s`） | `pswpin` / `pswpout` | `io_rbytes`（MiB） | 結束 A/F/S（MiB） |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **傳統 LRU** | `171,338` `[170.0k..172.1k]` | `5.20×` | `23.14` / `35.9` | `1,956.6` `[1861..2444]` | `1,876` / `65` | `78,308` | `1,463` / `564` / `39` |
+| **原版 MGLRU** | `32,925` `[32.0k..33.1k]` | `1.00×` | `121.28` / `365.6` | `1,332.3` `[1274..1347]` | `468,163` / `3,328` | `42,243` | `70` / `1,957` / `1,479` |
+| **感測修復** | `32,845` `[32.2k..34.8k]` | `1.00×` | `121.58` / `372.2` | `1,340.3` `[1314..1367]` | `472,560` / `3,263` | `42,995` | `56` / `1,970` / `1,480` |
+| **控制保護** | **`158,449`** `[157.0k..158.7k]` | **`4.81×`** | **`25.03`** / **`89.7`** | **`1,716.5`** `[1689..1732]` | **`20,127`** / `46,629` | `68,767` | `1,286` / `650` / `321` |
+| **檔案分流** | `69,417` `[66.5k..71.7k]` | `2.11×` | `57.41` / `221.2` | `1,276.0` `[1244..1308]` | `356,417` / `4,464` | `33,261` | `290` / `1,737` / `1,455` |
+| **正交雙機制** | **`154,467`** `[151.5k..155.5k]` | **`4.69×`** | **`25.66`** / **`107.0`** | **`1,708.6`** `[1623..1711]` | `43,879` / **`21,241`** | `67,839` | **`1,357`** / `654` / **`189`** |
+
+- **為何控制保護同時加速檔案掃描？**：`base`／`0006` 並非沒把記憶體分給檔案（結束時檔案快取佔 `1,957–1,970 MiB`），但 Redis 被換出後每次 GET 都要觸發同步 `pswpin`（`468k–473k` 次、相當於約 `1.8 GiB` 隨機 4 KiB swap-in 爭用同顆 NVMe 佇列），且整個 cgroup 因 Redis 阻塞導致整體掃描節奏反受拖累；開啟控制保護後 `pswpin` 降逾 `90%`，NVMe 頻寬完整釋放給循序讀取，使掃描速率躍升 `+28%`（`io_rbytes` 由 `42.2 GiB` 升至 `67.8–68.8 GiB`）。
+- **檔案分流在 Redis 混載的互補角色**：單靠**檔案分流**雖比原版提升 `2.11×`，但隨掃描推進仍將 Redis 匿名常駐洗到僅 `240–325 MiB`（`swap = 1,447–1,465 MiB`）。加上控制層構成**正交雙機制**後，不僅穩定維持 `1,357 MiB` 匿名常駐，更使 `memory.swap.peak` 維持在 **`183.3–229.9 MiB`**，避免**控制保護**首輪曾出現的 **`938.5 MiB`** 暫態換出尖峰。
+
+### 2.2 `redis_zipf_solo`（純匿名超限測試：`2 GiB` memcg，約 `4.1–4.2 GiB` Redis）
+
+| 機制 | Redis 吞吐（`ops/s`） | 相對原版 | `read avg` / `p99`（`us`） | `pswpin` / `pswpout` | `io_r` / `io_w`（MiB） | 結束 A/F/S（MiB） |
+|---|---:|---:|---:|---:|---:|---:|
+| **傳統 LRU** | `114,051` `[114.0k..114.1k]` | `1.09×` | `34.84` / `135.5` | `232,517` / `234,286` | `908` / `915` | `2,030` / `1` / `3,384` |
+| **原版 MGLRU** | `104,668` `[101.9k..105.9k]` | `1.00×` | `37.99` / `137.4` | `262,671` / `217,073` | `1,026` / `848` | `2,034` / `1` / `3,328` |
+| **感測修復** | `106,123` `[105.3k..106.1k]` | `1.01×` | `37.47` / `136.8` | `265,303` / `217,457` | `1,036` / `849` | `2,034` / `1` / `3,334` |
+| **控制保護** | `106,270` `[105.3k..106.6k]` | `1.02×` | `37.41` / `137.1` | `263,190` / `218,221` | `1,029` / `852` | `2,034` / `1` / `3,339` |
+| **檔案分流** | `105,537` `[104.2k..105.9k]` | `1.01×` | `37.67` / `137.1` | `263,421` / `216,633` | `1,029` / `846` | `2,034` / `1` / `3,331` |
+| **正交雙機制** | `106,080` `[105.8k..106.1k]` | `1.01×` | `37.48` / `136.8` | `264,986` / `217,464` | `1,036` / `849` | `2,035` / `1` / `3,334` |
+
+### 2.3 `ycsb_c_solo` 與 `ycsb_get_scan`（LevelDB `4 GiB` memcg，`109 GiB` 資料庫）
+
+| 工作負載 | 機制 | 總吞吐（`ops/s`） | 相對同開機基線＊ | `read avg` / `p99`（`us`） | `scan`（`ops/s` / `p99 us`） | `pswpin` | `io_rbytes`（MiB） | 結束 A/F/S（MiB） |
+|---|---|---:|---:|---:|---|---:|---:|---:|
+| **`ycsb_c_solo`** | 傳統 LRU | `4,429.6` `[4,242..6,137]` | `1.12×` (vs 原版) | `901.9` / `21,798` | — | `0` | `34,047` | `351` / `3,601` / `46` |
+| | 原版 MGLRU | `3,963.3` `[3,682..5,137]` | `1.00×` | `1,008.1` / `21,992` | — | `5,815` | `36,084` | `82` / `3,872` / `338` |
+| | 感測修復 | `3,630.7` `[3,625..3,682]` | `1.00×` (同開機基線) | `1,100.5` / `22,087` | — | `6,764` | `33,486` | `82` / `3,873` / `337` |
+| | 控制保護 | `3,676.3` `[3,628..3,703]` | **`1.01×` (`+1.3%`)** | `1,086.8` / `21,995` | — | `5,151` | `33,702` | `82` / `3,871` / `335` |
+| | 檔案分流 | `3,521.9` `[3,387..3,523]` | `0.97×` (`-3.0%`) | `1,134.1` / `22,103` | — | `3,367` | `33,000` | `82` / `3,871` / `337` |
+| | 正交雙機制 | `3,477.1` `[3,477..3,535]` | `0.96×` (`-4.2%`) | `1,148.7` / `22,045` | — | `4,450` | `33,108` | `85` / `3,867` / `323` |
+| **`ycsb_get_scan`** | 傳統 LRU | `3,527.2` `[3,072..4,266]` | `1.18×` (vs 原版) | `886.0` / `21,928` | `145.3` / `28,989` | `0` | `39,557` | `332` / `3,625` / `68` |
+| | 原版 MGLRU | `2,997.6` `[2,628..3,341]` | `1.00×` | `1,048.7` / `22,349` | `140.2` / `29,179` | `7,738` | `40,064` | `81` / `3,880` / `337` |
+| | 感測修復 | `2,624.7` `[2,623..2,633]` | `1.00×` (同開機基線) | `1,202.3` / `22,288` | `132.3` / `29,373` | `11,177` | `36,464` | `80` / `3,876` / `341` |
+| | 控制保護 | `2,625.0` `[2,453..2,665]` | **`1.00×` (`0.0%`)** | `1,202.2` / `22,242` | `132.2` / `29,442` | `7,123` | `36,674` | `81` / `3,880` / `335` |
+| | 檔案分流 | `2,522.6` `[2,391..2,528]` | `0.96×` (`-3.9%`) | `1,252.0` / `22,254` | `129.5` / `29,533` | `3,805` | `36,068` | `79` / `3,881` / `331` |
+| | 正交雙機制 | `2,508.5` `[2,339..2,536]` | `0.96×` (`-4.4%`) | `1,259.6` / `22,359` | `128.6` / `29,540` | `1,291` | `36,044` | `85` / `3,874` / `325` |
+
+＊註：`6.17-base` 與 `6.17-p3v5b` 分屬兩次開機；因第一階段開機 `r1` 遭遇冷碟高速窗口（見第三節），上表將 `6.17-p3v5b` 四臂與同開機的**感測修復**比較，而**傳統 LRU** 與**原版 MGLRU** 則互為同開機對照。
+
+---
+
+## 三、LevelDB 跨開機 NVMe 穩態漂移查證與傳統 LRU 對照
+
+依本地 `raw/` 內的 `meta.json` 與 `io.stat.{before,after}` 還原兩次開機的時間序，確認所有 `ycsb_c_solo` 與 `ycsb_get_scan` 的 `ops/s` 差異幾乎完全受當輪實測 NVMe 讀取速率主導（每輪平均讀取 I/O 大小皆穩定為 `73.0–84.9 KiB`）：
+
+| 開機階段 | 工作負載 | 重複輪次 | 機制 | 實測 `ops/s` | NVMe 讀取量 / 實測頻寬 | 說明 |
+|---|---|---|---|---:|---:|---|
+| Phase 1 (`6.17-base`) | `ycsb_c_solo` | `r1` | 傳統 LRU / 原版 MGLRU | `6,137.4` / `5,137.3` | `44.3` / `44.5 GiB`（`1,108` / `1,112 MB/s`） | 冷開機初始 SLC／溫控高速期 |
+| Phase 1 (`6.17-base`) | `ycsb_get_scan` | `r1` | 傳統 LRU / 原版 MGLRU | `4,265.9` / `3,340.8` | `45.6` / `43.6 GiB`（`1,140` / `1,089 MB/s`） | 同上 |
+| Phase 1 (`6.17-base`) | `ycsb_c_solo` | `r2` | 原版 MGLRU / 傳統 LRU | `3,963.3` / `4,242.3` | `36.1` / `33.4 GiB`（`902` / `835 MB/s`） | 進入穩態 |
+| Phase 1 (`6.17-base`) | `ycsb_c_solo` | `r3` | 傳統 LRU / 原版 MGLRU | `4,429.6` / `3,682.4` | `34.0` / `33.6 GiB`（`851` / `840 MB/s`） | **`base r3 = 3,682.4` 已貼近 Phase 2** |
+| Phase 1 (`6.17-base`) | `ycsb_get_scan` | `r3` | 傳統 LRU / 原版 MGLRU | `3,071.8` / `2,627.6` | `36.3` / `36.3 GiB`（`907` / `908 MB/s`） | **`base r3 = 2,627.6` 與 `0006` 相等** |
+| Phase 2 (`6.17-p3v5b`) | `ycsb_c_solo` | `r1–r3` | 感測修復 / 控制保護 / 分流 / 雙機制 | `3,386.7–3,702.8` | `32.4–33.8 GiB`（`810–846 MB/s`） | 連續跑於穩態平台 |
+| Phase 2 (`6.17-p3v5b`) | `ycsb_get_scan` | `r1–r3` | 感測修復 / 控制保護 / 分流 / 雙機制 | `2,339.2–2,665.4` | `34.6–36.7 GiB`（`865–919 MB/s`） | 連續跑於穩態平台 |
+
+1. **排除跨開機假象後的真實效應**：在穩態 `r3` 下，**原版 MGLRU**（`3,682.4` / `2,627.6 ops/s`）與**感測修復**（`3,630.7` / `2,624.7 ops/s`）幾乎一致。**控制保護**維持 `3,676.3` / `2,625.0 ops/s`（零退步）；**檔案分流**與**正交雙機制**微幅下降 `3.0%–4.4%`（對應 `io_rbytes` 僅差約 `1%` 的極端冷熱取捨：少許熱門 `pread` SSTable 頁被低保留插入更快逐出，同時 `pswpin` 由 `6.8k–11.2k` 降至 `1.3k–4.5k`）。
+2. **為何傳統 LRU 在 LevelDB 仍高於 MGLRU 約 `16%–20%`（`r3` `4,429.6` vs `3,682.4`、`3,071.8` vs `2,627.6`）？**：LevelDB 進程含約 `330–350 MiB` 匿名頁（內建 block cache 與執行期結構）；MGLRU 在大量檔案讀取下把匿名壓至 `~80–85 MiB`（換出約 `335 MiB`、`pswpin 5k–11k`），而**傳統 LRU** 保留了 **`332–351 MiB`** 匿名頁（`pswpin = 0`），維持較高的 LevelDB 應用層快取命中率（讀寫總 I/O 仍略高但吞吐較快）。這屬於 LevelDB 匿名 block cache 較冷（重讀距離長於 MGLRU 預設匿名配額）的特性；本論文之設計目標為保護熱工作集與抑制跨類別顛簸，此差異依實驗事實如實記錄。
+
+---
+
+&lt;a id=&quot;appendix&quot;&gt;&lt;/a&gt;
+
+## 附錄：原始組別識別與資料說明
+
+| 本報告統一名稱 | 原始 `runs.csv` `mode` / `kernel_label` | 核心版本與開關 |
+|---|---|---|
+| **傳統 LRU** | `classic_lru` / `6.17-base` | 停用 MGLRU（`lru_gen/enabled=0`） |
+| **原版 MGLRU** | `base` / `6.17-base` | 啟用原版 MGLRU（恢復預設旗標） |
+| **感測修復** | `0006` / `6.17-p3v5b` | 僅感測對帳修復（`anon_guard=0`, 分流關閉） |
+| **控制保護** | `0006_p3` / `6.17-p3v5b` | 啟用控制層匿名保護（`anon_guard=1`, 分流關閉） |
+| **檔案分流** | `split_0006` / `6.17-p3v5b` | 凍結版啟用檔案放置分流＋老化解鎖（`anon_guard=0`） |
+| **正交雙機制** | `split_0006_p3` / `6.17-p3v5b` | 同時啟用檔案放置分流＋老化解鎖＋控制層保護（`anon_guard=1`） |
+
+&gt; **資料來源聲明**：表中彙總吞吐、延遲、`filescan_mbs`、`pgmajfault`、`pswpin`、`pswpout`、`io_rbytes`、`io_wbytes` 與結束常駐頁數皆取自已提交之 [runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv)；時間序頻寬、`memory.swap.peak` 與 `memory.swap.current` 則取自本地 `.gitignore` 排除之 `results/exp6_ycsb_redis/bm_ycsb_redis_v1/raw/` 快照，並於本文明註。
+</code></pre>
+    </section>
+  </main>
+
+  <button class="back-top" id="backTop" type="button" aria-label="回到頂部">↑ 頂部</button>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script type="module">
+    // Raw Markdown vs Rendered view toggle
+    const rawBtn = document.getElementById('rawToggle');
+    let showRaw = false;
+    rawBtn.addEventListener('click', () => {
+      showRaw = !showRaw;
+      rawBtn.setAttribute('aria-pressed', String(showRaw));
+      rawBtn.textContent = showRaw ? '渲染檢視' : '原始 MD';
+      document.querySelectorAll('.rendered-md').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.toc-box').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.charts-box').forEach(el => { el.hidden = showRaw; });
+      document.querySelectorAll('.raw-md').forEach(el => { el.hidden = !showRaw; });
+      if (!showRaw) requestAnimationFrame(() => renderMermaid(currentTheme()));
+    });
+
+    // Theme + Mermaid rendering
+    const root = document.documentElement;
+    const themeBtn = document.getElementById('themeToggle');
+    let mermaidMod = null;
+
+    function currentTheme() {
+      return root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    }
+
+    async function renderMermaid(theme) {
+      if (showRaw) return;
+      const nodes = Array.from(document.querySelectorAll('.mermaid'));
+      if (!nodes.length) return;
+      if (!mermaidMod) {
+        try {
+          const m = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+          mermaidMod = m.default;
+        } catch (e) {
+          return;
+        }
+      }
+      nodes.forEach(n => {
+        n.removeAttribute('data-processed');
+        n.textContent = n.dataset.mermaid || n.textContent;
+      });
+      mermaidMod.initialize({
+        startOnLoad: false,
+        theme: theme === 'dark' ? 'dark' : 'default',
+        securityLevel: 'loose',
+      });
+      try {
+        await mermaidMod.run({ nodes });
+      } catch (e) {
+        console.error('Mermaid render error:', e);
+      }
+    }
+
+    function applyTheme(theme) {
+      if (theme === 'dark' || theme === 'light') {
+        root.setAttribute('data-theme', theme);
+        themeBtn.textContent = theme === 'dark' ? '淺色' : '深色';
+        requestAnimationFrame(() => renderMermaid(theme));
+      }
+    }
+
+    const savedTheme = localStorage.getItem('dr-docs-theme');
+    const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(savedTheme || (sysDark ? 'dark' : 'light'));
+
+    themeBtn.addEventListener('click', () => {
+      const cur = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('dr-docs-theme', next);
+      applyTheme(next);
+    });
+
+    // Font size
+    let fontSize = parseInt(localStorage.getItem('dr-docs-font') || '16', 10);
+    if (isNaN(fontSize) || fontSize < 14 || fontSize > 20) fontSize = 16;
+    function applyFont(sz) {
+      fontSize = Math.min(20, Math.max(14, sz));
+      root.style.setProperty('--base-size', fontSize + 'px');
+      localStorage.setItem('dr-docs-font', String(fontSize));
+    }
+    applyFont(fontSize);
+    document.getElementById('fontDec').addEventListener('click', () => applyFont(fontSize - 1));
+    document.getElementById('fontInc').addEventListener('click', () => applyFont(fontSize + 1));
+    document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+    // KaTeX auto-render after defer scripts finish
+    window.addEventListener('load', () => {
+      if (typeof window.renderMathInElement === 'function') {
+        window.renderMathInElement(document.body, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+          ],
+          throwOnError: false,
+        });
+      }
+    });
+
+    // Back to top
+    const backTop = document.getElementById('backTop');
+    window.addEventListener('scroll', () => {
+      backTop.classList.toggle('visible', window.scrollY > 360);
+    }, { passive: true });
+    backTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  </script>
+</body>
+</html>

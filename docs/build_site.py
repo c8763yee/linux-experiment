@@ -23,7 +23,7 @@ PAGES = [
         "id": "outline",
         "label": "論文大綱",
         "badge": "最新架構",
-        "sub": "docs/THESIS_OUTLINE.md · 2026-12-06 完整故事線、Exp1–Exp5 實證與 Codex 核實版",
+        "sub": "docs/THESIS_OUTLINE.md · 2026-12-08 完整故事線、Exp1–Exp6 實證與核實版",
         "path": ROOT / "docs" / "THESIS_OUTLINE.md",
     },
     {
@@ -37,7 +37,7 @@ PAGES = [
         "id": "charts",
         "label": "效能圖表",
         "badge": "實證圖表",
-        "sub": "由 results/**/runs.csv 自動繪製 · Exp 1–Exp 5 完整效能比較圖表（可下載 SVG）",
+        "sub": "由 results/**/runs.csv 自動繪製 · Exp 1–Exp 6 完整效能比較圖表（可下載 SVG）",
         "path": None,
     },
     {
@@ -81,6 +81,13 @@ PAGES = [
         "badge": "Exp 5 實機分析",
         "sub": "analysis/CHECKPOINT4_EXP5.md · 6+1+1 隔離實測、r > 1 降速拆解與 LRU-friendly 回歸",
         "path": ROOT / "analysis" / "CHECKPOINT4_EXP5.md",
+    },
+    {
+        "id": "checkpoint5",
+        "label": "Checkpoint 5 實證",
+        "badge": "Exp 6 實機分析",
+        "sub": "analysis/CHECKPOINT5_EXP6.md · 實體機 Redis 與 YCSB LevelDB 72 筆評估",
+        "path": ROOT / "analysis" / "CHECKPOINT5_EXP6.md",
     },
 ]
 
@@ -321,6 +328,8 @@ def build_html(pages_data: list[dict], active_page: dict) -> str:
       --checkpoint3-soft: rgba(5, 150, 105, 0.12);
       --checkpoint4: #0891b2;
       --checkpoint4-soft: rgba(8, 145, 178, 0.12);
+      --checkpoint5: #be185d;
+      --checkpoint5-soft: rgba(190, 24, 93, 0.12);
       --code-bg: #eef2f7;
       --blockquote-bg: #f3f6fc;
       --shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
@@ -354,6 +363,8 @@ def build_html(pages_data: list[dict], active_page: dict) -> str:
       --checkpoint3-soft: rgba(52, 211, 153, 0.15);
       --checkpoint4: #22d3ee;
       --checkpoint4-soft: rgba(34, 211, 238, 0.15);
+      --checkpoint5: #f472b6;
+      --checkpoint5-soft: rgba(244, 114, 182, 0.15);
       --code-bg: #222a36;
       --blockquote-bg: #1a2232;
       --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
@@ -452,6 +463,7 @@ def build_html(pages_data: list[dict], active_page: dict) -> str:
     .tab-btn[data-tab="checkpoint2"][aria-current="page"] {{ color: var(--checkpoint2); background: var(--checkpoint2-soft); border-color: var(--checkpoint2); }}
     .tab-btn[data-tab="checkpoint3"][aria-current="page"] {{ color: var(--checkpoint3); background: var(--checkpoint3-soft); border-color: var(--checkpoint3); }}
     .tab-btn[data-tab="checkpoint4"][aria-current="page"] {{ color: var(--checkpoint4); background: var(--checkpoint4-soft); border-color: var(--checkpoint4); }}
+    .tab-btn[data-tab="checkpoint5"][aria-current="page"] {{ color: var(--checkpoint5); background: var(--checkpoint5-soft); border-color: var(--checkpoint5); }}
 
     main {{ max-width: 980px; margin: 0 auto; padding: 1.15rem 1rem; }}
     .panel {{
@@ -483,6 +495,7 @@ def build_html(pages_data: list[dict], active_page: dict) -> str:
     .badge-checkpoint2 {{ color: var(--checkpoint2); background: var(--checkpoint2-soft); }}
     .badge-checkpoint3 {{ color: var(--checkpoint3); background: var(--checkpoint3-soft); }}
     .badge-checkpoint4 {{ color: var(--checkpoint4); background: var(--checkpoint4-soft); }}
+    .badge-checkpoint5 {{ color: var(--checkpoint5); background: var(--checkpoint5-soft); }}
     .panel-sub {{ font-size: 0.78rem; color: var(--text-muted); font-family: ui-monospace, Menlo, Consolas, monospace; }}
 
     .toc-box {{

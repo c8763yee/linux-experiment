@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate theme-aware SVG performance comparison charts from Exp 1–Exp 5 CSVs."""
+"""Generate theme-aware SVG performance comparison charts from Exp 1–Exp 6 CSVs."""
 from __future__ import annotations
 
 import csv
@@ -819,6 +819,115 @@ def build_lru_friendly_chart() -> dict:
     }
 
 
+def build_exp6_chart() -> dict:
+    """Exp 6: Bare-metal Redis + YCSB LevelDB 6-arm benchmark (72 runs)."""
+    rows = load_ok_rows("results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv")
+    g: dict[tuple[str, str], list[tuple[float, float | None, float]]] = defaultdict(list)
+    for r in rows:
+        fscan = float(r["filescan_mbs"]) if r["filescan_mbs"] not in ("", None) else None
+        anon_mib = float(r["anon_bytes_after"]) / 1048576.0
+        g[(r["workload"], r["mode"])].append((float(r["total_ops_s"]), fscan, anon_mib))
+
+    modes = [
+        ("classic_lru", "傳統 LRU", PALETTE["classic_lru"]),
+        ("base", "原版", PALETTE["base"]),
+        ("0006", "感測修復", PALETTE["0006"]),
+        ("0006_p3", "控制保護", PALETTE["0006_p3"]),
+        ("split_0006", "檔案分流", PALETTE["split_0006"]),
+        ("split_0006_p3", "正交雙機制", PALETTE["split_0006_p3"]),
+    ]
+    right_workloads = [
+        ("redis_zipf_solo", "Redis 純匿名", "base"),
+        ("ycsb_c_solo", "LevelDB GET*", "0006"),
+        ("ycsb_get_scan", "LevelDB 混掃*", "0006"),
+    ]
+    right_modes = [
+        ("0006_p3", "控制保護", PALETTE["0006_p3"]),
+        ("split_0006", "檔案分流", PALETTE["split_0006"]),
+        ("split_0006_p3", "正交雙機制", PALETTE["split_0006_p3"]),
+    ]
+
+    w, h = 920, 425
+    pl1, pr1 = 64, 466
+    pl2, pr2 = 528, 896
+    pt, pb = 94, 330
+
+    els: list[str] = [
+        f'<text class="c-title" x="28" y="30">{esc("Exp 6｜實體機非 LLM 應用評估（Redis ＋ YCSB LevelDB，72 筆，n=3／組）")}</text>',
+        f'<text class="c-sub" x="28" y="49">{esc("混載掃描中控制保護與正交雙機制將 Redis 救回 158.4k／154.5k ops/s（4.81×／4.69×）並提升掃描 +28%；純匿名與 LevelDB 控制保護零回歸")}</text>',
+        render_legend([(lbl, col) for _, lbl, col in modes], 28, 72, step=142),
+        f'<rect class="c-panel" x="{pl1}" y="{pt}" width="{pr1 - pl1}" height="{pb - pt}" rx="4"/>',
+        f'<rect class="c-panel" x="{pl2}" y="{pt}" width="{pr2 - pl2}" height="{pb - pt}" rx="4"/>',
+        f'<text class="c-panel-title" x="{(pl1 + pr1) / 2:.1f}" y="{pt - 10}" text-anchor="middle">Redis ＋ 4 GiB 掃描（ops/s 與常駐匿名 MiB）</text>',
+        f'<text class="c-panel-title" x="{(pl2 + pr2) / 2:.1f}" y="{pt - 10}" text-anchor="middle">無掃描／LevelDB 吞吐變化（相對同開機基線 %）</text>',
+    ]
+
+    for tick in (0, 50, 100, 150, 200):
+        y = lin_y(tick, 0.0, 200.0, pt, pb)
+        els.append(f'<line class="c-grid" x1="{pl1}" y1="{y:.1f}" x2="{pr1}" y2="{y:.1f}"/>')
+        els.append(f'<text class="c-tick" x="{pl1 - 6}" y="{y + 3.5:.1f}" text-anchor="end">{tick}k</text>')
+
+    slot1 = (pr1 - pl1) / len(modes)
+    bw1 = 36.0
+    summary_lines = ["Exp 6 實體機 Redis + YCSB LevelDB (72 runs, n=3/cell):"]
+    for idx, (m, lbl, col) in enumerate(modes):
+        rs = g[("redis_plus_filescan", m)]
+        ops = [v[0] / 1e3 for v in rs]
+        fscan = statistics.median(v[1] for v in rs if v[1] is not None)
+        anon_m = statistics.median(v[2] for v in rs)
+        med_o, lo_o, hi_o = stats_summary(ops)
+        summary_lines.append(f"  redis_plus_filescan {lbl}: ops={med_o:.1f}k [{lo_o:.1f}..{hi_o:.1f}] fscan={fscan:.1f}MB/s anon={anon_m:.0f}M")
+        cx = pl1 + (idx + 0.5) * slot1
+        by = lin_y(med_o, 0.0, 200.0, pt, pb)
+        els.append(f'<rect x="{cx - bw1 / 2:.1f}" y="{by:.1f}" width="{bw1:.1f}" height="{max(1.0, pb - by):.1f}" rx="3" fill="{col}" fill-opacity="0.88"/>')
+        els.append(render_whisker(cx, lin_y(lo_o, 0.0, 200.0, pt, pb), lin_y(hi_o, 0.0, 200.0, pt, pb)))
+        els.append(f'<text class="c-val" x="{cx:.1f}" y="{max(pt + 11, min(lin_y(hi_o, 0.0, 200.0, pt, pb), by) - 5):.1f}" text-anchor="middle">{med_o:.1f}k</text>')
+        els.append(f'<text class="c-axis-lbl" x="{cx:.1f}" y="{pb + 16}" text-anchor="middle">{esc(lbl)}</text>')
+        els.append(f'<text class="c-val-muted" x="{cx:.1f}" y="{pb + 29}" text-anchor="middle">{anon_m:.0f}M·{fscan / 1000:.2f}G/s</text>')
+
+    for tick in (-10, -5, 0, 5, 10):
+        y = lin_y(tick, -12.0, 12.0, pt, pb)
+        cls = "c-axis" if tick == 0 else "c-grid"
+        els.append(f'<line class="{cls}" x1="{pl2}" y1="{y:.1f}" x2="{pr2}" y2="{y:.1f}"/>')
+        els.append(f'<text class="c-tick" x="{pl2 - 6}" y="{y + 3.5:.1f}" text-anchor="end">{tick:+d}%</text>')
+
+    y_zero = lin_y(0.0, -12.0, 12.0, pt, pb)
+    slot2 = (pr2 - pl2) / len(right_workloads)
+    bw2 = 24.0
+    gap2 = 4.0
+    for idx, (wid, wlbl, ref_mode) in enumerate(right_workloads):
+        ref_med = statistics.median(v[0] for v in g[(wid, ref_mode)])
+        gx = pl2 + (idx + 0.5) * slot2
+        els.append(f'<text class="c-axis-lbl" x="{gx:.1f}" y="{pb + 16}" text-anchor="middle">{esc(wlbl)}</text>')
+        els.append(f'<text class="c-val-muted" x="{gx:.1f}" y="{pb + 29}" text-anchor="middle">vs {esc("原版" if ref_mode == "base" else "感測修復")}</text>')
+        for j, (m, mlbl, col) in enumerate(right_modes):
+            med_v = statistics.median(v[0] for v in g[(wid, m)])
+            pct = (med_v / ref_med - 1.0) * 100.0
+            summary_lines.append(f"  {wlbl} {mlbl}: ops={med_v:.1f} ({pct:+.1f}% vs {ref_mode})")
+            cx = gx + (j - 1.0) * (bw2 + gap2)
+            y_val = lin_y(pct, -12.0, 12.0, pt, pb)
+            if pct >= 0:
+                ry, rh = y_val, max(1.0, y_zero - y_val)
+                lbl_y = max(pt + 11, y_val - 4.0)
+            else:
+                ry, rh = y_zero, max(1.0, y_val - y_zero)
+                lbl_y = min(pb - 4.0, y_val + 10.0)
+            els.append(f'<rect x="{cx - bw2 / 2:.1f}" y="{ry:.1f}" width="{bw2:.1f}" height="{rh:.1f}" rx="2.5" fill="{col}" fill-opacity="0.88"/>')
+            els.append(f'<text class="c-val" x="{cx:.1f}" y="{lbl_y:.1f}" text-anchor="middle">{pct:+.1f}%</text>')
+
+    els.append(f'<text class="c-note" x="28" y="388">資料來源：results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv（72 筆 ok，0 OOM，8 核 nosmt 實體機，8 GiB NVMe swapfile，zswap=N）。</text>')
+    els.append(f'<text class="c-note" x="28" y="405">*LevelDB（ycsb_c_solo / ycsb_get_scan）因 6.17-base 首輪 r1 處於冷碟高速窗口（1,089–1,140 MB/s），故 6.17-p3v5b 以同開機穩態感測修復（810–919 MB/s）為對照基準。</text>')
+    return {
+        "id": "exp6_ycsb_redis",
+        "title": "Exp 6｜實體機非 LLM 應用評估（Redis ＋ YCSB LevelDB，72 筆）",
+        "caption": "在 2 GiB Redis 混載 4 GiB 循序掃描時，控制保護與正交雙機制同步把 Redis 吞吐救回 4.81×／4.69×、p99 由 365.6 us 壓低至 89.7／107.0 us、掃描速率反升 +28%，且正交雙機制將換出峰值壓低 45%；純匿名與 LevelDB 控制保護全程零退步，檔案分流於 pread LevelDB 有 -3.0%..−4.4% 小幅成本。",
+        "caveat": "左圖下排標註為結束常駐匿名（MiB）與檔案掃描速率（GB/s）；傳統 LRU 在純單次掃描表現優秀（171.3k），但在循環 LLM（Exp 5）與雙熱集混載表現顯著落後。",
+        "pages": ["charts", "outline", "checkpoint5"],
+        "svg": wrap_svg(w, h, "Exp 6 實體機 Redis 與 YCSB LevelDB 實測", "\n".join(els)),
+        "raw_summary": "\n".join(summary_lines),
+    }
+
+
 def generate_all_charts(charts_dir: Path = DEFAULT_CHARTS_DIR) -> list[dict]:
     charts = [
         build_exp1_chart(),
@@ -828,6 +937,7 @@ def generate_all_charts(charts_dir: Path = DEFAULT_CHARTS_DIR) -> list[dict]:
         build_exp4_evolution_chart(),
         build_exp5_chart(),
         build_lru_friendly_chart(),
+        build_exp6_chart(),
     ]
     charts_dir.mkdir(parents=True, exist_ok=True)
     expected_svgs = {f"{c['id']}.svg" for c in charts}

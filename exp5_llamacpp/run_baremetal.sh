@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Unattended multi-reboot bare-metal Experiment 5 runner (Arch Linux / GRUB).
-# Subcommands: arm | wait-and-start | arm-at TIME PROFILE | wait-until TIME PROFILE | boot-step | dry-run | status
-# PROFILE: main (bm_rel_v1 + bm_main_v1) | mixed_clean (bm_mixed_clean_v1, 6 threads, taskset llama 0-5 / anon 6)
+# Subcommands: arm | wait-and-start | arm-at TIME PROFILE | wait-until TIME PROFILE | boot-step | dry-run [PROFILE] | status
+# PROFILE: main (bm_rel_v1 + bm_main_v1) | mixed_clean (bm_mixed_clean_v1) | ycsb_redis (exp6 bm_ycsb_redis_v1)
 set -euo pipefail
 
 REPO=/home/c8763yee/dynamic-reclaim
 BENCH=$REPO/exp5_llamacpp/bench_llama.py
+BENCH_EXP6=$REPO/exp6_ycsb_redis/bench_ycsb_redis.py
+BUILD_EXP6=$REPO/exp6_ycsb_redis/build_bins.sh
+LEVELDB_SRC_DIR=/mnt/shared/leveldb/leveldb
 STATE_DIR=$REPO/results/exp5_llamacpp/baremetal_state
 STATE_FILE=$STATE_DIR/state.env
 STATUS_LOG=$STATE_DIR/status.log
@@ -154,6 +157,7 @@ send_discord_notify() {
     NOTIFY_PROFILE="${PROFILE:-mixed_clean}" \
     NOTIFY_KERNEL="$(uname -r)" \
     RESULTS_BASE="$REPO/results/exp5_llamacpp" \
+    EXP6_RESULTS_BASE="$REPO/results/exp6_ycsb_redis" \
     STATUS_LOG_PATH="$STATUS_LOG" \
     python3 - <<'PY' || rc=$?
 import csv
@@ -177,10 +181,8 @@ phase = os.environ["NOTIFY_PHASE"]
 profile = os.environ["NOTIFY_PROFILE"]
 kernel = os.environ["NOTIFY_KERNEL"]
 results_base = Path(os.environ["RESULTS_BASE"])
+exp6_base = Path(os.environ["EXP6_RESULTS_BASE"])
 status_log_path = Path(os.environ["STATUS_LOG_PATH"])
-
-batch_tag = "bm_mixed_clean_v1" if profile == "mixed_clean" else "bm_main_v1"
-csv_path = results_base / batch_tag / "runs.csv"
 
 MODE_LABELS = {
     "classic_lru": "傳統 LRU",
@@ -190,20 +192,28 @@ MODE_LABELS = {
     "0006_p3": "控制保護",
     "split_0006_p3": "正交雙機制",
 }
-WORKLOAD_LABELS = {
-    "llama_solo": "單獨推論",
-    "llama_mixed_anon": "混載干擾",
-}
+MODE_ORDER = ("classic_lru", "base", "0006", "0006_p3", "split_0006", "split_0006_p3")
+
+exp_name = "Exp 6 (YCSB / Redis)" if profile == "ycsb_redis" else "Exp 5"
+if profile == "ycsb_redis":
+    batch_tag = "bm_ycsb_redis_v1"
+    csv_path = exp6_base / batch_tag / "runs.csv"
+elif profile == "mixed_clean":
+    batch_tag = "bm_mixed_clean_v1"
+    csv_path = results_base / batch_tag / "runs.csv"
+else:
+    batch_tag = "bm_main_v1"
+    csv_path = results_base / batch_tag / "runs.csv"
 
 title_map = {
-    "notify_done": "✅ Exp 5 實體機實驗完成",
-    "notify_done_with_errors": "⚠️ Exp 5 實體機實驗完成（含部分錯誤）",
-    "notify_failed": "❌ Exp 5 實體機實驗失敗或異常中止",
+    "notify_done": f"✅ {exp_name} 實體機實驗完成",
+    "notify_done_with_errors": f"⚠️ {exp_name} 實體機實驗完成（含部分錯誤）",
+    "notify_failed": f"❌ {exp_name} 實體機實驗失敗或異常中止",
 }
 now_str = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
 lines = [
-    f"**{title_map.get(phase, f'Exp 5 狀態：{phase}')}**",
-    f"- 時間：`{now_str}`｜目前系統：`{kernel}`｜設定檔：`{profile}` (`{batch_tag}`)",
+    f"**{title_map.get(phase, f'{exp_name} 狀態：{phase}')}**",
+    f"- 時間：`{now_str}`｜目前系統：`{kernel}`｜設定：`{batch_tag}`",
 ]
 
 if csv_path.is_file():
@@ -213,28 +223,70 @@ if csv_path.is_file():
     oom_cnt = sum(1 for r in rows if int(r.get("oom") or 0) > 0 or r.get("status") == "oom")
     lines.append(f"- 總筆數：{len(rows)}｜成功：{len(ok_rows)}｜OOM：{oom_cnt}")
     grp = defaultdict(list)
-    for r in ok_rows:
-        tg = float(r["llama_tg_ts"]) if r.get("llama_tg_ts") else None
-        anon = float(r["anon_accesses_s"]) if r.get("anon_accesses_s") else None
-        swp = float(r["pswpin"]) if r.get("pswpin") else 0.0
-        grp[(r["workload"], r["mode"])].append((tg, anon, swp))
-    for wl in ("llama_solo", "llama_mixed_anon"):
-        wl_rows = []
-        for mode in ("classic_lru", "base", "0006", "0006_p3", "split_0006", "split_0006_p3"):
-            vals = grp.get((wl, mode))
-            if not vals:
-                continue
-            tgs = [v[0] for v in vals if v[0] is not None]
-            tg_str = f"{statistics.median(tgs):.2f} t/s" if tgs else "n/a"
-            anons = [v[1] for v in vals if v[1] is not None]
-            swps = [v[2] for v in vals]
-            extra = ""
-            if anons:
-                extra = f", anon {statistics.median(anons) / 1e6:.2f}M/s, pswpin {statistics.median(swps):,.0f}"
-            wl_rows.append(f"  - {MODE_LABELS.get(mode, mode)}：{tg_str}{extra} (n={len(vals)})")
-        if wl_rows:
-            lines.append(f"**{WORKLOAD_LABELS.get(wl, wl)}（中位數）**")
-            lines.extend(wl_rows)
+    if profile == "ycsb_redis":
+        wl_labels = {
+            "ycsb_c_solo": "YCSB-C 單載",
+            "ycsb_get_scan": "YCSB 讀掃混載",
+            "redis_zipf_solo": "Redis 匿名壓力",
+            "redis_plus_filescan": "Redis＋檔案循序掃描",
+        }
+        for r in ok_rows:
+            ops = float(r["total_ops_s"]) if r.get("total_ops_s") else None
+            p99 = float(r["read_p99_us"]) / 1000.0 if r.get("read_p99_us") else None
+            swp = float(r["pswpin"]) if r.get("pswpin") else 0.0
+            fscan = float(r["filescan_mbs"]) if r.get("filescan_mbs") else None
+            ior = float(r["io_rbytes"]) / (1 << 20) if r.get("io_rbytes") else 0.0
+            grp[(r["workload"], r["mode"])].append((ops, p99, swp, fscan, ior))
+        for wl, label in wl_labels.items():
+            wl_rows = []
+            for mode in MODE_ORDER:
+                vals = grp.get((wl, mode))
+                if not vals:
+                    continue
+                ops_v = [v[0] for v in vals if v[0] is not None]
+                p99_v = [v[1] for v in vals if v[1] is not None]
+                swp_v = [v[2] for v in vals]
+                fscan_v = [v[3] for v in vals if v[3] is not None]
+                ior_v = [v[4] for v in vals]
+                ops_str = f"{statistics.median(ops_v):,.1f} ops/s" if ops_v else "n/a"
+                p99_str = f", p99 {statistics.median(p99_v):.2f}ms" if p99_v else ""
+                if fscan_v:
+                    extra = f", scan {statistics.median(fscan_v):.1f}M/s, pswpin {statistics.median(swp_v):,.0f}"
+                elif wl.startswith("redis_"):
+                    extra = f", pswpin {statistics.median(swp_v):,.0f}"
+                else:
+                    extra = f", io_r {statistics.median(ior_v):,.0f}MiB"
+                wl_rows.append(f"  - {MODE_LABELS.get(mode, mode)}：{ops_str}{p99_str}{extra} (n={len(vals)})")
+            if wl_rows:
+                lines.append(f"**{label}（中位數）**")
+                lines.extend(wl_rows)
+    else:
+        WORKLOAD_LABELS = {
+            "llama_solo": "單獨推論",
+            "llama_mixed_anon": "混載干擾",
+        }
+        for r in ok_rows:
+            tg = float(r["llama_tg_ts"]) if r.get("llama_tg_ts") else None
+            anon = float(r["anon_accesses_s"]) if r.get("anon_accesses_s") else None
+            swp = float(r["pswpin"]) if r.get("pswpin") else 0.0
+            grp[(r["workload"], r["mode"])].append((tg, anon, swp))
+        for wl in ("llama_solo", "llama_mixed_anon"):
+            wl_rows = []
+            for mode in MODE_ORDER:
+                vals = grp.get((wl, mode))
+                if not vals:
+                    continue
+                tgs = [v[0] for v in vals if v[0] is not None]
+                tg_str = f"{statistics.median(tgs):.2f} t/s" if tgs else "n/a"
+                anons = [v[1] for v in vals if v[1] is not None]
+                swps = [v[2] for v in vals]
+                extra = ""
+                if anons:
+                    extra = f", anon {statistics.median(anons) / 1e6:.2f}M/s, pswpin {statistics.median(swps):,.0f}"
+                wl_rows.append(f"  - {MODE_LABELS.get(mode, mode)}：{tg_str}{extra} (n={len(vals)})")
+            if wl_rows:
+                lines.append(f"**{WORKLOAD_LABELS.get(wl, wl)}（中位數）**")
+                lines.extend(wl_rows)
 else:
     lines.append(f"- 尚未產生批次結果檔 (`{csv_path.name}`)")
 
@@ -285,7 +337,7 @@ PY
 }
 
 check_profile() {
-    [[ $1 == main || $1 == mixed_clean ]] || { echo "profile must be main or mixed_clean, got '$1'" >&2; return 1; }
+    [[ $1 == main || $1 == mixed_clean || $1 == ycsb_redis ]] || { echo "profile must be main, mixed_clean, or ycsb_redis, got '$1'" >&2; return 1; }
 }
 
 # Prints the epoch of a strict "YYYY-MM-DD HH:MM:SS" local time (no relative date -d forms).
@@ -359,11 +411,12 @@ remove_cgroup_parent() {
 }
 
 setup_swapfile() {
+    local size_mib=${1:-2048}
     if swapon --noheadings --show=NAME 2>/dev/null | grep -qx "$SWAPFILE"; then
         swapoff "$SWAPFILE"
     fi
     rm -f "$SWAPFILE"
-    dd if=/dev/zero of="$SWAPFILE" bs=1M count=2048 status=none
+    dd if=/dev/zero of="$SWAPFILE" bs=1M count="$size_mib" status=none
     chmod 600 "$SWAPFILE"
     mkswap "$SWAPFILE" >/dev/null
     swapon "$SWAPFILE"
@@ -375,7 +428,30 @@ teardown_swapfile() {
     rm -f "$SWAPFILE"
 }
 
+ensure_leveldb_mount() {
+    local i
+    for (( i = 1; i <= 15; i++ )); do
+        if mountpoint -q /mnt/shared && [[ -f $LEVELDB_SRC_DIR/CURRENT ]]; then
+            break
+        fi
+        mount /mnt/shared 2>/dev/null || true
+        sleep 2
+    done
+    mountpoint -q /mnt/shared || { log_msg "FATAL: /mnt/shared is not mounted"; return 1; }
+    [[ -f $LEVELDB_SRC_DIR/CURRENT && -f $LEVELDB_SRC_DIR/MANIFEST-000002 ]] || { log_msg "FATAL: missing CURRENT or MANIFEST in $LEVELDB_SRC_DIR"; return 1; }
+    local ldb_cnt
+    ldb_cnt=$(find "$LEVELDB_SRC_DIR" -maxdepth 1 -type f -name '*.ldb' | wc -l)
+    (( ldb_cnt >= 1000 )) || { log_msg "FATAL: expected >=1000 .ldb files in $LEVELDB_SRC_DIR, got $ldb_cnt"; return 1; }
+}
+
 ensure_binaries() {
+    local prof=${1:-main}
+    if [[ $prof == ycsb_redis ]]; then
+        ensure_leveldb_mount
+        bash "$BUILD_EXP6"
+        python3 "$BENCH_EXP6" selftest >/dev/null
+        return 0
+    fi
     if [[ ! -x $ZIPF_BIN ]]; then
         gcc -O2 -pthread "$ZIPF_SRC" -o "$ZIPF_BIN" -lm
         chown c8763yee:c8763yee "$ZIPF_BIN" 2>/dev/null || true
@@ -463,6 +539,45 @@ run_batch() {
     merge_batch "$batch_dir" "$res_dir" "$boot_id" >> "$STATUS_LOG" 2>&1 || true
     chown -R c8763yee:c8763yee "$res_dir" 2>/dev/null || true
     log_msg "END batch=$tag kernel=$klabel rc=$rc rows=$merged_rows"
+    remove_cgroup_parent "$CG_PARENT"
+    (( merged_rows > 0 )) || return 1
+    return "$rc"
+}
+
+run_ycsb_redis_batch() {
+    local tag=$1 repeats=$2 klabel=$3 modes=$4
+    local res_dir=$REPO/results/exp6_ycsb_redis/$tag
+    local boot_id
+    boot_id=$(date +%Y%m%dT%H%M%S)-$klabel
+    local batch_dir=$res_dir/bm/$boot_id/batch
+    mkdir -p "$res_dir/bm/$boot_id"
+    ensure_cgroup_parent "$CG_PARENT"
+    log_msg "START exp6_batch=$tag kernel=$klabel modes=$modes repeats=$repeats"
+    local rc=0 pid=0 merged_rows=0
+    systemd-inhibit --what=sleep:idle --who=exp5-baremetal --why="exp6 $tag ($klabel)" \
+        python3 "$BENCH_EXP6" "$batch_dir" \
+            --parent "$CG_PARENT" \
+            --kernel-label "$klabel" \
+            --kernel-sha256 "$KSHA" \
+            --kernel-release "$REL" \
+            --host-governor "$GOV" \
+            --host-epp "$EPP" \
+            --modes "$modes" \
+            --repeats "$repeats" \
+            --warmup-s 10 \
+            --run-s 40 \
+        > "$res_dir/bm/$boot_id/bench.stdout.log" \
+        2> "$res_dir/bm/$boot_id/bench.stderr.log" &
+    pid=$!
+    ACTIVE_CHILD_PID=$pid
+    wait "$pid" || rc=$?
+    ACTIVE_CHILD_PID=0
+    if [[ -s $batch_dir/runs.csv ]]; then
+        merged_rows=$(( $(wc -l < "$batch_dir/runs.csv") - 1 ))
+    fi
+    merge_batch "$batch_dir" "$res_dir" "$boot_id" >> "$STATUS_LOG" 2>&1 || true
+    chown -R c8763yee:c8763yee "$res_dir" 2>/dev/null || true
+    log_msg "END exp6_batch=$tag kernel=$klabel rc=$rc rows=$merged_rows"
     remove_cgroup_parent "$CG_PARENT"
     (( merged_rows > 0 )) || return 1
     return "$rc"
@@ -685,8 +800,10 @@ cmd_boot_step() {
             done
         fi
         remove_cgroup_parent "$CG_PARENT"
+        rm -rf /var/tmp/exp6-leveldb-ro 2>/dev/null || true
         teardown_swapfile
         chown -R c8763yee:c8763yee "$REPO/results/exp5_llamacpp" 2>/dev/null || true
+        [[ -d $REPO/results/exp6_ycsb_redis ]] && chown -R c8763yee:c8763yee "$REPO/results/exp6_ycsb_redis" 2>/dev/null || true
         if (( CLEAN_REBOOT != 1 )); then
             log_msg "ABNORMAL_EXIT rc=$rc on $rel (PHASE=$PHASE); returning to Arch to send notify"
             write_state notify_failed "$BOOTS"
@@ -714,8 +831,12 @@ cmd_boot_step() {
 
     sleep 15
     ! vm_is_running || { log_msg "FATAL: VM still running"; exit 1; }
-    ensure_binaries
-    setup_swapfile
+    ensure_binaries "$PROFILE"
+    if [[ $PROFILE == ycsb_redis ]]; then
+        setup_swapfile 8192
+    else
+        setup_swapfile 2048
+    fi
     echo 128 > /sys/block/nvme0n1/queue/read_ahead_kb
     RA_VAL=$(cat /sys/block/nvme0n1/queue/read_ahead_kb)
     ZSWAP_EN=$(cat /sys/module/zswap/parameters/enabled 2>/dev/null || echo na)
@@ -729,13 +850,17 @@ cmd_boot_step() {
     if [[ $PROFILE == main ]]; then
         run_batch bm_rel_v1 16 2 2 "$KLABEL" "$MODES" || ANY_BATCH_RC=$?
         run_batch bm_main_v1 32 3 5 "$KLABEL" "$MODES" || ANY_BATCH_RC=$?
+    elif [[ $PROFILE == ycsb_redis ]]; then
+        run_ycsb_redis_batch bm_ycsb_redis_v1 3 "$KLABEL" "$MIXED_MODES" || ANY_BATCH_RC=$?
     else  # mixed_clean: core 7 left for kernel/kswapd/NVMe IRQ
         run_batch bm_mixed_clean_v1 32 3 5 "$KLABEL" "$MIXED_MODES" 6 0-5 6 || ANY_BATCH_RC=$?
     fi
 
     remove_cgroup_parent "$CG_PARENT"
+    rm -rf /var/tmp/exp6-leveldb-ro 2>/dev/null || true
     teardown_swapfile
     chown -R c8763yee:c8763yee "$REPO/results/exp5_llamacpp" 2>/dev/null || true
+    [[ -d $REPO/results/exp6_ycsb_redis ]] && chown -R c8763yee:c8763yee "$REPO/results/exp6_ycsb_redis" 2>/dev/null || true
 
     if [[ $PHASE == "base_pending" ]]; then
         (( ANY_BATCH_RC == 0 )) || log_msg "WARN: Phase 1 completed with batch rc=$ANY_BATCH_RC; continuing to Phase 2"
@@ -761,7 +886,9 @@ cmd_boot_step() {
 }
 
 cmd_dry_run() {
+    local prof=${1:-mixed_clean}
     [[ $(id -u) -eq 0 ]] || { echo "dry-run needs root (via sudo)" >&2; exit 1; }
+    check_profile "$prof"
     check_saved_entry
     local e5 e8
     e5=$(resolve_grub_entry "$REL_MGLRU5")
@@ -779,8 +906,13 @@ cmd_dry_run() {
     echo "cgroup subtree_control ok: $(cat "$dry_cg/cgroup.subtree_control")"
     remove_cgroup_parent "$dry_cg"
 
-    ensure_binaries
-    echo "llama-bench + model + zipf_anon_steady ok"
+    ensure_binaries "$prof"
+    if [[ $prof == ycsb_redis ]]; then
+        python3 "$BENCH_EXP6" selftest
+        echo "ycsb_redis binaries + /mnt/shared/leveldb/leveldb + scanfile + selftest ok"
+    else
+        echo "llama-bench + model + zipf_anon_steady ok"
+    fi
 
     local tmp
     tmp=$(mktemp -d)
@@ -834,7 +966,7 @@ cmd_arm_at() {
     (( target_epoch > $(date +%s) )) || { echo "target '$target' is not in the future" >&2; exit 1; }
     check_profile "$profile"
     check_no_waiter
-    cmd_dry_run
+    cmd_dry_run "$profile"
     PROFILE=$profile
     TARGET_TIME=$target
     write_state waiting_schedule 0
@@ -857,7 +989,7 @@ case "${1:-}" in
     arm-at) cmd_arm_at "${2:-}" "${3:-}" ;;
     wait-until) cmd_wait_until "${2:-}" "${3:-}" ;;
     boot-step) cmd_boot_step ;;
-    dry-run) cmd_dry_run ;;
+    dry-run) cmd_dry_run "${2:-mixed_clean}" ;;
     status) cmd_status ;;
-    *) echo "Usage: $0 {arm|wait-and-start|arm-at 'YYYY-MM-DD HH:MM:SS' main|mixed_clean|wait-until 'YYYY-MM-DD HH:MM:SS' main|mixed_clean|boot-step|dry-run|status}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {arm|wait-and-start|arm-at 'YYYY-MM-DD HH:MM:SS' main|mixed_clean|ycsb_redis|wait-until 'YYYY-MM-DD HH:MM:SS' main|mixed_clean|ycsb_redis|boot-step|dry-run [PROFILE]|status}" >&2; exit 2 ;;
 esac

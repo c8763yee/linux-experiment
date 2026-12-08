@@ -35,6 +35,8 @@
       --checkpoint3-soft: rgba(5, 150, 105, 0.12);
       --checkpoint4: #0891b2;
       --checkpoint4-soft: rgba(8, 145, 178, 0.12);
+      --checkpoint5: #be185d;
+      --checkpoint5-soft: rgba(190, 24, 93, 0.12);
       --code-bg: #eef2f7;
       --blockquote-bg: #f3f6fc;
       --shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
@@ -68,6 +70,8 @@
       --checkpoint3-soft: rgba(52, 211, 153, 0.15);
       --checkpoint4: #22d3ee;
       --checkpoint4-soft: rgba(34, 211, 238, 0.15);
+      --checkpoint5: #f472b6;
+      --checkpoint5-soft: rgba(244, 114, 182, 0.15);
       --code-bg: #222a36;
       --blockquote-bg: #1a2232;
       --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
@@ -166,6 +170,7 @@
     .tab-btn[data-tab="checkpoint2"][aria-current="page"] { color: var(--checkpoint2); background: var(--checkpoint2-soft); border-color: var(--checkpoint2); }
     .tab-btn[data-tab="checkpoint3"][aria-current="page"] { color: var(--checkpoint3); background: var(--checkpoint3-soft); border-color: var(--checkpoint3); }
     .tab-btn[data-tab="checkpoint4"][aria-current="page"] { color: var(--checkpoint4); background: var(--checkpoint4-soft); border-color: var(--checkpoint4); }
+    .tab-btn[data-tab="checkpoint5"][aria-current="page"] { color: var(--checkpoint5); background: var(--checkpoint5-soft); border-color: var(--checkpoint5); }
 
     main { max-width: 980px; margin: 0 auto; padding: 1.15rem 1rem; }
     .panel {
@@ -197,6 +202,7 @@
     .badge-checkpoint2 { color: var(--checkpoint2); background: var(--checkpoint2-soft); }
     .badge-checkpoint3 { color: var(--checkpoint3); background: var(--checkpoint3-soft); }
     .badge-checkpoint4 { color: var(--checkpoint4); background: var(--checkpoint4-soft); }
+    .badge-checkpoint5 { color: var(--checkpoint5); background: var(--checkpoint5-soft); }
     .panel-sub { font-size: 0.78rem; color: var(--text-muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
 
     .toc-box {
@@ -438,6 +444,9 @@
       <a class="tab-btn" href="checkpoint4.html" data-tab="checkpoint4">
         <span class="tab-dot"></span>Checkpoint 4 實證
       </a>
+      <a class="tab-btn" href="checkpoint5.html" data-tab="checkpoint5">
+        <span class="tab-dot"></span>Checkpoint 5 實證
+      </a>
     </div>
   </nav>
 
@@ -466,7 +475,7 @@
 
       </details>
       <details class="charts-box" open>
-        <summary><span>相關效能比較圖表（1 張）</span><a class="charts-all-link" href="charts.html">檢視全部 7 張效能圖表 →</a></summary>
+        <summary><span>相關效能比較圖表（1 張）</span><a class="charts-all-link" href="charts.html">檢視全部 8 張效能圖表 →</a></summary>
         <div class="charts-grid">
         <article class="chart-card" id="chart-exp1_coldstart_vs_steady">
           <div class="chart-card-head">

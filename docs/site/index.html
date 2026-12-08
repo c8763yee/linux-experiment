@@ -35,6 +35,8 @@
       --checkpoint3-soft: rgba(5, 150, 105, 0.12);
       --checkpoint4: #0891b2;
       --checkpoint4-soft: rgba(8, 145, 178, 0.12);
+      --checkpoint5: #be185d;
+      --checkpoint5-soft: rgba(190, 24, 93, 0.12);
       --code-bg: #eef2f7;
       --blockquote-bg: #f3f6fc;
       --shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
@@ -68,6 +70,8 @@
       --checkpoint3-soft: rgba(52, 211, 153, 0.15);
       --checkpoint4: #22d3ee;
       --checkpoint4-soft: rgba(34, 211, 238, 0.15);
+      --checkpoint5: #f472b6;
+      --checkpoint5-soft: rgba(244, 114, 182, 0.15);
       --code-bg: #222a36;
       --blockquote-bg: #1a2232;
       --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
@@ -166,6 +170,7 @@
     .tab-btn[data-tab="checkpoint2"][aria-current="page"] { color: var(--checkpoint2); background: var(--checkpoint2-soft); border-color: var(--checkpoint2); }
     .tab-btn[data-tab="checkpoint3"][aria-current="page"] { color: var(--checkpoint3); background: var(--checkpoint3-soft); border-color: var(--checkpoint3); }
     .tab-btn[data-tab="checkpoint4"][aria-current="page"] { color: var(--checkpoint4); background: var(--checkpoint4-soft); border-color: var(--checkpoint4); }
+    .tab-btn[data-tab="checkpoint5"][aria-current="page"] { color: var(--checkpoint5); background: var(--checkpoint5-soft); border-color: var(--checkpoint5); }
 
     main { max-width: 980px; margin: 0 auto; padding: 1.15rem 1rem; }
     .panel {
@@ -197,6 +202,7 @@
     .badge-checkpoint2 { color: var(--checkpoint2); background: var(--checkpoint2-soft); }
     .badge-checkpoint3 { color: var(--checkpoint3); background: var(--checkpoint3-soft); }
     .badge-checkpoint4 { color: var(--checkpoint4); background: var(--checkpoint4-soft); }
+    .badge-checkpoint5 { color: var(--checkpoint5); background: var(--checkpoint5-soft); }
     .panel-sub { font-size: 0.78rem; color: var(--text-muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
 
     .toc-box {
@@ -438,6 +444,9 @@
       <a class="tab-btn" href="checkpoint4.html" data-tab="checkpoint4">
         <span class="tab-dot"></span>Checkpoint 4 實證
       </a>
+      <a class="tab-btn" href="checkpoint5.html" data-tab="checkpoint5">
+        <span class="tab-dot"></span>Checkpoint 5 實證
+      </a>
     </div>
   </nav>
 
@@ -445,7 +454,7 @@
     <section class="panel" id="panel-outline" data-page="outline">
       <div class="panel-header">
         <span class="badge badge-outline">最新架構</span>
-        <span class="panel-sub">docs/THESIS_OUTLINE.md · 2026-12-06 完整故事線、Exp1–Exp5 實證與 Codex 核實版</span>
+        <span class="panel-sub">docs/THESIS_OUTLINE.md · 2026-12-08 完整故事線、Exp1–Exp6 實證與核實版</span>
       </div>
       <details class="toc-box" open>
         <summary>目錄導覽</summary>
@@ -487,7 +496,7 @@
 
       </details>
       <details class="charts-box" open>
-        <summary><span>相關效能比較圖表（5 張）</span><a class="charts-all-link" href="charts.html">檢視全部 7 張效能圖表 →</a></summary>
+        <summary><span>相關效能比較圖表（6 張）</span><a class="charts-all-link" href="charts.html">檢視全部 8 張效能圖表 →</a></summary>
         <div class="charts-grid">
         <article class="chart-card" id="chart-exp1_coldstart_vs_steady">
           <div class="chart-card-head">
@@ -1251,6 +1260,152 @@
           <p class="chart-caption">針對 5 類經典 LRU-friendly 工作負載，控制保護在純檔案／閒置匿名情境完全零回歸（-0.4%..+0.3%）；檔案分流與正交雙機制僅在純 pread Zipf 出現局部 -13.2% 回歸（因低保留插入過早逐出中溫 Zipf 頁），在 mmap Zipf 反因過濾冷預讀而提升 +51.3%–+52.8%，於雙熱集混載更保住 584× 熱匿名並降低 6.6% 總磁碟讀。</p>
           <p class="chart-caveat"><strong>判讀範圍與說明：</strong>右圖下排數字（k/s）為該組中位數檔案存取速率，誤差線為 3 顆種子完整 min–max 區間；雙熱集混載中原版 MGLRU 與感測修復係犧牲全部匿名頁（0.08–2.66 M/s）換取較高檔案分數。</p>
         </article>
+        <article class="chart-card" id="chart-exp6_ycsb_redis">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Exp 6｜實體機非 LLM 應用評估（Redis ＋ YCSB LevelDB，72 筆）</h3>
+            <a class="chart-dl" href="charts/exp6_ycsb_redis.svg" download="exp6_ycsb_redis.svg">下載 SVG</a>
+          </div>
+          <div class="chart-frame">
+<svg class="chart-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 425" role="img" aria-label="Exp 6 實體機 Redis 與 YCSB LevelDB 實測">
+  <title>Exp 6 實體機 Redis 與 YCSB LevelDB 實測</title>
+
+  <style>
+    .chart-svg {
+      --c-bg: #ffffff;
+      --c-surface: #f8fafc;
+      --c-text: #1b2230;
+      --c-muted: #596579;
+      --c-grid: #e2e8f0;
+      --c-axis: #94a3b8;
+      --c-border: #dfe4ec;
+      --c-badge-bg: #fff1f2;
+      --c-badge-fg: #be123c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      .chart-svg {
+        --c-bg: #161b22;
+        --c-surface: #1f2630;
+        --c-text: #e6edf3;
+        --c-muted: #9ba7b4;
+        --c-grid: #2c3543;
+        --c-axis: #64748b;
+        --c-border: #303a49;
+        --c-badge-bg: #3b121f;
+        --c-badge-fg: #fda4af;
+      }
+    }
+    .c-bg { fill: var(--c-bg); }
+    .c-panel { fill: var(--c-surface); stroke: var(--c-border); stroke-width: 1; }
+    .c-title { fill: var(--c-text); font-size: 15px; font-weight: 700; }
+    .c-sub { fill: var(--c-muted); font-size: 11.5px; }
+    .c-panel-title { fill: var(--c-text); font-size: 12.5px; font-weight: 700; }
+    .c-axis-lbl { fill: var(--c-muted); font-size: 10.5px; }
+    .c-tick { fill: var(--c-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .c-val { fill: var(--c-text); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .c-val-muted { fill: var(--c-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .c-grid { stroke: var(--c-grid); stroke-width: 1; }
+    .c-axis { stroke: var(--c-axis); stroke-width: 1.2; }
+    .c-whisker { stroke: var(--c-text); stroke-width: 1.25; stroke-opacity: 0.72; }
+    .c-ref { stroke: #0f766e; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-warn { stroke: #e11d48; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .c-ref-lbl { fill: #0f766e; font-size: 10px; font-weight: 700; }
+    .c-ref-warn-lbl { fill: #e11d48; font-size: 10px; font-weight: 700; }
+    .c-note { fill: var(--c-muted); font-size: 10.5px; }
+    .c-badge-rect { fill: var(--c-badge-bg); stroke: #e11d48; stroke-width: 0.9; }
+    .c-badge-txt { fill: var(--c-badge-fg); font-size: 9.5px; font-weight: 700; }
+  </style>
+
+  <rect class="c-bg" x="0" y="0" width="920" height="425" rx="10"/>
+<text class="c-title" x="28" y="30">Exp 6｜實體機非 LLM 應用評估（Redis ＋ YCSB LevelDB，72 筆，n=3／組）</text>
+<text class="c-sub" x="28" y="49">混載掃描中控制保護與正交雙機制將 Redis 救回 158.4k／154.5k ops/s（4.81×／4.69×）並提升掃描 +28%；純匿名與 LevelDB 控制保護零回歸</text>
+<rect x="28.0" y="63.0" width="11" height="11" rx="2.5" fill="#334155"/><text class="c-axis-lbl" x="43.0" y="72.0">傳統 LRU</text><rect x="170.0" y="63.0" width="11" height="11" rx="2.5" fill="#64748b"/><text class="c-axis-lbl" x="185.0" y="72.0">原版</text><rect x="312.0" y="63.0" width="11" height="11" rx="2.5" fill="#d97706"/><text class="c-axis-lbl" x="327.0" y="72.0">感測修復</text><rect x="454.0" y="63.0" width="11" height="11" rx="2.5" fill="#0284c7"/><text class="c-axis-lbl" x="469.0" y="72.0">控制保護</text><rect x="596.0" y="63.0" width="11" height="11" rx="2.5" fill="#7c3aed"/><text class="c-axis-lbl" x="611.0" y="72.0">檔案分流</text><rect x="738.0" y="63.0" width="11" height="11" rx="2.5" fill="#059669"/><text class="c-axis-lbl" x="753.0" y="72.0">正交雙機制</text>
+<rect class="c-panel" x="64" y="94" width="402" height="236" rx="4"/>
+<rect class="c-panel" x="528" y="94" width="368" height="236" rx="4"/>
+<text class="c-panel-title" x="265.0" y="84" text-anchor="middle">Redis ＋ 4 GiB 掃描（ops/s 與常駐匿名 MiB）</text>
+<text class="c-panel-title" x="712.0" y="84" text-anchor="middle">無掃描／LevelDB 吞吐變化（相對同開機基線 %）</text>
+<line class="c-grid" x1="64" y1="330.0" x2="466" y2="330.0"/>
+<text class="c-tick" x="58" y="333.5" text-anchor="end">0k</text>
+<line class="c-grid" x1="64" y1="271.0" x2="466" y2="271.0"/>
+<text class="c-tick" x="58" y="274.5" text-anchor="end">50k</text>
+<line class="c-grid" x1="64" y1="212.0" x2="466" y2="212.0"/>
+<text class="c-tick" x="58" y="215.5" text-anchor="end">100k</text>
+<line class="c-grid" x1="64" y1="153.0" x2="466" y2="153.0"/>
+<text class="c-tick" x="58" y="156.5" text-anchor="end">150k</text>
+<line class="c-grid" x1="64" y1="94.0" x2="466" y2="94.0"/>
+<text class="c-tick" x="58" y="97.5" text-anchor="end">200k</text>
+<rect x="79.5" y="127.8" width="36.0" height="202.2" rx="3" fill="#334155" fill-opacity="0.88"/>
+<line class="c-whisker" x1="97.5" y1="126.9" x2="97.5" y2="129.4"/><line class="c-whisker" x1="93.5" y1="126.9" x2="101.5" y2="126.9"/><line class="c-whisker" x1="93.5" y1="129.4" x2="101.5" y2="129.4"/>
+<text class="c-val" x="97.5" y="121.9" text-anchor="middle">171.3k</text>
+<text class="c-axis-lbl" x="97.5" y="346" text-anchor="middle">傳統 LRU</text>
+<text class="c-val-muted" x="97.5" y="359" text-anchor="middle">1463M·1.96G/s</text>
+<rect x="146.5" y="291.1" width="36.0" height="38.9" rx="3" fill="#64748b" fill-opacity="0.88"/>
+
+<text class="c-val" x="164.5" y="285.9" text-anchor="middle">32.9k</text>
+<text class="c-axis-lbl" x="164.5" y="346" text-anchor="middle">原版</text>
+<text class="c-val-muted" x="164.5" y="359" text-anchor="middle">70M·1.33G/s</text>
+<rect x="213.5" y="291.2" width="36.0" height="38.8" rx="3" fill="#d97706" fill-opacity="0.88"/>
+<line class="c-whisker" x1="231.5" y1="288.9" x2="231.5" y2="292.0"/><line class="c-whisker" x1="227.5" y1="288.9" x2="235.5" y2="288.9"/><line class="c-whisker" x1="227.5" y1="292.0" x2="235.5" y2="292.0"/>
+<text class="c-val" x="231.5" y="283.9" text-anchor="middle">32.8k</text>
+<text class="c-axis-lbl" x="231.5" y="346" text-anchor="middle">感測修復</text>
+<text class="c-val-muted" x="231.5" y="359" text-anchor="middle">56M·1.34G/s</text>
+<rect x="280.5" y="143.0" width="36.0" height="187.0" rx="3" fill="#0284c7" fill-opacity="0.88"/>
+<line class="c-whisker" x1="298.5" y1="142.7" x2="298.5" y2="144.8"/><line class="c-whisker" x1="294.5" y1="142.7" x2="302.5" y2="142.7"/><line class="c-whisker" x1="294.5" y1="144.8" x2="302.5" y2="144.8"/>
+<text class="c-val" x="298.5" y="137.7" text-anchor="middle">158.4k</text>
+<text class="c-axis-lbl" x="298.5" y="346" text-anchor="middle">控制保護</text>
+<text class="c-val-muted" x="298.5" y="359" text-anchor="middle">1286M·1.72G/s</text>
+<rect x="347.5" y="248.1" width="36.0" height="81.9" rx="3" fill="#7c3aed" fill-opacity="0.88"/>
+<line class="c-whisker" x1="365.5" y1="245.4" x2="365.5" y2="251.5"/><line class="c-whisker" x1="361.5" y1="245.4" x2="369.5" y2="245.4"/><line class="c-whisker" x1="361.5" y1="251.5" x2="369.5" y2="251.5"/>
+<text class="c-val" x="365.5" y="240.4" text-anchor="middle">69.4k</text>
+<text class="c-axis-lbl" x="365.5" y="346" text-anchor="middle">檔案分流</text>
+<text class="c-val-muted" x="365.5" y="359" text-anchor="middle">290M·1.28G/s</text>
+<rect x="414.5" y="147.7" width="36.0" height="182.3" rx="3" fill="#059669" fill-opacity="0.88"/>
+<line class="c-whisker" x1="432.5" y1="146.5" x2="432.5" y2="151.2"/><line class="c-whisker" x1="428.5" y1="146.5" x2="436.5" y2="146.5"/><line class="c-whisker" x1="428.5" y1="151.2" x2="436.5" y2="151.2"/>
+<text class="c-val" x="432.5" y="141.5" text-anchor="middle">154.5k</text>
+<text class="c-axis-lbl" x="432.5" y="346" text-anchor="middle">正交雙機制</text>
+<text class="c-val-muted" x="432.5" y="359" text-anchor="middle">1357M·1.71G/s</text>
+<line class="c-grid" x1="528" y1="310.3" x2="896" y2="310.3"/>
+<text class="c-tick" x="522" y="313.8" text-anchor="end">-10%</text>
+<line class="c-grid" x1="528" y1="261.2" x2="896" y2="261.2"/>
+<text class="c-tick" x="522" y="264.7" text-anchor="end">-5%</text>
+<line class="c-axis" x1="528" y1="212.0" x2="896" y2="212.0"/>
+<text class="c-tick" x="522" y="215.5" text-anchor="end">+0%</text>
+<line class="c-grid" x1="528" y1="162.8" x2="896" y2="162.8"/>
+<text class="c-tick" x="522" y="166.3" text-anchor="end">+5%</text>
+<line class="c-grid" x1="528" y1="113.7" x2="896" y2="113.7"/>
+<text class="c-tick" x="522" y="117.2" text-anchor="end">+10%</text>
+<text class="c-axis-lbl" x="589.3" y="346" text-anchor="middle">Redis 純匿名</text>
+<text class="c-val-muted" x="589.3" y="359" text-anchor="middle">vs 原版</text>
+<rect x="549.3" y="197.0" width="24.0" height="15.0" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="561.3" y="193.0" text-anchor="middle">+1.5%</text>
+<rect x="577.3" y="203.8" width="24.0" height="8.2" rx="2.5" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="589.3" y="199.8" text-anchor="middle">+0.8%</text>
+<rect x="605.3" y="198.7" width="24.0" height="13.3" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="617.3" y="194.7" text-anchor="middle">+1.3%</text>
+<text class="c-axis-lbl" x="712.0" y="346" text-anchor="middle">LevelDB GET*</text>
+<text class="c-val-muted" x="712.0" y="359" text-anchor="middle">vs 感測修復</text>
+<rect x="672.0" y="199.7" width="24.0" height="12.3" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="684.0" y="195.7" text-anchor="middle">+1.3%</text>
+<rect x="700.0" y="212.0" width="24.0" height="29.5" rx="2.5" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="712.0" y="251.5" text-anchor="middle">-3.0%</text>
+<rect x="728.0" y="212.0" width="24.0" height="41.6" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="740.0" y="263.6" text-anchor="middle">-4.2%</text>
+<text class="c-axis-lbl" x="834.7" y="346" text-anchor="middle">LevelDB 混掃*</text>
+<text class="c-val-muted" x="834.7" y="359" text-anchor="middle">vs 感測修復</text>
+<rect x="794.7" y="211.9" width="24.0" height="1.0" rx="2.5" fill="#0284c7" fill-opacity="0.88"/>
+<text class="c-val" x="806.7" y="207.9" text-anchor="middle">+0.0%</text>
+<rect x="822.7" y="212.0" width="24.0" height="38.3" rx="2.5" fill="#7c3aed" fill-opacity="0.88"/>
+<text class="c-val" x="834.7" y="260.3" text-anchor="middle">-3.9%</text>
+<rect x="850.7" y="212.0" width="24.0" height="43.5" rx="2.5" fill="#059669" fill-opacity="0.88"/>
+<text class="c-val" x="862.7" y="265.5" text-anchor="middle">-4.4%</text>
+<text class="c-note" x="28" y="388">資料來源：results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv（72 筆 ok，0 OOM，8 核 nosmt 實體機，8 GiB NVMe swapfile，zswap=N）。</text>
+<text class="c-note" x="28" y="405">*LevelDB（ycsb_c_solo / ycsb_get_scan）因 6.17-base 首輪 r1 處於冷碟高速窗口（1,089–1,140 MB/s），故 6.17-p3v5b 以同開機穩態感測修復（810–919 MB/s）為對照基準。</text>
+</svg>
+
+          </div>
+          <p class="chart-caption">在 2 GiB Redis 混載 4 GiB 循序掃描時，控制保護與正交雙機制同步把 Redis 吞吐救回 4.81×／4.69×、p99 由 365.6 us 壓低至 89.7／107.0 us、掃描速率反升 +28%，且正交雙機制將換出峰值壓低 45%；純匿名與 LevelDB 控制保護全程零退步，檔案分流於 pread LevelDB 有 -3.0%..−4.4% 小幅成本。</p>
+          <p class="chart-caveat"><strong>判讀範圍與說明：</strong>左圖下排標註為結束常駐匿名（MiB）與檔案掃描速率（GB/s）；傳統 LRU 在純單次掃描表現優秀（171.3k），但在循環 LLM（Exp 5）與雙熱集混載表現顯著落後。</p>
+        </article>
         </div>
       </details>
       <div class="rendered-md">
@@ -1776,12 +1931,20 @@
 <li>圖 5-1：Exp5 solo／mixed 雙指標比較與 <code>bm_mixed_clean_v1</code> 6 臂對照。</li>
 <li>圖 5-2：<code>bm_main_v1</code> vs <code>bm_mixed_clean_v1</code> 的 <code>cpu/wall</code> 驗證與 <code>r=1.25</code> 每 token I/O／直接回收四層延遲瀑布圖。</li>
 </ul>
+<h4 id="57-exp6-llm-redis-ycsb-leveldb-72-verified">5.7 Exp6：非 LLM 真實應用（Redis 與 YCSB LevelDB，實體機 72 筆，<code>✅ VERIFIED</code>）<a class="headerlink" href="#57-exp6-llm-redis-ycsb-leveldb-72-verified" title="Permanent link">#</a></h4>
+<ul>
+<li><strong>資料來源</strong>：<code>results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv</code>（72/72 <code>ok</code>，0 OOM，每格 <code>n=3</code>）與 <code>analysis/CHECKPOINT5_EXP6.md</code>。</li>
+<li><strong><code>redis_plus_filescan</code>（<code>2 GiB</code> memcg，Redis <code>360k</code> 鍵 <code>~1.49 GiB</code> ＋ <code>4 GiB</code> 循序 <code>mmap</code> 掃描）</strong>：原版 MGLRU（<code>32,925 ops/s</code>、<code>p99 365.6 us</code>、<code>anon 70 MiB</code>）與感測修復（<code>32,845 ops/s</code>、<code>anon 56 MiB</code>）皆洗出 Redis 匿名頁；僅檔案分流仍壓至 <code>290 MiB</code>（<code>69,417 ops/s</code>）；<strong>控制保護</strong>（<code>158,449 ops/s</code>，<code>4.81×</code>、<code>p99 89.7 us</code>、掃描 <code>1,716.5 MB/s</code> <code>+28.8%</code>）與<strong>正交雙機制</strong>（<code>154,467 ops/s</code>，<code>4.69×</code>、<code>p99 107.0 us</code>、<code>anon 1,357 MiB</code>、掃描 <code>1,708.6 MB/s</code> <code>+28.2%</code>）同步救回 Redis 並釋放 NVMe 頻寬；疊加檔案分流更將 <code>memory.swap.peak</code> 中位數由 <code>346.9 MiB</code>（最高 <code>938.5 MiB</code>）壓低至 <code>190.0 MiB</code>。傳統 LRU 在此單次掃描達 <code>171,338 ops/s</code>（<code>anon 1,463 MiB</code>）。</li>
+<li><strong><code>redis_zipf_solo</code>（純匿名超限 <code>2 GiB</code> memcg）</strong>：<code>0006_p3</code>（<code>1.02×</code>）與 <code>split_0006_p3</code>（<code>1.01×</code>）相較原版零退步。</li>
+<li><strong><code>ycsb_c_solo</code> 與 <code>ycsb_get_scan</code>（<code>4 GiB</code> memcg，<code>109 GiB</code> LevelDB）</strong>：<code>6.17-base</code> <code>r1</code> 具冷碟高頻寬暫態（<code>1,089–1,140 MB/s</code>）而於 <code>r3</code> 落至 <code>840–908 MB/s</code> 穩態平台（與 <code>6.17-p3v5b</code> 全 48 筆的 <code>810–919 MB/s</code> 一致）。同開機內控比較顯示<strong>控制保護</strong>零退步（<code>+1.3%</code> / <code>0.0%</code>），而<strong>檔案分流</strong>與<strong>正交雙機制</strong>微降 <code>3.0%–4.4%</code>（與 <code>zipf_file_solo_pread</code> 一致）。</li>
+<li>圖 5-3：Exp6 <code>redis_plus_filescan</code> 6 臂對照與非 LLM 穩態退步評估。</li>
+</ul>
 <h3 id="_8">第六章　討論、威脅效度與未來工作<a class="headerlink" href="#_8" title="Permanent link">#</a></h3>
 <h4 id="61">6.1 討論<a class="headerlink" href="#61" title="Permanent link">#</a></h4>
 <ul>
 <li><strong>放置層與控制層的分工（附歸因界線）</strong>：<code>bm_mixed_clean_v1</code> 證實「BIP＋<code>0010-v4</code>」主導 LLM 權重讀取效率（solo <code>2.47×–2.68×</code>），但目前仍無「只有 BIP、無 <code>0010-v4</code>」的對照；在混載情境下，<strong>控制層保護</strong>可單獨把匿名 worker 由 <code>0.71</code> 救回 <code>21.61 M/s</code>（<code>30.4×</code>）且不傷及共存推論（<code>0.656</code> vs <code>0.665 tok/s</code>），而<strong>檔案分流</strong>雖達 <code>1.484 tok/s</code> 卻在 5 輪內出現 2 次匿名尾端跌落（最低 <code>16.01 M/s</code>、<code>pswpin 243.6k</code>）；唯有<strong>正交雙機制</strong>同時穩守 <strong><code>1.459 tok/s</code> ＋ <code>20.89–22.60 M/s</code></strong>（最大 <code>pswpin</code> 降至 <code>62.4k</code>），支持兩者在實體機上的正交互補防線角色。</li>
 <li><strong>超加性協同</strong>：v1 <code>r=1.25, sw=150</code> 只有兩者並用時才恢復（613×），但 v1 為 6/8、v3 為 3/8，並非所有格點都達標。</li>
-<li><strong>手動開關與局部回歸的代價</strong>：在 90 筆 LRU-friendly 回歸評估（<code>lru_friendly_v1</code>）中，<strong>控制保護</strong>本身在四項純檔案／閒置匿名測試完全零回歸（<code>-0.4%</code> 至 <code>+0.3%</code>）；然而<strong>檔案分流</strong>在純緩衝讀取的 <code>zipf_file_solo_pread</code> 上確實出現 <strong><code>-13.2%</code></strong> 局部吞吐退步（磁碟讀多 <code>+4.0%–4.1%</code>），但在 <code>zipf_file_solo_mmap</code> 因過濾冷預讀而提升 <strong><code>+51.3%–52.8%</code></strong>，且於混載 <code>zipf_file_plus_hot_anon</code> 使正交雙機制保住 <code>46.74 M/s</code> 熱匿名（<code>584×</code>）並降低 <code>6.6%</code> 總磁碟讀。這與既有「設計邊界」吻合，並為「依工作負載特性自適應切換放置分流」提供直接動機。</li>
+<li><strong>手動開關與局部回歸的代價</strong>：在 90 筆 LRU-friendly 回歸評估（<code>lru_friendly_v1</code>）與 Exp 6 LevelDB 實測中，<strong>控制保護</strong>本身在純檔案／閒置匿名與 <code>pread</code> 點查／掃描工作負載全程零回歸（<code>-0.4%</code> 至 <code>+1.3%</code>）；然而<strong>檔案分流</strong>在純緩衝讀取的 <code>zipf_file_solo_pread</code> 上出現 <strong><code>-13.2%</code></strong> 局部吞吐退步（磁碟讀多 <code>+4.0%–4.1%</code>），在 <code>ycsb_c_solo</code>／<code>ycsb_get_scan</code> 亦出現 <strong><code>-3.0%</code> 至 <code>-4.4%</code></strong> 小幅成本，但在 <code>zipf_file_solo_mmap</code> 因過濾冷預讀而提升 <strong><code>+51.3%–52.8%</code></strong>，且於混載 <code>zipf_file_plus_hot_anon</code> 使正交雙機制保住 <code>46.74 M/s</code> 熱匿名（<code>584×</code>）並降低 <code>6.6%</code> 總磁碟讀，於 <code>redis_plus_filescan</code> 更將量測換出峰值壓低至 <code>190.0 MiB</code>。這與既有「設計邊界」吻合，並為「依工作負載特性自適應切換放置分流」提供直接動機。</li>
 </ul>
 <h4 id="62-threats-to-validity">6.2 威脅效度（Threats to Validity）<a class="headerlink" href="#62-threats-to-validity" title="Permanent link">#</a></h4>
 <div class="table-wrap"><table>
@@ -1795,8 +1958,8 @@
 <tbody>
 <tr>
 <td>外部效度</td>
-<td><strong>單一真實應用</strong>：只有 <code>llama.cpp</code> 與單一模型（Qwen3-8B Q8_0）</td>
-<td>非 LLM 真實應用（KV 儲存、資料庫掃描）<code>⛔ NOT RUN</code></td>
+<td><strong>工作負載涵蓋範圍</strong>：已測真實 LLM（<code>llama.cpp</code>）、記憶體 KV（Redis）與儲存型 KV（LevelDB），尚未測關聯式資料庫／<code>zram</code></td>
+<td>Exp 6 已補齊 72 筆 Redis + LevelDB 實機驗證；傳統 LRU 在純單次掃描（<code>redis_plus_filescan</code>）與冷匿名 cache（LevelDB）表現良好已如實對照</td>
 </tr>
 <tr>
 <td>外部效度</td>
@@ -1811,7 +1974,7 @@
 <tr>
 <td>建構效度</td>
 <td><strong>映像同源性</strong>：兩者 <code>uname</code> 同為 <code>6.17.0-mglru8-p3v5b</code>，但為<strong>兩個不同建置</strong>：KVM 為建置 <code>#15</code>（<code>bzImage</code>，SHA-256 <code>2bd56057…</code>），實機安裝映像與主機建置 <code>#17</code>（<code>bzImage</code>，<code>f89406d3…</code>）逐位元組相同</td>
-<td>已觀測事實：兩個建置樹的 <code>.config</code>、<code>mm/vmscan.c</code>、<code>mm/workingset.c</code>、<code>include/linux/mmzone.h</code> 完全相同；<code>#17</code> 只是改用主機 <code>ccache clang</code> 並加上 <code>CFLAGS_misc.o=-fno-jump-tables</code> 重建。這支持機制程式碼一致，但不等於完整建置溯源；<code>docs/KERNELS.md</code> 須補記兩個建置（本大綱不修改該檔）</td>
+<td>已觀測事實：兩個建置樹的 <code>.config</code>、<code>mm/vmscan.c</code>、<code>mm/workingset.c</code>、<code>include/linux/mmzone.h</code> 完全相同；<code>#17</code> 只是改用主機 <code>ccache clang</code> 並加上 <code>CFLAGS_misc.o=-fno-jump-tables</code> 重建。已補記於 <code>docs/KERNELS.md</code>（連同 Exp2 <code>stage2</code> <code>6938002c…</code>）</td>
 </tr>
 <tr>
 <td>建構效度</td>
@@ -1859,7 +2022,7 @@
 <ol>
 <li>完成凍結版的 175 筆 <code>stage3</code> 與 72 筆 <code>regress_v5b</code>。</li>
 <li><code>lockdep</code>／<code>PREEMPT_RT</code> 實機驗證，以及弱記憶體序架構測試。</li>
-<li>非 LLM 真實應用（KV 儲存、資料庫掃描）、zram／zswap、多租戶 cgroup。</li>
+<li>zram／zswap、關聯式資料庫分析掃描、多租戶 cgroup。</li>
 <li>自適應啟用條件（取代手動開關），並與 PSI／TMO 類使用者空間控制器整合。</li>
 <li>移植上游主線並與 <code>MGLRU-FG</code> 系列比較。</li>
 </ol>
@@ -2076,6 +2239,18 @@
 <td><code>analysis/CHECKPOINT4_EXP5.md</code> §四、<code>results/exp4_pillar3/lru_friendly_v1/runs.csv</code></td>
 <td>90/90 <code>ok</code>、0 OOM；<strong>控制保護</strong>全程零回歸（<code>-0.4%..+0.3%</code>）；<strong>檔案分流</strong>與<strong>正交雙機制</strong>在 <code>zipf_file_solo_pread</code> 現局部 <code>-13.2%</code>（讀 <code>+4.0%–4.1%</code>），但在 <code>zipf_file_solo_mmap</code> <code>+51.3%–52.8%</code>、<code>file_phase_shift_lru</code> 尾端讀 <code>0.00 MiB</code>（<code>-0.1%</code>）、<code>zipf_file_plus_idle_anon</code> 乾淨換出 <code>71 MiB</code>、<code>zipf_file_plus_hot_anon</code> 正交雙機制保匿名 <code>46.74 M/s</code>（<code>584×</code>）且總讀 <code>-6.6%</code></td>
 </tr>
+<tr>
+<td>E18</td>
+<td>5.7 Exp6 非 LLM 實機評估（72 筆）</td>
+<td><code>analysis/CHECKPOINT5_EXP6.md</code>、<code>results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv</code></td>
+<td>72/72 <code>ok</code>、0 OOM；<code>redis_plus_filescan</code> 中 <code>0006_p3</code>／<code>split_0006_p3</code> 救回 Redis 至 <code>158.4k</code>／<code>154.5k ops/s</code>（<code>4.81×</code>／<code>4.69×</code>）並提升掃描 <code>+28%</code>；<code>redis_zipf_solo</code> 零退步（<code>1.01×–1.02×</code>）；LevelDB 同開機內控對照顯示<strong>控制保護</strong> <code>+1.3%</code>/<code>0.0%</code>、<strong>檔案分流</strong> <code>-3.0%..−4.4%</code></td>
+</tr>
+<tr>
+<td>E19</td>
+<td>6.2 核心建置溯源補齊</td>
+<td><code>docs/KERNELS.md</code></td>
+<td>補記 Exp2 <code>stage2</code>（<code>6938002c…</code>）與 <code>6.17-p3v5b</code> KVM <code>#15</code>（<code>2bd56057…</code>）及實機 <code>#17</code>（<code>f89406d3…</code>）對照</td>
+</tr>
 </tbody>
 </table></div>
 <h3 id="41a-verified">4.1a 僅本地、未提交（不屬 <code>✅ VERIFIED</code>）<a class="headerlink" href="#41a-verified" title="Permanent link">#</a></h3>
@@ -2094,6 +2269,12 @@
 <td>5.6 <code>cpu/wall</code>、<code>io.stat</code> 每 token 拆解</td>
 <td><code>results/exp5_llamacpp/{bm_main_v1,bm_mixed_clean_v1}/raw/*</code>（<strong>本地 raw，被 <code>.gitignore</code> 排除、未提交</strong>）</td>
 <td><code>bm_main_v1</code> mixed <code>cpu/wall</code> 4.30..7.28；<code>bm_mixed_clean_v1</code> mixed−solo <code>cpu/wall</code> 差 <code>+0.94..+1.01</code>；<code>bm_mixed_clean_v1</code> solo 每 token NVMe 讀：傳統 LRU <code>7.66 GiB</code>、原版 <code>4.38 GiB</code>、正交雙機制 <code>1.57 GiB</code>（摘要收錄於 <a href="checkpoint4.html">CHECKPOINT4_EXP5.md</a>）</td>
+</tr>
+<tr>
+<td>E20</td>
+<td>5.7 LevelDB 時間序頻寬與 Redis swap peak</td>
+<td><code>results/exp6_ycsb_redis/bm_ycsb_redis_v1/raw/*</code>（<strong>本地 raw，未提交</strong>）</td>
+<td><code>6.17-base</code> LevelDB <code>r1</code> 1,089–1,140 MB/s 降載至 <code>r3</code> 840–908 MB/s（與 <code>6.17-p3v5b</code> 810–919 MB/s 一致）；<code>redis_plus_filescan</code> <code>swap.peak</code> 中位數 <code>0006_p3</code> <code>346.9M</code> <code>[332..938.5]</code> vs <code>split_0006_p3</code> <code>190.0M</code> <code>[183.3..229.9]</code>（摘要收錄於 <a href="checkpoint5.html">CHECKPOINT5_EXP6.md</a>）</td>
 </tr>
 </tbody>
 </table></div>
@@ -2125,6 +2306,18 @@
 <td>6.2「CPU 超額配置」威脅</td>
 <td>依規則 (a)–(d) 判讀確認解除</td>
 <td>✅ <strong>已驗證解除</strong></td>
+</tr>
+<tr>
+<td>P4（原 N5）</td>
+<td>5.7、6.2</td>
+<td><code>results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv</code>（Redis + LevelDB）</td>
+<td>✅ <strong>已執行並驗證（72/72 <code>ok</code>）</strong></td>
+</tr>
+<tr>
+<td>P5（原 N9）</td>
+<td>6.2 建置溯源</td>
+<td><code>docs/KERNELS.md</code></td>
+<td>✅ <strong>已補記</strong></td>
 </tr>
 </tbody>
 </table></div>
@@ -2159,11 +2352,6 @@
 <td>v5b 屏障配對的跨架構正確性</td>
 </tr>
 <tr>
-<td>N5</td>
-<td>非 LLM 真實應用（KV 儲存、資料庫掃描）</td>
-<td>外部效度</td>
-</tr>
-<tr>
 <td>N6</td>
 <td>zram／zswap swap 媒介</td>
 <td>外部效度</td>
@@ -2177,11 +2365,6 @@
 <td>N8</td>
 <td>v5b 的 Oracle 比值（<code>v5b_eval_r125</code> 的 <code>oracle_ratio_*</code> 為空）</td>
 <td>5.5 不得寫 Oracle 百分比</td>
-</tr>
-<tr>
-<td>N9</td>
-<td>完整建置溯源（實機 <code>#17</code> <code>f89406d3…</code> vs KVM <code>#15</code> <code>2bd56057…</code>）：機制原始碼與 <code>.config</code> 已確認相同，但尚未在 <code>docs/KERNELS.md</code> 記錄兩個建置與 Exp2 <code>stage2</code> 的 <code>6938002c…</code></td>
-<td>6.2 建構效度</td>
 </tr>
 </tbody>
 </table></div>
@@ -2482,22 +2665,30 @@
 - 圖 5-1：Exp5 solo／mixed 雙指標比較與 `bm_mixed_clean_v1` 6 臂對照。
 - 圖 5-2：`bm_main_v1` vs `bm_mixed_clean_v1` 的 `cpu/wall` 驗證與 `r=1.25` 每 token I/O／直接回收四層延遲瀑布圖。
 
+#### 5.7 Exp6：非 LLM 真實應用（Redis 與 YCSB LevelDB，實體機 72 筆，`✅ VERIFIED`）
+
+- **資料來源**：`results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv`（72/72 `ok`，0 OOM，每格 `n=3`）與 `analysis/CHECKPOINT5_EXP6.md`。
+- **`redis_plus_filescan`（`2 GiB` memcg，Redis `360k` 鍵 `~1.49 GiB` ＋ `4 GiB` 循序 `mmap` 掃描）**：原版 MGLRU（`32,925 ops/s`、`p99 365.6 us`、`anon 70 MiB`）與感測修復（`32,845 ops/s`、`anon 56 MiB`）皆洗出 Redis 匿名頁；僅檔案分流仍壓至 `290 MiB`（`69,417 ops/s`）；**控制保護**（`158,449 ops/s`，`4.81×`、`p99 89.7 us`、掃描 `1,716.5 MB/s` `+28.8%`）與**正交雙機制**（`154,467 ops/s`，`4.69×`、`p99 107.0 us`、`anon 1,357 MiB`、掃描 `1,708.6 MB/s` `+28.2%`）同步救回 Redis 並釋放 NVMe 頻寬；疊加檔案分流更將 `memory.swap.peak` 中位數由 `346.9 MiB`（最高 `938.5 MiB`）壓低至 `190.0 MiB`。傳統 LRU 在此單次掃描達 `171,338 ops/s`（`anon 1,463 MiB`）。
+- **`redis_zipf_solo`（純匿名超限 `2 GiB` memcg）**：`0006_p3`（`1.02×`）與 `split_0006_p3`（`1.01×`）相較原版零退步。
+- **`ycsb_c_solo` 與 `ycsb_get_scan`（`4 GiB` memcg，`109 GiB` LevelDB）**：`6.17-base` `r1` 具冷碟高頻寬暫態（`1,089–1,140 MB/s`）而於 `r3` 落至 `840–908 MB/s` 穩態平台（與 `6.17-p3v5b` 全 48 筆的 `810–919 MB/s` 一致）。同開機內控比較顯示**控制保護**零退步（`+1.3%` / `0.0%`），而**檔案分流**與**正交雙機制**微降 `3.0%–4.4%`（與 `zipf_file_solo_pread` 一致）。
+- 圖 5-3：Exp6 `redis_plus_filescan` 6 臂對照與非 LLM 穩態退步評估。
+
 ### 第六章　討論、威脅效度與未來工作
 
 #### 6.1 討論
 
 - **放置層與控制層的分工（附歸因界線）**：`bm_mixed_clean_v1` 證實「BIP＋`0010-v4`」主導 LLM 權重讀取效率（solo `2.47×–2.68×`），但目前仍無「只有 BIP、無 `0010-v4`」的對照；在混載情境下，**控制層保護**可單獨把匿名 worker 由 `0.71` 救回 `21.61 M/s`（`30.4×`）且不傷及共存推論（`0.656` vs `0.665 tok/s`），而**檔案分流**雖達 `1.484 tok/s` 卻在 5 輪內出現 2 次匿名尾端跌落（最低 `16.01 M/s`、`pswpin 243.6k`）；唯有**正交雙機制**同時穩守 **`1.459 tok/s` ＋ `20.89–22.60 M/s`**（最大 `pswpin` 降至 `62.4k`），支持兩者在實體機上的正交互補防線角色。
 - **超加性協同**：v1 `r=1.25, sw=150` 只有兩者並用時才恢復（613×），但 v1 為 6/8、v3 為 3/8，並非所有格點都達標。
-- **手動開關與局部回歸的代價**：在 90 筆 LRU-friendly 回歸評估（`lru_friendly_v1`）中，**控制保護**本身在四項純檔案／閒置匿名測試完全零回歸（`-0.4%` 至 `+0.3%`）；然而**檔案分流**在純緩衝讀取的 `zipf_file_solo_pread` 上確實出現 **`-13.2%`** 局部吞吐退步（磁碟讀多 `+4.0%–4.1%`），但在 `zipf_file_solo_mmap` 因過濾冷預讀而提升 **`+51.3%–52.8%`**，且於混載 `zipf_file_plus_hot_anon` 使正交雙機制保住 `46.74 M/s` 熱匿名（`584×`）並降低 `6.6%` 總磁碟讀。這與既有「設計邊界」吻合，並為「依工作負載特性自適應切換放置分流」提供直接動機。
+- **手動開關與局部回歸的代價**：在 90 筆 LRU-friendly 回歸評估（`lru_friendly_v1`）與 Exp 6 LevelDB 實測中，**控制保護**本身在純檔案／閒置匿名與 `pread` 點查／掃描工作負載全程零回歸（`-0.4%` 至 `+1.3%`）；然而**檔案分流**在純緩衝讀取的 `zipf_file_solo_pread` 上出現 **`-13.2%`** 局部吞吐退步（磁碟讀多 `+4.0%–4.1%`），在 `ycsb_c_solo`／`ycsb_get_scan` 亦出現 **`-3.0%` 至 `-4.4%`** 小幅成本，但在 `zipf_file_solo_mmap` 因過濾冷預讀而提升 **`+51.3%–52.8%`**，且於混載 `zipf_file_plus_hot_anon` 使正交雙機制保住 `46.74 M/s` 熱匿名（`584×`）並降低 `6.6%` 總磁碟讀，於 `redis_plus_filescan` 更將量測換出峰值壓低至 `190.0 MiB`。這與既有「設計邊界」吻合，並為「依工作負載特性自適應切換放置分流」提供直接動機。
 
 #### 6.2 威脅效度（Threats to Validity）
 
 | 類別 | 威脅 | 現況與緩解 |
 |---|---|---|
-| 外部效度 | **單一真實應用**：只有 `llama.cpp` 與單一模型（Qwen3-8B Q8_0） | 非 LLM 真實應用（KV 儲存、資料庫掃描）`⛔ NOT RUN` |
+| 外部效度 | **工作負載涵蓋範圍**：已測真實 LLM（`llama.cpp`）、記憶體 KV（Redis）與儲存型 KV（LevelDB），尚未測關聯式資料庫／`zram` | Exp 6 已補齊 72 筆 Redis + LevelDB 實機驗證；傳統 LRU 在純單次掃描（`redis_plus_filescan`）與冷匿名 cache（LevelDB）表現良好已如實對照 |
 | 外部效度 | **swap 媒介**：只測 NVMe swapfile（實機、`zswap=N`）與 virtio swap 映像（KVM），**未測 zram／zswap** | 換入延遲會改變崩潰代價與因子 B 觸發頻率；列為未來工作 |
 | 外部效度 | **KVM vs 實機**：絕對 tok/s 不同（solo base 0.43 vs 0.64–0.68）；CPU 數不同（16 vs 8）；mixed 的排序也不同（KVM 中 split 臂 tok/s 較高，實機中較低） | CPU 拓撲、swap 路徑與 v5b 建置三者同時不同，跨平台比較只作描述，不作因果推論；以實機為主要結論，KVM 只作機制驗證 |
-| 建構效度 | **映像同源性**：兩者 `uname` 同為 `6.17.0-mglru8-p3v5b`，但為**兩個不同建置**：KVM 為建置 `#15`（`bzImage`，SHA-256 `2bd56057…`），實機安裝映像與主機建置 `#17`（`bzImage`，`f89406d3…`）逐位元組相同 | 已觀測事實：兩個建置樹的 `.config`、`mm/vmscan.c`、`mm/workingset.c`、`include/linux/mmzone.h` 完全相同；`#17` 只是改用主機 `ccache clang` 並加上 `CFLAGS_misc.o=-fno-jump-tables` 重建。這支持機制程式碼一致，但不等於完整建置溯源；`docs/KERNELS.md` 須補記兩個建置（本大綱不修改該檔） |
+| 建構效度 | **映像同源性**：兩者 `uname` 同為 `6.17.0-mglru8-p3v5b`，但為**兩個不同建置**：KVM 為建置 `#15`（`bzImage`，SHA-256 `2bd56057…`），實機安裝映像與主機建置 `#17`（`bzImage`，`f89406d3…`）逐位元組相同 | 已觀測事實：兩個建置樹的 `.config`、`mm/vmscan.c`、`mm/workingset.c`、`include/linux/mmzone.h` 完全相同；`#17` 只是改用主機 `ccache clang` 並加上 `CFLAGS_misc.o=-fno-jump-tables` 重建。已補記於 `docs/KERNELS.md`（連同 Exp2 `stage2` `6938002c…`） |
 | 建構效度 | **臂語意**：`6.17-p3v3` 以後的 `split_0006` 含 `0010` 老化解鎖 | 在表註標明；若要做純放置層對照，須另在 `6.17-0006` 核心上跑 |
 | 內部效度 | **CPU 超額配置**：`bm_rel_v1` 與 `bm_main_v1` 的 mixed 皆為 9 執行緒跑 8 個 CPU；cgroup 總量無法拆出各執行緒的 CPU 時間 | 已於 `✅ bm_mixed_clean_v1`（`6+1+1`）排除，`cpu/wall` 差值收斂至 `+0.94..+1.01`；剩餘限制為 CPU 7 未手動綁定 NVMe IRQ |
 | 內部效度 | **省電 governor**：`powersave` + `balance_performance` 可能增加變異 | 已記錄於每筆 `meta.json`；補測沿用相同設定以維持可比性 |
@@ -2511,7 +2702,7 @@
 
 1. 完成凍結版的 175 筆 `stage3` 與 72 筆 `regress_v5b`。
 2. `lockdep`／`PREEMPT_RT` 實機驗證，以及弱記憶體序架構測試。
-3. 非 LLM 真實應用（KV 儲存、資料庫掃描）、zram／zswap、多租戶 cgroup。
+3. zram／zswap、關聯式資料庫分析掃描、多租戶 cgroup。
 4. 自適應啟用條件（取代手動開關），並與 PSI／TMO 類使用者空間控制器整合。
 5. 移植上游主線並與 `MGLRU-FG` 系列比較。
 
@@ -2574,12 +2765,15 @@
 | E14 | 5.6 表、圖 5-1 | `results/exp5_llamacpp/bm_main_v1/runs.csv` | 50/50 `ok`、0 OOM；solo split／split_p3 相對 base 2.32×／2.40×；mixed 匿名 0006 0.974 → 0006_p3 23.80 M/s、split 24.39 → split_p3 24.70 M/s；mixed `pswpin` 中位數 1,937,503／162,764／28,511；mixed `split_0006` r3 為 **1.0419 tok/s**（SD 0.556065）、匿名 16.15 M/s、`pswpin` 480,948 |
 | E15 | 5.6 `bm_mixed_clean_v1`（6 臂完整補測） | `analysis/CHECKPOINT4_EXP5.md`、`results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv` | 60/60 `ok`、0 OOM；solo 傳統 LRU 0.418、原版 0.588、感測修復 0.589、控制保護 0.650、檔案分流 1.450、**正交雙機制 1.575 tok/s**；mixed **正交雙機制 1.459 tok/s + 21.74 M/s**（`[20.89..22.60]`, max `pswpin` 62.4k）vs 檔案分流 `[16.01..21.94]`（max 243.6k）vs 原版 `0.690 / 0.72` vs 傳統 LRU `0.767 / 1.04` |
 | E16 | 6.1 LRU-friendly 回歸（90 筆 KVM） | `analysis/CHECKPOINT4_EXP5.md` §四、`results/exp4_pillar3/lru_friendly_v1/runs.csv` | 90/90 `ok`、0 OOM；**控制保護**全程零回歸（`-0.4%..+0.3%`）；**檔案分流**與**正交雙機制**在 `zipf_file_solo_pread` 現局部 `-13.2%`（讀 `+4.0%–4.1%`），但在 `zipf_file_solo_mmap` `+51.3%–52.8%`、`file_phase_shift_lru` 尾端讀 `0.00 MiB`（`-0.1%`）、`zipf_file_plus_idle_anon` 乾淨換出 `71 MiB`、`zipf_file_plus_hot_anon` 正交雙機制保匿名 `46.74 M/s`（`584×`）且總讀 `-6.6%` |
+| E18 | 5.7 Exp6 非 LLM 實機評估（72 筆） | `analysis/CHECKPOINT5_EXP6.md`、`results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv` | 72/72 `ok`、0 OOM；`redis_plus_filescan` 中 `0006_p3`／`split_0006_p3` 救回 Redis 至 `158.4k`／`154.5k ops/s`（`4.81×`／`4.69×`）並提升掃描 `+28%`；`redis_zipf_solo` 零退步（`1.01×–1.02×`）；LevelDB 同開機內控對照顯示**控制保護** `+1.3%`/`0.0%`、**檔案分流** `-3.0%..−4.4%` |
+| E19 | 6.2 核心建置溯源補齊 | `docs/KERNELS.md` | 補記 Exp2 `stage2`（`6938002c…`）與 `6.17-p3v5b` KVM `#15`（`2bd56057…`）及實機 `#17`（`f89406d3…`）對照 |
 
 ### 4.1a 僅本地、未提交（不屬 `✅ VERIFIED`）
 
 | ID | 論文位置 | 證據檔案 | 實測數字 |
 |---|---|---|---|
 | E17 | 5.6 `cpu/wall`、`io.stat` 每 token 拆解 | `results/exp5_llamacpp/{bm_main_v1,bm_mixed_clean_v1}/raw/*`（**本地 raw，被 `.gitignore` 排除、未提交**） | `bm_main_v1` mixed `cpu/wall` 4.30..7.28；`bm_mixed_clean_v1` mixed−solo `cpu/wall` 差 `+0.94..+1.01`；`bm_mixed_clean_v1` solo 每 token NVMe 讀：傳統 LRU `7.66 GiB`、原版 `4.38 GiB`、正交雙機制 `1.57 GiB`（摘要收錄於 [CHECKPOINT4_EXP5.md](file:///home/c8763yee/dynamic-reclaim/analysis/CHECKPOINT4_EXP5.md)） |
+| E20 | 5.7 LevelDB 時間序頻寬與 Redis swap peak | `results/exp6_ycsb_redis/bm_ycsb_redis_v1/raw/*`（**本地 raw，未提交**） | `6.17-base` LevelDB `r1` 1,089–1,140 MB/s 降載至 `r3` 840–908 MB/s（與 `6.17-p3v5b` 810–919 MB/s 一致）；`redis_plus_filescan` `swap.peak` 中位數 `0006_p3` `346.9M` `[332..938.5]` vs `split_0006_p3` `190.0M` `[183.3..229.9]`（摘要收錄於 [CHECKPOINT5_EXP6.md](file:///home/c8763yee/dynamic-reclaim/analysis/CHECKPOINT5_EXP6.md)） |
 
 ### 4.2 先前排程項目狀態（均已結案轉入 4.1）
 
@@ -2588,6 +2782,8 @@
 | P1 | 5.6、圖 5-1/5-2 | `results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv`（`6+1+1`） | ✅ **已執行並驗證（60/60 `ok`）** |
 | P2 | 5.6、6.1 | `classic_lru`（`lru_gen/enabled=0`）6 臂對照 | ✅ **已執行並驗證** |
 | P3 | 6.2「CPU 超額配置」威脅 | 依規則 (a)–(d) 判讀確認解除 | ✅ **已驗證解除** |
+| P4（原 N5） | 5.7、6.2 | `results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv`（Redis + LevelDB） | ✅ **已執行並驗證（72/72 `ok`）** |
+| P5（原 N9） | 6.2 建置溯源 | `docs/KERNELS.md` | ✅ **已補記** |
 
 ### 4.3 尚未執行（`⛔ NOT RUN`）
 
@@ -2597,11 +2793,9 @@
 | N2 | 72 筆 `regress_v5b`（3 seeds × 4 modes 的完整回歸，含 `anon_guard=0` 對照臂） | 護欄的同批對照 |
 | N3 | `lockdep`／`PREEMPT_RT` 實機開機驗證 | 4.1 不變數 I6/I7 的實證 |
 | N4 | 弱記憶體序架構（POWER、ARM）測試 | v5b 屏障配對的跨架構正確性 |
-| N5 | 非 LLM 真實應用（KV 儲存、資料庫掃描） | 外部效度 |
 | N6 | zram／zswap swap 媒介 | 外部效度 |
 | N7 | 移植至上游主線並與 `MGLRU-FG` 比較 | 版本外推 |
 | N8 | v5b 的 Oracle 比值（`v5b_eval_r125` 的 `oracle_ratio_*` 為空） | 5.5 不得寫 Oracle 百分比 |
-| N9 | 完整建置溯源（實機 `#17` `f89406d3…` vs KVM `#15` `2bd56057…`）：機制原始碼與 `.config` 已確認相同，但尚未在 `docs/KERNELS.md` 記錄兩個建置與 Exp2 `stage2` 的 `6938002c…` | 6.2 建構效度 |
 </code></pre>
     </section>
   </main>
