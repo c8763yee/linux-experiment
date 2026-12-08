@@ -15,6 +15,7 @@ import csv
 import json
 import os
 import platform
+import signal
 import subprocess
 import sys
 import tempfile
@@ -448,6 +449,7 @@ def main(argv=None):
     sc.prepare(args)
     orig_enabled = LRU_ENABLED.read_text().strip()
     failed = 0
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         for case in cases:
             anon_mib, file_mib, prewarm_s, measure_s = CASE_META[case]

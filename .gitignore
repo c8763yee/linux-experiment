@@ -7,4 +7,7 @@ __pycache__/
 results/*/raw/
 results/*/*/raw/
 results/exp5_llamacpp/baremetal_state/
+tools/zipf_anon_steady
+tools/zipf_file_steady
+tools/loopread_steady
 .tmp/
