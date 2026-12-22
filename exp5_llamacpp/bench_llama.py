@@ -12,7 +12,8 @@ Modes (sysfs set exactly like exp4_pillar3/bench_p3.py, swappiness 60):
   base           6.17-base only; BIP off / anon_guard 0 if the knobs exist
   0006           anon_guard=0, BIP off          split_0006     anon_guard=0, matrix4 BIP split knobs
   0006_p3        anon_guard=1, BIP off          split_0006_p3  anon_guard=1, matrix4 BIP split knobs
-  6.17-0006 allows 0006/split_0006; 6.17-p3v5b allows all four 0006 modes (default --modes = all allowed).
+  rd_0006        anon_guard=0, bip_mode=rd      rd_0006_p3     anon_guard=1, bip_mode=rd
+  6.17-0006 allows 0006/split_0006; 6.17-p3v5b allows the four 0006 modes; 6.17-rd also allows rd_0006*.
   Non-classic_lru runs restore lru_gen/enabled to its startup value; exit (incl. SIGTERM) always restores it.
 Optional --llama-cpuset / --anon-cpuset wrap llama-bench / zipf_anon_steady in taskset -c.
 Every run starts with sync + drop_caches 3. pgmajfault/pswpin/pswpout are memory.stat deltas over the
@@ -38,9 +39,19 @@ import steady_common as sc  # noqa: E402
 
 LLAMA = Path("/opt/llama/llama-bench")
 MODEL = Path("/model/Qwen_Qwen3-8B-Q8_0.gguf")
-MODES = ("classic_lru", "base", "0006", "split_0006", "0006_p3", "split_0006_p3")
+MODES = ("classic_lru", "base", "0006", "split_0006", "0006_p3", "split_0006_p3", "rd_0006", "rd_0006_p3")
 WORKLOADS = ("llama_solo", "llama_mixed_anon")
-KERNEL_MODES = {"6.17-base": ("classic_lru", "base"), "6.17-0006": ("0006", "split_0006"), "6.17-p3v5b": MODES[2:]}
+KERNEL_MODES = {
+    "6.17-base": ("classic_lru", "base"),
+    "6.17-0006": ("0006", "split_0006"),
+    "6.17-p3v5b": ("0006", "split_0006", "0006_p3", "split_0006_p3"),
+    "6.17-rd": MODES[2:],
+    "6.17-rd-v1.1": MODES[2:],
+    "6.17-rd-v1.1-clean": ("0006", "0006_p3", "rd_0006", "rd_0006_p3"),
+    "6.17-rd-v2": MODES[2:],
+    "6.17-rd-v3-lean": MODES[2:],
+    "6.17-rd-v3-noref": MODES[2:],
+}
 GUARD = sc.MGLRU / "anon_guard"
 LRU_ENABLED = sc.MGLRU / "enabled"
 SNAP_FILES = ("memory.stat", "memory.events", "cpu.stat", "io.stat", "memory.pressure", "memory.current",
@@ -92,6 +103,8 @@ def selftest():
     assert "classic_lru" in KERNEL_MODES["6.17-base"]
     assert all("classic_lru" not in v for k, v in KERNEL_MODES.items() if k != "6.17-base")
     assert KERNEL_MODES["6.17-p3v5b"] == ("0006", "split_0006", "0006_p3", "split_0006_p3")
+    assert "rd_0006_p3" in KERNEL_MODES["6.17-rd"]
+    assert "rd_0006_p3" in KERNEL_MODES["6.17-rd-v2"]
     assert pin(["llama", "-t", 6], "0-5") == ["taskset", "-c", "0-5", "llama", "-t", 6]
     assert pin(["zipf"], None) == ["zipf"]
     with tempfile.TemporaryDirectory() as td:
@@ -134,7 +147,8 @@ def oom_seen(cg):
 
 def run_one(args, workload, mode, rep, model_bytes):
     classic = mode == "classic_lru"
-    split, guard = mode.startswith("split_"), int(mode.endswith("_p3"))  # classic_lru: False, 0
+    split = "rd" if mode.startswith("rd_") else mode.startswith("split_")
+    guard = int(mode.endswith("_p3"))  # classic_lru: False, 0
     anon_mib = args.anon_mib if workload == "llama_mixed_anon" else 0
     run_id = f"{args.kernel_label}-{workload}-{mode}-r{rep}-{uuid.uuid4().hex[:6]}"
     rd = args.out / "raw" / run_id
@@ -142,7 +156,7 @@ def run_one(args, workload, mode, rep, model_bytes):
     row = dict.fromkeys(COLUMNS, "")
     row.update(run_id=run_id, kernel_label=args.kernel_label, kernel_release=platform.release(),
                kernel_sha256=args.kernel_sha256, host_governor=args.host_governor, host_epp=args.host_epp, vm_smp=os.cpu_count(),
-               workload=workload, mode=mode, repeat=rep, bip_split=int(split), anon_guard=guard,
+               workload=workload, mode=mode, repeat=rep, bip_split=split if split == "rd" else int(split), anon_guard=guard,
                swappiness=SWAPPINESS, threads=args.threads, n_gen=args.n_gen, reps=args.reps,
                model_bytes=model_bytes, memmax_bytes=memmax_bytes(model_bytes, anon_mib), anon_mib=anon_mib)
     meta = dict(row, llama_cpuset=args.llama_cpuset, anon_cpuset=args.anon_cpuset)

@@ -18,6 +18,7 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parent
 CGROOT = Path("/sys/fs/cgroup")
 MGLRU = Path("/sys/kernel/mm/lru_gen")
+DEBUGFS = Path("/sys/kernel/debug")
 MIB = 1 << 20
 
 EXP1_COLUMNS = (
@@ -34,6 +35,7 @@ STAT_KEYS = ("workingset_refault_file", "workingset_refault_anon", "workingset_n
              "pswpin", "pswpout", "pgscan", "pgsteal")
 SPLIT_KNOBS = dict(bip_where="after_read", bip_eps="32", bip_region_shift="9", bip_fallback="on",
                    bip_mmap="on", bip_eps_mmap="8", bip_mode="force")  # matrix4
+RD_KNOBS = dict(bip_where="after_read", bip_mmap="on", bip_mode="rd")
 
 mono = time.monotonic  # CLOCK_MONOTONIC, same clock as the C tools
 
@@ -52,17 +54,41 @@ def write_knob(path, value):
         raise RuntimeError(f"{path} readback mismatch")
 
 
+def set_lru_enabled(value, enabled_path=MGLRU / "enabled"):
+    """Write /sys/kernel/mm/lru_gen/enabled only on change and verify readback."""
+    if int(enabled_path.read_text(), 0) != int(value, 0):
+        enabled_path.write_text(f"{value}\n")
+    if int(enabled_path.read_text(), 0) != int(value, 0):
+        raise RuntimeError(f"{enabled_path} readback mismatch, wanted {value}")
+
+
+def read_refault_dist_stats():
+    """Read refault distance histogram from debugfs (clean rd-v1.1) or legacy sysfs."""
+    for p in (DEBUGFS / "lru_gen_refault_dist", MGLRU / "refault_dist_stats"):
+        if p.is_file():
+            return p.read_bytes()
+    return None
+
+
 def apply_bip(split):
-    """split: write the matrix4 knobs; otherwise BIP must be off (if this kernel has it)."""
-    if split:
+    """split: True -> matrix4 knobs; 'rd' -> refault-distance mode; otherwise BIP off."""
+    if split == "rd":
+        expected = {k: v for k, v in RD_KNOBS.items() if k != "bip_where" or (MGLRU / k).is_file()}
+        for k, v in expected.items():
+            (MGLRU / k).write_text(v)
+        knobs = {k: (MGLRU / k).read_text().strip() for k in expected if (MGLRU / k).is_file()}
+        if knobs != expected:
+            raise RuntimeError(f"rd settings not applied: {knobs}")
+        return knobs
+    if split and split != "off":
         for k, v in SPLIT_KNOBS.items():
             (MGLRU / k).write_text(v)
     elif (MGLRU / "bip_mode").exists():
         (MGLRU / "bip_mode").write_text("off")
     knobs = {k: (MGLRU / k).read_text().strip() for k in SPLIT_KNOBS if (MGLRU / k).is_file()}
-    if split and knobs != SPLIT_KNOBS:
+    if split and split != "off" and knobs != SPLIT_KNOBS:
         raise RuntimeError(f"matrix4 split settings not applied: {knobs}")
-    if not split and knobs.get("bip_mode", "off") != "off":
+    if (not split or split == "off") and knobs.get("bip_mode", "off") != "off":
         raise RuntimeError(f"BIP not off: {knobs}")
     return knobs
 
@@ -94,7 +120,7 @@ def max_seq_node0(text):
     return res
 
 
-def snapshot(groups, dest, phase):
+def snapshot(groups, dest, phase, read_lru_gen=True):
     """groups[0] is the measured (top) cgroup; memory.stat first, slow debugfs last. Returns start time."""
     t0 = mono()
     top = groups[0]
@@ -104,10 +130,14 @@ def snapshot(groups, dest, phase):
     for g in groups[1:]:
         for name in ("memory.stat", "memory.events"):
             (dest / f"{g.name}.{name}.{phase}").write_bytes((g / name).read_bytes())
-    (dest / f"lru_gen_full.{phase}").write_text(lru_gen_subtree(top))
-    for name in ("refault_dist_stats", "bip_stats", "anon_guard_stats"):
-        if (MGLRU / name).is_file():
-            (dest / f"{name}.global.{phase}").write_bytes((MGLRU / name).read_bytes())
+    if read_lru_gen:
+        (dest / f"lru_gen_full.{phase}").write_text(lru_gen_subtree(top))
+        rd_bytes = read_refault_dist_stats()
+        if rd_bytes is not None:
+            (dest / f"refault_dist_stats.global.{phase}").write_bytes(rd_bytes)
+        for name in ("bip_stats", "anon_guard_stats"):
+            if (MGLRU / name).is_file():
+                (dest / f"{name}.global.{phase}").write_bytes((MGLRU / name).read_bytes())
     return t0, mono()
 
 
@@ -228,9 +258,11 @@ def run_one(cfg, out_root, parent, data_dir, dev, columns):
     row.update({c: cfg[c] for c in columns if c in cfg}, run_id=run_id, kernel_release=meta["kernel_release"])
     data = data_dir / f"{run_id}.bin"
     groups, workers, observer = [], [], None
+    classic = cfg.get("mode") == "classic_lru"
     try:
         write_knob(Path("/proc/sys/vm/swappiness"), cfg["swappiness"])
-        meta["bip_knobs"] = apply_bip(cfg.get("bip_split", False))
+        meta["bip_knobs"] = {} if classic else apply_bip(cfg.get("bip_split", False))
+        meta["lru_enabled"] = (MGLRU / "enabled").read_text().strip()
         # O_DIRECT gives real extents and leaves nothing of the file in the page cache.
         subprocess.run(["dd", "if=/dev/zero", f"of={data}", "bs=1M", f"count={cfg['file_mib']}",
                         "oflag=direct", "conv=fsync,excl", "status=none"], check=True)
@@ -244,8 +276,8 @@ def run_one(cfg, out_root, parent, data_dir, dev, columns):
         meta["anon_cmd"], meta["file_cmd"] = list(map(str, anon_cmd)), list(map(str, file_cmd))
         ts = {}
         if cfg["prewarm_s"] == 0:  # cold start: snapshot the empty memcg before launching
-            ts["measure_start"] = snapshot(groups, rd, "measure_start")
-        elif (MGLRU / "anon_guard_stats").is_file():
+            ts["measure_start"] = snapshot(groups, rd, "measure_start", read_lru_gen=not classic)
+        elif not classic and (MGLRU / "anon_guard_stats").is_file():
             (rd / "anon_guard_stats.global.prewarm_start").write_bytes((MGLRU / "anon_guard_stats").read_bytes())
         errlog = (rd / "stderr.log").open("w")
         ts["launch"] = mono()
@@ -284,13 +316,13 @@ def run_one(cfg, out_root, parent, data_dir, dev, columns):
             w.send("MARK")
         marks = [w.wait_tag("mark", timeout=10) for w in workers]
         if cfg["prewarm_s"] > 0:
-            ts["measure_start"] = snapshot(groups, rd, "measure_start")
+            ts["measure_start"] = snapshot(groups, rd, "measure_start", read_lru_gen=not classic)
         sample_until(t_mark + cfg["measure_s"])
         # Worker window end = an acked STAT right before measure_end, so the slow snapshot
         # (lru_gen_full) is outside both windows; STOP (teardown) only after the snapshot.
         sample()
         ends = [w.wait_tag("stat", n=len(samples), timeout=10) for w in workers]
-        ts["measure_end"] = snapshot(groups, rd, "measure_end")
+        ts["measure_end"] = snapshot(groups, rd, "measure_end", read_lru_gen=not classic)
         if observer:
             observer.halt.set()
             observer.join()
@@ -331,10 +363,14 @@ def run_one(cfg, out_root, parent, data_dir, dev, columns):
         row.update(psi_some_us=delta(p0, p1, "some"), psi_full_us=delta(p0, p1, "full"))
         c0, c1 = kv(rd_("cpu.stat", "measure_start")), kv(rd_("cpu.stat", "measure_end"))
         row.update(sys_us=delta(c0, c1, "system_usec"), user_us=delta(c0, c1, "user_usec"))
-        g0, g1 = max_seq_node0(rd_("lru_gen_full", "measure_start")), max_seq_node0(rd_("lru_gen_full", "measure_end"))
-        # split layouts age each child memcg separately: sum over the subtree
-        meta["aging_steps_node0_by_memcg"] = {k: g1[k] - g0[k] for k in g1 if k in g0}
-        row["aging_steps_node0"] = sum(meta["aging_steps_node0_by_memcg"].values()) if g1 else ""
+        if classic or not (rd / "lru_gen_full.measure_start").exists():
+            meta["aging_steps_node0_by_memcg"] = {}
+            row["aging_steps_node0"] = ""
+        else:
+            g0, g1 = max_seq_node0(rd_("lru_gen_full", "measure_start")), max_seq_node0(rd_("lru_gen_full", "measure_end"))
+            # split layouts age each child memcg separately: sum over the subtree
+            meta["aging_steps_node0_by_memcg"] = {k: g1[k] - g0[k] for k in g1 if k in g0}
+            row["aging_steps_node0"] = sum(meta["aging_steps_node0_by_memcg"].values()) if g1 else ""
         e0, e1 = kv(rd_("memory.events", "measure_start")), kv(rd_("memory.events", "measure_end"))
         row["oom_events"] = delta(e0, e1, "oom")
         # memory.events is hierarchical: any OOM since cgroup creation (prewarm too) taints the run

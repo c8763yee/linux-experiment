@@ -49,6 +49,25 @@ case $label in
                sha=9ecaaf792134f89617f29c012cb0d7e247b47b758d78333e3179ae9ac1ff46f6 ;;
     6.17-p3v5b-rt) kernel=/var/tmp/mglru8-p3v5b-rt-build/arch/x86/boot/bzImage
                sha=5076e86f8554bf01efb2b5766eee55ff0928c015e5ec7d9a4e14e344475e5137 ;;
+    6.17-rd)   kernel=/var/tmp/mglru9-rd-build/arch/x86/boot/bzImage
+               sha=bbbcc0e559980178627b65667867fb41bc84eb83dd2dfd2bc480eb7a83651752 ;;
+    6.17-rd-v1.1) kernel=/var/tmp/mglru9-rd-v1.1-build/arch/x86/boot/bzImage
+               sha=25568978d62da617a8dc7222f520beae1e7492ab68926617ed8dce9fa5703724 ;;
+    6.17-rd-v1.1-clean) kernel=/var/tmp/mglru9-rd-v1.1-clean-build/arch/x86/boot/bzImage
+               sha=40eb84f404c46a44985eac912bbdfba605488025386cb78e87951e69a6aaa94c ;;
+    6.17-rd-v1.1-lockdep) kernel=/var/tmp/mglru9-rd-v1.1-lockdep-build/arch/x86/boot/bzImage
+               sha=341e034d8b31a3c2fd77d49ebf4ff1efadf2db1c4399466ed7da070ee585142a ;;
+    6.17-rd-v1.1-rt) kernel=/var/tmp/mglru9-rd-v1.1-rt-build/arch/x86/boot/bzImage
+               sha=486f19ccfb89f1bbd47bdddcf25591d11059582c51567f90f0eb3bb3ef03ecd9 ;;
+    6.17-rd-v2) kernel=/var/tmp/mglru9-rd-v2-build/arch/x86/boot/bzImage
+               sha=c6e32ba7743efd746bf08cf58e38c8065bf4c86c24da908fa932c756daa58ce6 ;;
+    6.17-rd-v3-lean) kernel=/var/tmp/mglru9-rd-v3-lean-build/arch/x86/boot/bzImage
+               sha=147399038af79cb3afc7de59fed0611f29528ad3b1f2059c5e5a1ca6263d1ea9 ;;
+    6.17-rd-v3-noref) kernel=/var/tmp/mglru9-rd-v3-noref-build/arch/x86/boot/bzImage
+               sha=57727590f4676f9122d5441718dff7a94c66cd8bb2d29ef8c791b6bfa96820a4 ;;
+    6.17-rd-lockdep|6.17-rd-rt|6.17-rd-v2-lockdep|6.17-rd-v2-rt)
+               kernel=${RD_DEBUG_KERNEL:?set the RD debug kernel image path}
+               sha=${RD_DEBUG_SHA256:?set the RD debug kernel SHA-256} ;;
     7.4-base)  kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-base
                sha=8161eb2ba153a48e052ed5a1ce2bf4fa371da328a580959f5ebe2f479a7b09f6 ;;
     7.4-fg)    kernel=/var/tmp/fg-v6.Ie1sz0zZ/kernels/bzImage-fg

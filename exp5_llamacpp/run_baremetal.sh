@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Unattended multi-reboot bare-metal Experiment 5 runner (Arch Linux / GRUB).
-# Subcommands: arm | wait-and-start | arm-at TIME PROFILE | wait-until TIME PROFILE | boot-step | dry-run [PROFILE] | status
-# PROFILE: main (bm_rel_v1 + bm_main_v1) | mixed_clean (bm_mixed_clean_v1) | ycsb_redis (exp6 bm_ycsb_redis_v1) | exp1to5 (full bare-metal exp1-4 + exp5 pure-BIP)
+# Subcommands: arm | wait-and-start | arm-at TIME PROFILE | wait-until TIME PROFILE | boot-step | ssh-lockout | dry-run [PROFILE] | status
+# PROFILE: main | mixed_clean | ycsb_redis | exp1to5 | rd_full | rd_v2_full | rd_candidate | rd_compare
 set -euo pipefail
 
 REPO=/home/c8763yee/dynamic-reclaim
@@ -13,6 +13,9 @@ STATE_DIR=$REPO/results/exp5_llamacpp/baremetal_state
 STATE_FILE=$STATE_DIR/state.env
 STATUS_LOG=$STATE_DIR/status.log
 LOCK_FILE=$STATE_DIR/run.lock
+SSH_LOCKOUT_DIR=/run/exp5-sshd
+SSH_LOCKOUT_CONF=$SSH_LOCKOUT_DIR/00-lockout.conf
+SSH_BANNER_FILE=/run/exp5-ssh-nologin.txt
 SWAPFILE=/var/tmp/exp5-baremetal-swap.img
 CG_PARENT=/sys/fs/cgroup/exp5_bm
 LLAMA_BIN=/var/tmp/mglru-loop/llama.cpp/build/bin/llama-bench
@@ -27,6 +30,10 @@ REL_MGLRU5=6.17.0-mglru5
 REL_MGLRU6=6.17.0-mglru6
 REL_DIAG=6.17.0-mglru7-diag
 REL_P3V5B=6.17.0-mglru8-p3v5b
+REL_RD=6.17.0-mglru9-rd
+REL_RD_V11=6.17.0-mglru9-rd-v1.1
+REL_RD_V2=6.17.0-mglru9-rd-v2
+RD_PAIR_REPEATS=6
 REL_V74_BASE=7.4.0-rc3-feedback-v6-base
 REL_V74_FG=7.4.0-rc3-feedback-v6-fg
 EXP_DATA_DIR=/var/tmp/exp_bm_data
@@ -161,16 +168,22 @@ wait_for_network() {
 }
 
 send_discord_notify() {
+    [[ $PROFILE != rd_candidate ]] || return 0
     local status_phase=$1
     if [[ ! -s $WEBHOOK_FILE ]]; then
         log_msg "discord notify skipped (no webhook file)"
         return 0
     fi
     wait_for_network || log_msg "WARN: network/DNS wait timed out before discord notify"
+    local notify_cid=""
+    if [[ $PROFILE == rd_compare && -n ${TARGET_TIME:-} ]]; then
+        notify_cid=$(rd_campaign_id)
+    fi
     local rc=0
     WEBHOOK_FILE_PATH="$WEBHOOK_FILE" \
     NOTIFY_PHASE="$status_phase" \
     NOTIFY_PROFILE="${PROFILE:-mixed_clean}" \
+    NOTIFY_CAMPAIGN_ID="$notify_cid" \
     NOTIFY_KERNEL="$(uname -r)" \
     NOTIFY_ERRORS="${ERRORS:-0}" \
     REPO_BASE="$REPO" \
@@ -197,6 +210,7 @@ if not url.startswith(("https://discord.com/api/webhooks/", "https://discordapp.
 
 phase = os.environ["NOTIFY_PHASE"]
 profile = os.environ["NOTIFY_PROFILE"]
+campaign_id = os.environ.get("NOTIFY_CAMPAIGN_ID", "")
 kernel = os.environ["NOTIFY_KERNEL"]
 errors_cnt = int(os.environ.get("NOTIFY_ERRORS") or 0)
 repo_base = Path(os.environ["REPO_BASE"])
@@ -211,8 +225,10 @@ MODE_LABELS = {
     "split_0006": "檔案分流",
     "0006_p3": "控制保護",
     "split_0006_p3": "正交雙機制",
+    "rd_0006": "距離插入",
+    "rd_0006_p3": "距離雙機制",
 }
-MODE_ORDER = ("classic_lru", "base", "0006", "0006_p3", "split_0006", "split_0006_p3")
+MODE_ORDER = ("classic_lru", "base", "0006", "0006_p3", "split_0006", "split_0006_p3", "rd_0006", "rd_0006_p3")
 
 if profile == "ycsb_redis":
     exp_name = "Exp 6 (YCSB / Redis)"
@@ -221,6 +237,14 @@ if profile == "ycsb_redis":
 elif profile == "exp1to5":
     exp_name = "Exp 1–5 實機全套"
     batch_tag = "exp1to5 (6 boots)"
+    csv_path = None
+elif profile in ("rd_full", "rd_v2_full"):
+    exp_name = "Exp 4–6 (6.17-rd-v2)" if profile == "rd_v2_full" else "Exp 4–6 (6.17-rd)"
+    batch_tag = f"{profile} (3 boots)"
+    csv_path = None
+elif profile == "rd_compare":
+    exp_name = "Exp 4–6 五方實機對決 (classic_lru / base / p3v5b / rd-v1 / rd-v1.1)"
+    batch_tag = f"rd_compare cmp_{campaign_id} (5 boots)"
     csv_path = None
 elif profile == "mixed_clean":
     exp_name = "Exp 5"
@@ -263,6 +287,55 @@ if profile == "exp1to5":
             lines.append(f"- `{lbl}`: {ok_c}/{len(rs)} ok (oom={oom_c})")
         else:
             lines.append(f"- `{lbl}`: MISSING")
+elif profile in ("rd_full", "rd_v2_full"):
+    rd_tag = "rd_v2" if profile == "rd_v2_full" else "rd_v1"
+    batches = [
+        (f"Exp4 stage3_{rd_tag}", repo_base / f"results/exp4_pillar3/bm_stage3_{rd_tag}/runs.csv"),
+        (f"Exp4 regress_{rd_tag}", repo_base / f"results/exp4_pillar3/bm_regress_{rd_tag}/runs.csv"),
+        (f"Exp4 lru_{rd_tag}", repo_base / f"results/exp4_pillar3/bm_lru_friendly_{rd_tag}/runs.csv"),
+        (f"Exp5 mixed_{rd_tag}", repo_base / f"results/exp5_llamacpp/bm_mixed_clean_{rd_tag}/runs.csv"),
+        (f"Exp6 ycsb_{rd_tag}", repo_base / f"results/exp6_ycsb_redis/bm_ycsb_redis_{rd_tag}/runs.csv"),
+    ]
+    for lbl, p in batches:
+        if p.is_file():
+            rs = list(csv.DictReader(p.open(encoding="utf-8")))
+            ok_c = sum(1 for r in rs if r.get("status") == "ok")
+            oom_c = sum(1 for r in rs if int(r.get("oom") or r.get("oom_events") or 0) > 0 or r.get("status") == "oom")
+            lines.append(f"- `{lbl}`: {ok_c}/{len(rs)} ok (oom={oom_c})")
+        else:
+            lines.append(f"- `{lbl}`: MISSING")
+    v_csv = repo_base / f"results/exp4_pillar3/bm_{rd_tag}_variance_summary.csv"
+    if v_csv.is_file():
+        vrows = list(csv.DictReader(v_csv.open(encoding="utf-8")))
+        hi_cv = sum(1 for r in vrows if float(r.get("cv_pct") or 0) >= 10.0)
+        lines.append(f"- 變異報告：`bm_{rd_tag}_variance_report.md` (rows={len(vrows)}, high_cv>=10%={hi_cv})")
+elif profile == "rd_compare":
+    cmp_tag = f"cmp_{campaign_id}"
+    batches = [
+        ("Exp4 stage3", repo_base / f"results/exp4_pillar3/bm_stage3_{cmp_tag}/runs.csv"),
+        ("Exp4 regress", repo_base / f"results/exp4_pillar3/bm_regress_{cmp_tag}/runs.csv"),
+        ("Exp4 lru", repo_base / f"results/exp4_pillar3/bm_lru_friendly_{cmp_tag}/runs.csv"),
+        ("Exp5 mixed", repo_base / f"results/exp5_llamacpp/bm_mixed_clean_{cmp_tag}/runs.csv"),
+        ("Exp6 ycsb", repo_base / f"results/exp6_ycsb_redis/bm_ycsb_redis_{cmp_tag}/runs.csv"),
+    ]
+    by_km = defaultdict(lambda: [0, 0, 0])
+    for lbl, p in batches:
+        if p.is_file():
+            rs = list(csv.DictReader(p.open(encoding="utf-8")))
+            ok_c = sum(1 for r in rs if r.get("status") == "ok")
+            oom_c = sum(1 for r in rs if int(r.get("oom") or r.get("oom_events") or 0) > 0 or r.get("status") == "oom")
+            lines.append(f"- `{lbl}`: {ok_c}/{len(rs)} ok (oom={oom_c})")
+            for r in rs:
+                st = by_km[(r.get("kernel_label", "?"), r.get("mode", "?"))]
+                st[1] += 1
+                st[0] += int(r.get("status") == "ok")
+                st[2] += int(int(r.get("oom") or r.get("oom_events") or 0) > 0 or r.get("status") == "oom")
+        else:
+            lines.append(f"- `{lbl}`: MISSING")
+    if by_km:
+        lines.append("**依核心與模式分類**")
+        for (klbl, mode), (ok_c, tot_c, oom_c) in sorted(by_km.items()):
+            lines.append(f"  - `{klbl}` / `{mode}`: {ok_c}/{tot_c} ok (oom={oom_c})")
 elif csv_path is not None and csv_path.is_file():
     with csv_path.open(encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -384,8 +457,8 @@ PY
 }
 
 check_profile() {
-    [[ $1 == main || $1 == mixed_clean || $1 == ycsb_redis || $1 == exp1to5 ]] || {
-        echo "profile must be main, mixed_clean, ycsb_redis, or exp1to5, got '$1'" >&2
+    [[ $1 == main || $1 == mixed_clean || $1 == ycsb_redis || $1 == exp1to5 || $1 == rd_full || $1 == rd_v2_full || $1 == rd_candidate || $1 == rd_compare ]] || {
+        echo "profile must be main, mixed_clean, ycsb_redis, exp1to5, rd_full, rd_v2_full, rd_candidate, or rd_compare, got '$1'" >&2
         return 1
     }
 }
@@ -408,7 +481,127 @@ check_no_waiter() {
 }
 
 disable_runner() {
-    systemctl disable exp5-baremetal.service >/dev/null 2>&1 || true
+    systemctl disable exp5-baremetal.service exp5-ssh-lockout.service >/dev/null 2>&1 || true
+    # no --now: an already-started timer still guards the current boot; separate call so a missing unit can't skip it
+    systemctl disable exp5-mglru-watchdog.timer >/dev/null 2>&1 || true
+}
+
+is_active_exp_phase() {
+    case "${1:-}" in
+        base_pending|p3v5b_pending|\
+        mglru5_pending|mglru6_pending|diag_pending|v74_base_pending|v74_fg_pending|\
+        rd_pair_v1_pending|rd_pair_v2_pending|rd_exp4_pending|rd_exp5_pending|rd_exp6_pending|\
+        cmp_base_exp45_pending|cmp_base_exp6_pending|cmp_p3v5b_pending|cmp_rd_v1_pending|cmp_rd_v11_pending)
+            return 0 ;;
+        *)
+            return 1 ;;
+    esac
+}
+
+write_atomic_644() {
+    local dst=$1 tmp
+    mkdir -p "$(dirname "$dst")"
+    tmp=$(mktemp "${dst}.XXXXXX")
+    cat > "$tmp"
+    chmod 0644 "$tmp"
+    mv -f "$tmp" "$dst"
+}
+
+install_ssh_lockout() {
+    [[ $(id -u) -eq 0 ]] || return 0
+    if is_arch_kernel; then
+        return 0
+    fi
+    systemctl is-enabled --quiet exp5-baremetal.service 2>/dev/null || return 0
+    read_state || return 0
+    is_active_exp_phase "$PHASE" || return 0
+
+    local rel banner_msg conf_content conf_changed=1
+    rel=$(uname -r)
+    banner_msg=$(printf '%s\n' \
+        "================================================================================" \
+        "Unattended bare-metal MGLRU benchmark is running (SSH logins disabled)." \
+        "目前正在執行無人值守實機基準測試，為避免干擾量測結果，暫時拒絕 SSH 登入。" \
+        "  kernel : ${rel}" \
+        "  profile: ${PROFILE:-unknown} | phase: ${PHASE} | target: ${TARGET_TIME:-na}" \
+        "The host will automatically reboot back to Arch Linux when complete." \
+        "測試完成後主機將自動重新啟動回 Arch Linux 並恢復 SSH 連線。" \
+        "================================================================================")
+
+    printf '%s\n' "$banner_msg" | write_atomic_644 "$SSH_BANNER_FILE" || {
+        log_msg "WARN: failed to write $SSH_BANNER_FILE"; return 0; }
+
+    mkdir -p "$SSH_LOCKOUT_DIR"
+    chmod 0755 "$SSH_LOCKOUT_DIR"
+    conf_content=$(cat <<EOF
+Match all
+    Banner $SSH_BANNER_FILE
+    PasswordAuthentication no
+    PubkeyAuthentication no
+    KbdInteractiveAuthentication no
+    HostbasedAuthentication no
+    PermitRootLogin no
+    MaxAuthTries 1
+EOF
+)
+    if [[ -f $SSH_LOCKOUT_CONF ]] && [[ $(< "$SSH_LOCKOUT_CONF") == "$conf_content" ]]; then
+        conf_changed=0
+    else
+        printf '%s\n' "$conf_content" | write_atomic_644 "$SSH_LOCKOUT_CONF" || {
+            log_msg "WARN: failed to write $SSH_LOCKOUT_CONF"; return 0; }
+    fi
+
+    if ! sshd -t >/dev/null 2>&1; then
+        rm -f "$SSH_LOCKOUT_CONF"
+        log_msg "WARN: sshd -t failed with lockout config; removed $SSH_LOCKOUT_CONF"
+        return 0
+    fi
+    if (( conf_changed == 1 )) && systemctl is-active --quiet sshd.service 2>/dev/null; then
+        systemctl reload sshd.service >/dev/null 2>&1 || log_msg "WARN: sshd reload failed"
+    fi
+    log_msg "ssh lockout active (kernel=$rel profile=${PROFILE:-unknown} phase=$PHASE)"
+}
+
+clear_ssh_lockout() {
+    local had_conf=0
+    [[ -f $SSH_LOCKOUT_CONF ]] && had_conf=1
+    rm -f "$SSH_LOCKOUT_CONF" "$SSH_BANNER_FILE"
+    rmdir "$SSH_LOCKOUT_DIR" 2>/dev/null || true
+    if (( had_conf == 1 )) && systemctl is-active --quiet sshd.service 2>/dev/null; then
+        systemctl reload sshd.service >/dev/null 2>&1 || log_msg "WARN: sshd reload failed after clear"
+    fi
+}
+
+cmd_ssh_lockout() {
+    [[ $(id -u) -eq 0 ]] || { echo "ssh-lockout needs root" >&2; exit 1; }
+    install_ssh_lockout || true
+}
+
+collect_freq_range() {
+    local f v min="" max=""
+    for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq; do
+        [[ -r $f ]] || continue
+        v=$(cat "$f" 2>/dev/null || true)
+        [[ $v =~ ^[0-9]+$ ]] || continue
+        [[ -z $min || $v -lt $min ]] && min=$v
+        [[ -z $max || $v -gt $max ]] && max=$v
+    done
+    if [[ -n $min ]]; then
+        echo "${min}..${max}kHz"
+    else
+        echo "unknown"
+    fi
+}
+
+collect_nvme_temp() {
+    local f v out=""
+    for f in /sys/class/nvme/nvme0/hwmon*/temp*_input; do
+        [[ -r $f ]] || continue
+        v=$(cat "$f" 2>/dev/null || true)
+        [[ $v =~ ^[0-9]+$ ]] || continue
+        out="${out:+$out+}${v}mC"
+    done
+    echo "${out:-unknown}"
 }
 
 collect_power() {
@@ -502,7 +695,7 @@ ensure_binaries() {
         python3 "$BENCH_EXP6" selftest >/dev/null
         return 0
     fi
-    if [[ $prof == exp1to5 ]]; then
+    if [[ $prof == exp1to5 || $prof == rd_full || $prof == rd_v2_full ]]; then
         cc -O2 -Wall -Wextra -Werror -pthread "$REPO/tools/zipf_anon_steady.c" -lm -o "$TOOL_ZIPF_ANON"
         cc -O2 -Wall -Wextra -Werror -pthread "$REPO/tools/zipf_file_steady.c" -lm -o "$TOOL_ZIPF_FILE"
         cc -O2 -Wall -Wextra -Werror -pthread "$REPO/tools/loopread_steady.c" -o "$TOOL_LOOPREAD"
@@ -511,6 +704,11 @@ ensure_binaries() {
             log_msg "FATAL: missing compiled tools/*_steady binaries"
             return 1
         }
+    fi
+    if [[ $prof == rd_full || $prof == rd_v2_full ]]; then
+        ensure_leveldb_mount
+        bash "$BUILD_EXP6"
+        python3 "$BENCH_EXP6" selftest >/dev/null
     fi
     if [[ ! -x $ZIPF_BIN ]]; then
         gcc -O2 -pthread "$ZIPF_SRC" -o "$ZIPF_BIN" -lm
@@ -661,6 +859,7 @@ run_exp_sub() {
 
 run_ycsb_redis_batch() {
     local tag=$1 repeats=$2 klabel=$3 modes=$4
+    shift 4
     local res_dir=$REPO/results/exp6_ycsb_redis/$tag
     local boot_id
     boot_id=$(date +%Y%m%dT%H%M%S)-$klabel
@@ -680,7 +879,7 @@ run_ycsb_redis_batch() {
             --modes "$modes" \
             --repeats "$repeats" \
             --warmup-s 10 \
-            --run-s 40 \
+            --run-s 40 "$@" \
         > "$res_dir/bm/$boot_id/bench.stdout.log" \
         2> "$res_dir/bm/$boot_id/bench.stderr.log" &
     pid=$!
@@ -690,12 +889,63 @@ run_ycsb_redis_batch() {
     if [[ -s $batch_dir/runs.csv ]]; then
         merged_rows=$(( $(wc -l < "$batch_dir/runs.csv") - 1 ))
     fi
-    merge_batch "$batch_dir" "$res_dir" "$boot_id" >> "$STATUS_LOG" 2>&1 || true
+    local merge_rc=0
+    merge_batch "$batch_dir" "$res_dir" "$boot_id" >> "$STATUS_LOG" 2>&1 || merge_rc=$?
     chown -R c8763yee:c8763yee "$res_dir" 2>/dev/null || true
     log_msg "END exp6_batch=$tag kernel=$klabel rc=$rc rows=$merged_rows"
     remove_cgroup_parent "$CG_PARENT"
-    (( merged_rows > 0 )) || return 1
+    (( merged_rows > 0 && merge_rc == 0 )) || return 1
     return "$rc"
+}
+
+rd_campaign_id() {
+    date -d "$TARGET_TIME" +%Y%m%dT%H%M%S
+}
+
+rd_selected_release() {
+    local report=$STATE_DIR/rd-$(rd_campaign_id)/selection.json
+    case $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["selected"])' "$report") in
+        v1) echo "$REL_RD" ;;
+        v2) echo "$REL_RD_V2" ;;
+        *) return 1 ;;
+    esac
+}
+
+run_rd_pair() {
+    local tag=$1 modes=split_0006_p3,rd_0006_p3 case_name rc=0
+    mkdir -p "$EXP_DATA_DIR"
+    sample_rd_host > "$STATE_DIR/rd-$(rd_campaign_id)/$tag-host.tsv" &
+    RD_SAMPLER_PID=$!
+    for case_name in streaming_anon_120m_hot_file_136m dirty_writeback_pressure; do
+        run_exp_sub exp4_pillar3 "$tag" "$case_name" \
+            python3 "$REPO/exp4_pillar3/bench_p3.py" --regress --cases "$case_name" \
+            --modes "$modes" --swappiness 60 --measure-s 20 --repeats "$RD_PAIR_REPEATS"
+    done
+    teardown_swapfile
+    setup_swapfile 8192
+    reset_reclaim_knobs
+    run_ycsb_redis_batch "$tag" "$RD_PAIR_REPEATS" "$KLABEL" "$modes" --workloads redis_plus_filescan || rc=$?
+    kill "$RD_SAMPLER_PID" 2>/dev/null || true
+    wait "$RD_SAMPLER_PID" 2>/dev/null || true
+    RD_SAMPLER_PID=0
+    return "$rc"
+}
+
+sample_rd_host() {
+    local f key value
+    while :; do
+        printf '%s' "$(date -Is)"
+        printf '\tnvme_stat=%s' "$(< /sys/block/nvme0n1/stat)"
+        for f in /sys/class/nvme/nvme0/hwmon*/temp*_input /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq; do
+            [[ -r $f ]] || continue
+            key=${f%/*}
+            if IFS= read -r value < "$f"; then
+                printf '\t%s/%s=%s' "${key#/sys/}" "${f##*/}" "$value"
+            fi
+        done
+        printf '\n'
+        sleep 2
+    done
 }
 
 cmd_wait_and_start() {
@@ -815,21 +1065,34 @@ echo "QUIET_READY now=$(date +%s) target=$target_epoch"
         disable_runner
         exit 1
     fi
-    if ! set_next_boot "$REL_MGLRU5"; then
+    local next_boot_rel=$REL_MGLRU5
+    local init_phase=base_pending
+    if [[ $profile == exp1to5 ]]; then
+        init_phase=mglru5_pending
+    elif [[ $profile == rd_full ]]; then
+        next_boot_rel=$REL_RD
+        init_phase=rd_exp4_pending
+    elif [[ $profile == rd_v2_full ]]; then
+        next_boot_rel=$REL_RD_V2
+        init_phase=rd_exp4_pending
+    elif [[ $profile == rd_candidate ]]; then
+        next_boot_rel=$REL_RD
+        init_phase=rd_pair_v1_pending
+    elif [[ $profile == rd_compare ]]; then
+        next_boot_rel=$REL_MGLRU5
+        init_phase=cmp_base_exp45_pending
+    fi
+    if ! set_next_boot "$next_boot_rel"; then
         unset_next_boot
         send_discord_notify notify_failed || true
         write_state failed 0
         disable_runner
         exit 1
     fi
-    local init_phase=base_pending
-    if [[ $profile == exp1to5 ]]; then
-        init_phase=mglru5_pending
-    fi
     ERRORS=0
     write_state "$init_phase" 0
     sync
-    log_msg "Rebooting into $REL_MGLRU5 now (profile=$profile, phase=$init_phase, target='$target')"
+    log_msg "Rebooting into $next_boot_rel now (profile=$profile, phase=$init_phase, target='$target')"
     if ! systemctl reboot; then
         unset_next_boot
         send_discord_notify notify_failed || true
@@ -856,11 +1119,13 @@ cmd_boot_step() {
 
     case $PHASE in
         done|failed|done_with_errors)
+            clear_ssh_lockout
             disable_runner
             unset_next_boot
             exit 0
             ;;
         notify_done|notify_done_with_errors|notify_failed)
+            clear_ssh_lockout
             local terminal_state=failed
             case $PHASE in
                 notify_done) terminal_state=done ;;
@@ -869,6 +1134,26 @@ cmd_boot_step() {
             esac
             unset_next_boot
             if is_arch_kernel "$rel"; then
+                if [[ $PROFILE == rd_candidate && $PHASE != notify_failed ]]; then
+                    local campaign_dir=$STATE_DIR/rd-$(rd_campaign_id)
+                    write_state rd_debug_pending "$BOOTS"
+                    if ! runuser -u c8763yee -- bash "$REPO/tools/run_rd_candidate_n3.sh" "$campaign_dir" >> "$campaign_dir/n3.log" 2>&1; then
+                        ERRORS=$((ERRORS + 1))
+                        terminal_state=done_with_errors
+                        log_msg "RD lockdep/RT did not pass; see $campaign_dir/n3.log"
+                    fi
+                elif [[ $PROFILE == rd_full ]]; then
+                    python3 "$REPO/tools/bm_rd_variance_report.py" >> "$STATUS_LOG" 2>&1 || log_msg "WARN: variance report failed"
+                    chown c8763yee:c8763yee "$REPO/results/exp4_pillar3/bm_rd_v1_variance_"* 2>/dev/null || true
+                elif [[ $PROFILE == rd_v2_full ]]; then
+                    python3 "$REPO/tools/bm_rd_variance_report.py" --tag rd_v2 >> "$STATUS_LOG" 2>&1 || log_msg "WARN: variance report failed"
+                    chown c8763yee:c8763yee "$REPO/results/exp4_pillar3/bm_rd_v2_variance_"* 2>/dev/null || true
+                elif [[ $PROFILE == rd_compare && -n ${TARGET_TIME:-} ]]; then
+                    local cmp_stage3=$REPO/results/exp4_pillar3/bm_stage3_cmp_$(rd_campaign_id)/runs.csv
+                    if [[ -s $cmp_stage3 ]]; then
+                        python3 "$REPO/exp4_pillar3/bench_p3.py" fill-oracle "$cmp_stage3" >> "$STATUS_LOG" 2>&1 || log_msg "WARN: arch-side fill-oracle failed"
+                    fi
+                fi
                 send_discord_notify "$PHASE" || log_msg "WARN: discord notify failed"
                 write_state "$terminal_state" "$BOOTS"
             else
@@ -884,10 +1169,18 @@ cmd_boot_step() {
                 || log_msg "WARN: no active waiter unit (rebooted while waiting?); re-arm needed"
             exit 0
             ;;
+        rd_debug_pending)
+            log_msg "RD lockdep/RT interrupted; see the campaign n3.log"
+            ERRORS=$((ERRORS + 1))
+            write_state done_with_errors "$BOOTS"
+            disable_runner
+            exit 1
+            ;;
     esac
 
     if is_arch_kernel "$rel"; then
         log_msg "FALLBACK_TO_ARCH detected while PHASE=$PHASE; sending notify and staying on Arch"
+        clear_ssh_lockout
         unset_next_boot
         send_discord_notify notify_failed || log_msg "WARN: discord notify failed"
         write_state failed "$BOOTS"
@@ -899,6 +1192,9 @@ cmd_boot_step() {
     write_state "$PHASE" "$BOOTS"
     local max_boots=3
     [[ $PROFILE == exp1to5 ]] && max_boots=8
+    [[ $PROFILE == rd_full || $PROFILE == rd_v2_full ]] && max_boots=6
+    [[ $PROFILE == rd_candidate ]] && max_boots=6
+    [[ $PROFILE == rd_compare ]] && max_boots=8
     if (( BOOTS > max_boots )); then
         log_msg "MAX_BOOTS_EXCEEDED ($BOOTS > $max_boots); returning to Arch to send failure notify"
         write_state notify_failed "$BOOTS"
@@ -910,9 +1206,11 @@ cmd_boot_step() {
 
     CLEAN_REBOOT=0
     ACTIVE_CHILD_PID=0
+    RD_SAMPLER_PID=0
     cleanup_on_exit() {
         local rc=$?
         trap - EXIT TERM INT
+        (( RD_SAMPLER_PID == 0 )) || kill "$RD_SAMPLER_PID" 2>/dev/null || true
         if (( ACTIVE_CHILD_PID > 0 )) && kill -0 "$ACTIVE_CHILD_PID" 2>/dev/null; then
             kill -TERM "$ACTIVE_CHILD_PID" 2>/dev/null || true
             local i=0
@@ -950,6 +1248,34 @@ cmd_boot_step() {
             v74_fg_pending:"$REL_V74_FG")     KLABEL=7.4-fg ;;
             *) log_msg "KERNEL_MISMATCH: got $rel for PHASE=$PHASE (profile=exp1to5)"; exit 1 ;;
         esac
+    elif [[ $PROFILE == rd_candidate ]]; then
+        case "$PHASE" in
+            rd_pair_v1_pending) expected_rel=$REL_RD ;;
+            rd_pair_v2_pending) expected_rel=$REL_RD_V2 ;;
+            rd_exp4_pending|rd_exp5_pending|rd_exp6_pending) expected_rel=$(rd_selected_release) ;;
+            *) log_msg "BAD_RD_PHASE: $PHASE"; exit 1 ;;
+        esac
+        [[ $rel == "$expected_rel" ]] || { log_msg "KERNEL_MISMATCH: $rel != $expected_rel"; exit 1; }
+        KLABEL=6.17-rd
+        [[ $rel != "$REL_RD_V2" ]] || KLABEL=6.17-rd-v2
+    elif [[ $PROFILE == rd_full ]]; then
+        case "$PHASE:$rel" in
+            rd_exp4_pending:"$REL_RD"|rd_exp5_pending:"$REL_RD"|rd_exp6_pending:"$REL_RD") KLABEL=6.17-rd ;;
+            *) log_msg "KERNEL_MISMATCH: got $rel for PHASE=$PHASE (profile=rd_full)"; exit 1 ;;
+        esac
+    elif [[ $PROFILE == rd_v2_full ]]; then
+        case "$PHASE:$rel" in
+            rd_exp4_pending:"$REL_RD_V2"|rd_exp5_pending:"$REL_RD_V2"|rd_exp6_pending:"$REL_RD_V2") KLABEL=6.17-rd-v2 ;;
+            *) log_msg "KERNEL_MISMATCH: got $rel for PHASE=$PHASE (profile=rd_v2_full)"; exit 1 ;;
+        esac
+    elif [[ $PROFILE == rd_compare ]]; then
+        case "$PHASE:$rel" in
+            cmp_base_exp45_pending:"$REL_MGLRU5"|cmp_base_exp6_pending:"$REL_MGLRU5") KLABEL=6.17-base ;;
+            cmp_p3v5b_pending:"$REL_P3V5B")   KLABEL=6.17-p3v5b ;;
+            cmp_rd_v1_pending:"$REL_RD")      KLABEL=6.17-rd ;;
+            cmp_rd_v11_pending:"$REL_RD_V11") KLABEL=6.17-rd-v1.1 ;;
+            *) log_msg "KERNEL_MISMATCH: got $rel for PHASE=$PHASE (profile=rd_compare)"; exit 1 ;;
+        esac
     elif [[ $PHASE == "base_pending" && $rel == "$REL_MGLRU5" ]]; then
         KLABEL=6.17-base
         MODES=base
@@ -963,16 +1289,32 @@ cmd_boot_step() {
         exit 1
     fi
 
+    install_ssh_lockout || true
     sleep 15
     ! vm_is_running || { log_msg "FATAL: VM still running"; exit 1; }
     mountpoint -q /sys/kernel/debug || mount -t debugfs debugfs /sys/kernel/debug
     [[ -r /sys/kernel/debug/lru_gen_full ]] || { log_msg "FATAL: /sys/kernel/debug/lru_gen_full unreadable"; exit 1; }
     ORIG_LRU_ENABLED=$(cat /sys/kernel/mm/lru_gen/enabled)
-    ensure_binaries "$PROFILE"
-    if [[ $PROFILE == ycsb_redis ]]; then
-        setup_swapfile 8192
+    if [[ $PROFILE == rd_full || $PROFILE == rd_v2_full || $PROFILE == rd_candidate ]]; then
+        case "$PHASE" in
+            rd_pair_v1_pending|rd_pair_v2_pending) ensure_binaries rd_full; setup_swapfile 2048 ;;
+            rd_exp4_pending) ensure_binaries exp1to5; setup_swapfile 2048 ;;
+            rd_exp5_pending) ensure_binaries mixed_clean; setup_swapfile 2048 ;;
+            rd_exp6_pending) ensure_binaries ycsb_redis; setup_swapfile 8192 ;;
+        esac
+    elif [[ $PROFILE == rd_compare ]]; then
+        case "$PHASE" in
+            cmp_base_exp45_pending) ensure_binaries exp1to5; setup_swapfile 2048 ;;
+            cmp_base_exp6_pending) ensure_binaries ycsb_redis; setup_swapfile 8192 ;;
+            cmp_p3v5b_pending|cmp_rd_v1_pending|cmp_rd_v11_pending) ensure_binaries rd_full; setup_swapfile 2048 ;;
+        esac
     else
-        setup_swapfile 2048
+        ensure_binaries "$PROFILE"
+        if [[ $PROFILE == ycsb_redis ]]; then
+            setup_swapfile 8192
+        else
+            setup_swapfile 2048
+        fi
     fi
     if [[ -w /sys/module/zswap/parameters/enabled ]]; then
         echo N > /sys/module/zswap/parameters/enabled
@@ -982,12 +1324,19 @@ cmd_boot_step() {
     ZSWAP_EN=$(cat /sys/module/zswap/parameters/enabled 2>/dev/null || echo na)
     GOV=$(collect_power scaling_governor)
     EPP=$(collect_power energy_performance_preference)
+    FREQ_SNAP=$(collect_freq_range || echo unknown)
+    NVME_TEMP_SNAP=$(collect_nvme_temp || echo unknown)
     REL=$rel
     KSHA=$(sha256sum "/boot/vmlinuz-$rel" | awk '{print $1}')
-    log_msg "env ready: klabel=$KLABEL sha=$KSHA gov=$GOV epp=$EPP ra=$RA_VAL zswap=$ZSWAP_EN lru_gen=$ORIG_LRU_ENABLED errors=$ERRORS swap=$(swapon --noheadings --bytes --show=NAME,SIZE | tr '\n' ';')"
+    log_msg "env ready: klabel=$KLABEL sha=$KSHA gov=$GOV epp=$EPP freq=$FREQ_SNAP nvme_temp=$NVME_TEMP_SNAP ra=$RA_VAL zswap=$ZSWAP_EN lru_gen=$ORIG_LRU_ENABLED errors=$ERRORS swap=$(swapon --noheadings --bytes --show=NAME,SIZE | tr '\n' ';')"
 
     ANY_BATCH_RC=0
-    if [[ $PROFILE == exp1to5 ]]; then
+    if [[ $PROFILE == rd_candidate && $PHASE == rd_pair_* ]]; then
+        local pair_version=v1
+        [[ $PHASE != rd_pair_v2_pending ]] || pair_version=v2
+        run_rd_pair "bm_rd_$(rd_campaign_id)_pair_$pair_version"
+        (( ERRORS == 0 )) || exit 1
+    elif [[ $PROFILE == exp1to5 ]]; then
         mkdir -p "$EXP_DATA_DIR"
         case "$PHASE" in
             mglru5_pending)
@@ -1048,6 +1397,97 @@ cmd_boot_step() {
                     python3 "$REPO/exp1_steady/bench_steady.py" --swappiness 60 --observers stock,flush-50ms --prewarms 0,3 --measure-s 30 --repeats 10 --seed-base 0
                 ;;
         esac
+    elif [[ $PROFILE == rd_full || $PROFILE == rd_v2_full || $PROFILE == rd_candidate ]]; then
+        mkdir -p "$EXP_DATA_DIR"
+        local rd_modes="0006,0006_p3,split_0006,split_0006_p3,rd_0006,rd_0006_p3"
+        local rd_tag=rd_v1
+        [[ $PROFILE == rd_v2_full ]] && rd_tag=rd_v2
+        local grid_modes=$rd_modes
+        if [[ $PROFILE == rd_candidate ]]; then
+            rd_tag=rd_$(rd_campaign_id)
+            grid_modes=$rd_modes,oracle_64m
+        fi
+        case "$PHASE" in
+            rd_exp4_pending)
+                run_exp_sub exp4_pillar3 "bm_stage3_${rd_tag}" exp4_rd_grid_a \
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" --modes "$grid_modes" --ratios 0.9,1.05,1.25,1.5,2.0 --swappiness 60 --observer stock --prewarms 3 --measure-s 20 --repeats 5 --seed-base 0
+                run_exp_sub exp4_pillar3 "bm_stage3_${rd_tag}" exp4_rd_grid_b \
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" --modes "$grid_modes" --ratios 1.25 --swappiness 30,100,150 --observer stock --prewarms 3 --measure-s 20 --repeats 5 --seed-base 0
+                if [[ -s $REPO/results/exp4_pillar3/bm_stage3_${rd_tag}/runs.csv ]]; then
+                    local oracle_refs=()
+                    if [[ $PROFILE != rd_candidate ]]; then
+                        oracle_refs=("$REPO/results/exp3_oracle/bm_stage2/runs.csv" "$REPO/results/exp4_pillar3/bm_stage3_v5b/runs.csv")
+                    fi
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" fill-oracle "$REPO/results/exp4_pillar3/bm_stage3_${rd_tag}/runs.csv" \
+                        "${oracle_refs[@]}" >> "$STATUS_LOG" 2>&1 || {
+                        ERRORS=$((ERRORS + 1)); write_state "$PHASE" "$BOOTS"; log_msg "WARN: exp4 rd fill-oracle failed"; }
+                fi
+                run_exp_sub exp4_pillar3 "bm_regress_${rd_tag}" exp4_rd_regress \
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" --regress --modes "$rd_modes" --swappiness 60 --measure-s 20 --repeats 5 --seed-base 0
+                run_exp_sub exp4_pillar3 "bm_lru_friendly_${rd_tag}" exp4_rd_lru \
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" --lru-friendly --modes "$rd_modes" --swappiness 60 --repeats 5 --seed-base 0
+                ;;
+            rd_exp5_pending)
+                run_batch "bm_mixed_clean_${rd_tag}" 32 3 5 "$KLABEL" "$rd_modes" 6 0-5 6 || {
+                    ERRORS=$((ERRORS + 1)); write_state "$PHASE" "$BOOTS"; log_msg "WARN: exp5 rd batch failed"; }
+                ;;
+            rd_exp6_pending)
+                run_ycsb_redis_batch "bm_ycsb_redis_${rd_tag}" 5 "$KLABEL" "$rd_modes" || {
+                    ERRORS=$((ERRORS + 1)); write_state "$PHASE" "$BOOTS"; log_msg "WARN: exp6 rd batch failed"; }
+                ;;
+        esac
+    elif [[ $PROFILE == rd_compare ]]; then
+        mkdir -p "$EXP_DATA_DIR"
+        local cmp_tag=cmp_$(rd_campaign_id)
+        local cmp_stage3_csv=$REPO/results/exp4_pillar3/bm_stage3_${cmp_tag}/runs.csv
+        case "$PHASE" in
+            cmp_base_exp45_pending)
+                run_exp_sub exp4_pillar3 "bm_stage3_${cmp_tag}" exp4_cmp_base_grid_a \
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" --modes classic_lru,base,oracle_64m --ratios 0.9,1.05,1.25,1.5,2.0 --swappiness 60 --observer stock --prewarms 3 --measure-s 20 --repeats 5 --seed-base 0
+                run_exp_sub exp4_pillar3 "bm_stage3_${cmp_tag}" exp4_cmp_base_grid_b \
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" --modes classic_lru,base,oracle_64m --ratios 1.25 --swappiness 30,100,150 --observer stock --prewarms 3 --measure-s 20 --repeats 5 --seed-base 0
+                if [[ -s $cmp_stage3_csv ]]; then
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" fill-oracle "$cmp_stage3_csv" >> "$STATUS_LOG" 2>&1 || {
+                        ERRORS=$((ERRORS + 1)); write_state "$PHASE" "$BOOTS"; log_msg "WARN: exp4 cmp_base fill-oracle failed"; }
+                fi
+                run_exp_sub exp4_pillar3 "bm_regress_${cmp_tag}" exp4_cmp_base_regress \
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" --regress --modes classic_lru,base --swappiness 60 --measure-s 20 --repeats 5 --seed-base 0
+                run_exp_sub exp4_pillar3 "bm_lru_friendly_${cmp_tag}" exp4_cmp_base_lru \
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" --lru-friendly --modes classic_lru,base --swappiness 60 --repeats 5 --seed-base 0
+                reset_reclaim_knobs
+                run_batch "bm_mixed_clean_${cmp_tag}" 32 3 5 "$KLABEL" "classic_lru,base" 6 0-5 6 || {
+                    ERRORS=$((ERRORS + 1)); write_state "$PHASE" "$BOOTS"; log_msg "WARN: exp5 cmp_base batch failed"; }
+                ;;
+            cmp_base_exp6_pending)
+                reset_reclaim_knobs
+                run_ycsb_redis_batch "bm_ycsb_redis_${cmp_tag}" 5 "$KLABEL" "classic_lru,base" || {
+                    ERRORS=$((ERRORS + 1)); write_state "$PHASE" "$BOOTS"; log_msg "WARN: exp6 cmp_base batch failed"; }
+                ;;
+            cmp_p3v5b_pending|cmp_rd_v1_pending|cmp_rd_v11_pending)
+                local cmp_mode=rd_0006_p3
+                [[ $PHASE != cmp_p3v5b_pending ]] || cmp_mode=split_0006_p3
+                run_exp_sub exp4_pillar3 "bm_stage3_${cmp_tag}" "exp4_${PHASE}_grid_a" \
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" --modes "$cmp_mode" --ratios 0.9,1.05,1.25,1.5,2.0 --swappiness 60 --observer stock --prewarms 3 --measure-s 20 --repeats 5 --seed-base 0
+                run_exp_sub exp4_pillar3 "bm_stage3_${cmp_tag}" "exp4_${PHASE}_grid_b" \
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" --modes "$cmp_mode" --ratios 1.25 --swappiness 30,100,150 --observer stock --prewarms 3 --measure-s 20 --repeats 5 --seed-base 0
+                if [[ -s $cmp_stage3_csv ]]; then
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" fill-oracle "$cmp_stage3_csv" >> "$STATUS_LOG" 2>&1 || {
+                        ERRORS=$((ERRORS + 1)); write_state "$PHASE" "$BOOTS"; log_msg "WARN: exp4 $PHASE fill-oracle failed"; }
+                fi
+                run_exp_sub exp4_pillar3 "bm_regress_${cmp_tag}" "exp4_${PHASE}_regress" \
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" --regress --modes "$cmp_mode" --swappiness 60 --measure-s 20 --repeats 5 --seed-base 0
+                run_exp_sub exp4_pillar3 "bm_lru_friendly_${cmp_tag}" "exp4_${PHASE}_lru" \
+                    python3 "$REPO/exp4_pillar3/bench_p3.py" --lru-friendly --modes "$cmp_mode" --swappiness 60 --repeats 5 --seed-base 0
+                reset_reclaim_knobs
+                run_batch "bm_mixed_clean_${cmp_tag}" 32 3 5 "$KLABEL" "$cmp_mode" 6 0-5 6 || {
+                    ERRORS=$((ERRORS + 1)); write_state "$PHASE" "$BOOTS"; log_msg "WARN: exp5 $PHASE batch failed"; }
+                teardown_swapfile
+                setup_swapfile 8192
+                reset_reclaim_knobs
+                run_ycsb_redis_batch "bm_ycsb_redis_${cmp_tag}" 5 "$KLABEL" "$cmp_mode" || {
+                    ERRORS=$((ERRORS + 1)); write_state "$PHASE" "$BOOTS"; log_msg "WARN: exp6 $PHASE batch failed"; }
+                ;;
+        esac
     elif [[ $PROFILE == main ]]; then
         run_batch bm_rel_v1 16 2 2 "$KLABEL" "$MODES" || ANY_BATCH_RC=$?
         run_batch bm_main_v1 32 3 5 "$KLABEL" "$MODES" || ANY_BATCH_RC=$?
@@ -1091,6 +1531,74 @@ cmd_boot_step() {
             log_msg "All 6 exp1to5 phases complete ($notify_state, ERRORS=$ERRORS); returning to Arch to send notification"
             systemctl reboot
         fi
+    elif [[ $PROFILE == rd_full || $PROFILE == rd_v2_full || $PROFILE == rd_candidate ]]; then
+        local next_phase="" rd_rel=$REL_RD
+        [[ $PROFILE == rd_v2_full ]] && rd_rel=$REL_RD_V2
+        case "$PHASE" in
+            rd_pair_v1_pending) next_phase=rd_pair_v2_pending; rd_rel=$REL_RD_V2 ;;
+            rd_pair_v2_pending)
+                local campaign; campaign=$(rd_campaign_id)
+                local pair=bm_rd_${campaign}_pair
+                local report=$STATE_DIR/rd-$campaign/selection.json
+                python3 "$REPO/analysis/select_rd_candidate.py" --repeats "$RD_PAIR_REPEATS" \
+                    --regress-v1 "$REPO/results/exp4_pillar3/${pair}_v1/runs.csv" \
+                    --regress-v2 "$REPO/results/exp4_pillar3/${pair}_v2/runs.csv" \
+                    --redis-v1 "$REPO/results/exp6_ycsb_redis/${pair}_v1/runs.csv" \
+                    --redis-v2 "$REPO/results/exp6_ycsb_redis/${pair}_v2/runs.csv" --out "$report"
+                rd_rel=$(rd_selected_release)
+                log_msg "RD selected $rd_rel from paired results: $report"
+                next_phase=rd_exp4_pending
+                ;;
+            rd_exp4_pending) next_phase=rd_exp5_pending ;;
+            rd_exp5_pending) next_phase=rd_exp6_pending ;;
+            rd_exp6_pending) next_phase="" ;;
+        esac
+        if [[ -n $next_phase ]]; then
+            if [[ $PROFILE == rd_candidate && $PHASE == rd_exp[45]_pending ]]; then
+                rd_rel=$(rd_selected_release)
+            fi
+            write_state "$next_phase" "$BOOTS"
+            set_next_boot "$rd_rel"
+            CLEAN_REBOOT=1
+            sync
+            log_msg "Phase $PHASE complete (ERRORS=$ERRORS); rebooting into $rd_rel ($next_phase)"
+            systemctl reboot
+        else
+            local notify_state=notify_done
+            (( ERRORS == 0 )) || notify_state=notify_done_with_errors
+            write_state "$notify_state" "$BOOTS"
+            unset_next_boot
+            CLEAN_REBOOT=1
+            sync
+            log_msg "$PROFILE bare-metal phases complete ($notify_state, ERRORS=$ERRORS); returning to Arch"
+            systemctl reboot
+        fi
+    elif [[ $PROFILE == rd_compare ]]; then
+        local next_phase="" next_rel=""
+        case "$PHASE" in
+            cmp_base_exp45_pending) next_phase=cmp_base_exp6_pending; next_rel=$REL_MGLRU5 ;;
+            cmp_base_exp6_pending)  next_phase=cmp_p3v5b_pending;     next_rel=$REL_P3V5B ;;
+            cmp_p3v5b_pending)      next_phase=cmp_rd_v1_pending;     next_rel=$REL_RD ;;
+            cmp_rd_v1_pending)      next_phase=cmp_rd_v11_pending;    next_rel=$REL_RD_V11 ;;
+            cmp_rd_v11_pending)     next_phase="";                    next_rel="" ;;
+        esac
+        if [[ -n $next_phase ]]; then
+            write_state "$next_phase" "$BOOTS"
+            set_next_boot "$next_rel"
+            CLEAN_REBOOT=1
+            sync
+            log_msg "Phase $PHASE complete (ERRORS=$ERRORS); rebooting into $next_rel ($next_phase)"
+            systemctl reboot
+        else
+            local notify_state=notify_done
+            (( ERRORS == 0 )) || notify_state=notify_done_with_errors
+            write_state "$notify_state" "$BOOTS"
+            unset_next_boot
+            CLEAN_REBOOT=1
+            sync
+            log_msg "rd_compare bare-metal phases complete ($notify_state, ERRORS=$ERRORS); returning to Arch"
+            systemctl reboot
+        fi
     elif [[ $PHASE == "base_pending" ]]; then
         (( ANY_BATCH_RC == 0 )) || { ERRORS=$((ERRORS + 1)); log_msg "WARN: Phase 1 completed with batch rc=$ANY_BATCH_RC; continuing to Phase 2"; }
         write_state p3v5b_pending "$BOOTS"
@@ -1126,6 +1634,32 @@ cmd_dry_run() {
     echo "GRUB saved_entry=1>0 ok"
     echo "GRUB entry mglru5=$e5"
     echo "GRUB entry p3v5b=$e8"
+    if [[ $prof == rd_candidate ]]; then
+        resolve_grub_entry "$REL_RD"
+        resolve_grub_entry "$REL_RD_V2"
+        [[ -r /dev/kvm && -w /dev/kvm ]]
+        runuser -u c8763yee -- test -r /dev/kvm
+        [[ -s $REPO/analysis/select_rd_candidate.py && -s $REPO/tools/run_rd_candidate_n3.sh ]]
+    fi
+    if [[ $prof == rd_full || $prof == rd_v2_full ]]; then
+        local erd rd_rel=$REL_RD
+        [[ $prof == rd_v2_full ]] && rd_rel=$REL_RD_V2
+        erd=$(resolve_grub_entry "$rd_rel")
+        echo "GRUB entry ${prof}=$erd"
+        mountpoint -q /sys/kernel/debug || mount -t debugfs debugfs /sys/kernel/debug
+        [[ -r /sys/kernel/debug/lru_gen_full ]] || { echo "/sys/kernel/debug/lru_gen_full unreadable" >&2; exit 1; }
+        echo "debugfs lru_gen_full ok"
+    fi
+    if [[ $prof == rd_compare ]]; then
+        local erdv1 erdv11
+        erdv1=$(resolve_grub_entry "$REL_RD")
+        erdv11=$(resolve_grub_entry "$REL_RD_V11")
+        echo "GRUB entry rd_v1=$erdv1"
+        echo "GRUB entry rd_v1.1=$erdv11"
+        mountpoint -q /sys/kernel/debug || mount -t debugfs debugfs /sys/kernel/debug
+        [[ -r /sys/kernel/debug/lru_gen_full ]] || { echo "/sys/kernel/debug/lru_gen_full unreadable" >&2; exit 1; }
+        echo "debugfs lru_gen_full ok"
+    fi
     if [[ $prof == exp1to5 ]]; then
         local e6 ed e7b e7f
         e6=$(resolve_grub_entry "$REL_MGLRU6")
@@ -1150,10 +1684,25 @@ cmd_dry_run() {
     echo "cgroup subtree_control ok: $(cat "$dry_cg/cgroup.subtree_control")"
     remove_cgroup_parent "$dry_cg"
 
-    ensure_binaries "$prof"
+    if [[ $prof == rd_candidate || $prof == rd_compare ]]; then
+        ensure_binaries rd_full
+    else
+        ensure_binaries "$prof"
+    fi
     if [[ $prof == ycsb_redis ]]; then
         python3 "$BENCH_EXP6" selftest
         echo "ycsb_redis binaries + /mnt/shared/leveldb/leveldb + scanfile + selftest ok"
+    elif [[ $prof == rd_full || $prof == rd_v2_full || $prof == rd_candidate || $prof == rd_compare ]]; then
+        python3 "$REPO/tools/selftest_steady.py"
+        python3 "$REPO/exp4_pillar3/bench_p3.py" --lru-friendly --selftest
+        python3 "$BENCH" selftest
+        python3 "$BENCH_EXP6" selftest
+        if [[ $prof != rd_compare ]]; then
+            python3 "$REPO/tools/bm_rd_variance_report.py" --selftest
+        fi
+        python3 "$REPO/exp4_pillar3/bench_p3.py" --help >/dev/null
+        python3 "$REPO/exp4_pillar3/bench_p3.py" --regress --help >/dev/null
+        echo "$prof tools/*_steady + exp4 + exp5 + exp6 selftests ok"
     elif [[ $prof == exp1to5 ]]; then
         python3 "$REPO/exp4_pillar3/bench_p3.py" --lru-friendly --selftest
         python3 "$BENCH" selftest
@@ -1179,7 +1728,7 @@ cmd_dry_run() {
     rm -rf "$tmp"
     echo "merge_batch (including non-ok rc=1 row preservation) ok"
 
-    if [[ -f $WEBHOOK_FILE ]]; then
+    if [[ $prof != rd_candidate && -f $WEBHOOK_FILE ]]; then
         WEBHOOK_FILE_PATH="$WEBHOOK_FILE" python3 - <<'PY'
 import os, urllib.request
 from pathlib import Path
@@ -1205,7 +1754,7 @@ cmd_arm() {
     cmd_dry_run
     write_state waiting_win11 0
     unset_next_boot
-    systemctl enable exp5-baremetal.service exp5-mglru-watchdog.timer mglru8-p3v5b-emergency-reboot.timer
+    systemctl enable exp5-baremetal.service exp5-ssh-lockout.service exp5-mglru-watchdog.timer mglru8-p3v5b-emergency-reboot.timer
     systemd-run --unit=exp5-wait-win11 \
         --description="Wait for 04:00 win11-nikke shutdown then start exp5 baremetal" \
         "$REPO/exp5_llamacpp/run_baremetal.sh" wait-and-start
@@ -1219,12 +1768,27 @@ cmd_arm_at() {
     (( target_epoch > $(date +%s) )) || { echo "target '$target' is not in the future" >&2; exit 1; }
     check_profile "$profile"
     check_no_waiter
+    if [[ $profile == rd_candidate ]]; then
+        if systemctl is-active --quiet exp5-baremetal.service; then
+            log_msg "FATAL: bare-metal runner is already active"
+            return 1
+        fi
+        if read_state && [[ $PHASE != done && $PHASE != done_with_errors && $PHASE != failed ]]; then
+            log_msg "FATAL: existing experiment is in phase $PHASE"
+            return 1
+        fi
+    fi
     cmd_dry_run "$profile"
     PROFILE=$profile
     TARGET_TIME=$target
+    if [[ $profile == rd_candidate ]]; then
+        local campaign_dir=$STATE_DIR/rd-$(rd_campaign_id)
+        mkdir "$campaign_dir"
+        chown c8763yee:c8763yee "$campaign_dir"
+    fi
     write_state waiting_schedule 0
     unset_next_boot
-    systemctl enable exp5-baremetal.service exp5-mglru-watchdog.timer mglru8-p3v5b-emergency-reboot.timer
+    systemctl enable exp5-baremetal.service exp5-ssh-lockout.service exp5-mglru-watchdog.timer mglru8-p3v5b-emergency-reboot.timer
     systemd-run --unit=exp5-wait-schedule --collect \
         --description="Wait until $target then start exp5 baremetal ($profile)" \
         "$REPO/exp5_llamacpp/run_baremetal.sh" wait-until "$target" "$profile"
@@ -1242,7 +1806,8 @@ case "${1:-}" in
     arm-at) cmd_arm_at "${2:-}" "${3:-}" ;;
     wait-until) cmd_wait_until "${2:-}" "${3:-}" ;;
     boot-step) cmd_boot_step ;;
+    ssh-lockout) cmd_ssh_lockout ;;
     dry-run) cmd_dry_run "${2:-mixed_clean}" ;;
     status) cmd_status ;;
-    *) echo "Usage: $0 {arm|wait-and-start|arm-at 'YYYY-MM-DD HH:MM:SS' main|mixed_clean|ycsb_redis|exp1to5|wait-until 'YYYY-MM-DD HH:MM:SS' main|mixed_clean|ycsb_redis|exp1to5|boot-step|dry-run [PROFILE]|status}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {arm|wait-and-start|arm-at TIME PROFILE|wait-until TIME PROFILE|boot-step|ssh-lockout|dry-run [PROFILE]|status}" >&2; exit 2 ;;
 esac

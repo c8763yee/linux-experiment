@@ -27,7 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import steady_common as sc  # noqa: E402
 
-MODES = ("classic_lru", "base", "0006", "0006_p3", "split_0006", "split_0006_p3")
+MODES = ("classic_lru", "base", "0006", "0006_p3", "split_0006", "split_0006_p3", "rd_0006", "rd_0006_p3")
 CASES = (
     "zipf_file_solo_mmap",
     "zipf_file_solo_pread",
@@ -96,7 +96,13 @@ def safe_snapshot(top, rd, phase, classic=False):
             (rd / f"lru_gen_full.{phase}").write_text(sc.lru_gen_subtree(top))
         except OSError:
             pass
-    for name in ("refault_dist_stats", "bip_stats", "anon_guard_stats"):
+    try:
+        rd_bytes = sc.read_refault_dist_stats()
+        if rd_bytes is not None:
+            (rd / f"refault_dist_stats.global.{phase}").write_bytes(rd_bytes)
+    except OSError:
+        pass
+    for name in ("bip_stats", "anon_guard_stats"):
         if (sc.MGLRU / name).is_file():
             try:
                 (rd / f"{name}.global.{phase}").write_bytes((sc.MGLRU / name).read_bytes())
@@ -460,7 +466,7 @@ def main(argv=None):
                     cfg = dict(
                         case=case,
                         mode=mode,
-                        bip_split=int(mode.startswith("split_")),
+                        bip_split="rd" if mode.startswith("rd_") else int(mode.startswith("split_")),
                         anon_guard=int(mode.endswith("_p3")),
                         swappiness=args.swappiness,
                         seed=seed,

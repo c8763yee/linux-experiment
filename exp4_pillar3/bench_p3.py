@@ -19,6 +19,7 @@ Regression dispatch: bench_p3.py --regress ... delegates to regress_cases.py.
 """
 import argparse
 import csv
+import signal
 import statistics
 import sys
 from pathlib import Path
@@ -27,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import steady_common as sc  # noqa: E402
 
 COLUMNS = sc.EXP1_COLUMNS + sc.EXP3_EXTRA + ["bip_split", "anon_guard"]
-MODES = ("0006", "split_0006", "0006_p3", "split_0006_p3", "oracle_64m")
+MODES = ("classic_lru", "base", "0006", "split_0006", "0006_p3", "split_0006_p3", "rd_0006", "rd_0006_p3", "oracle_64m")
 GUARD = sc.MGLRU / "anon_guard"
 
 
@@ -80,34 +81,56 @@ def main():
     swappiness_list = [int(x) for x in args.swappiness.split(",")]
     if not set(modes) <= set(MODES):
         p.error("bad --modes")
-    if set(modes) - {"oracle_64m"} and args.kernel_label not in ("6.17-0006", "6.17-p3", "6.17-p3v2", "6.17-p3v2-diag", "6.17-p3v3", "6.17-p3v4", "6.17-p3v4-diag", "6.17-p3v5", "6.17-p3v5b", "6.17-p3v5b-lockdep", "6.17-p3v5b-rt"):
-        p.error("0006 modes require kernel 6.17-0006, 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag, 6.17-p3v3, 6.17-p3v4, 6.17-p3v4-diag, 6.17-p3v5, 6.17-p3v5b, 6.17-p3v5b-lockdep or 6.17-p3v5b-rt")
+    if set(modes) & {"classic_lru", "base"} and args.kernel_label != "6.17-base":
+        p.error("classic_lru/base modes require kernel 6.17-base")
+    if set(modes) - {"oracle_64m", "classic_lru", "base"} and args.kernel_label not in ("6.17-0006", "6.17-p3", "6.17-p3v2", "6.17-p3v2-diag", "6.17-p3v3", "6.17-p3v4", "6.17-p3v4-diag", "6.17-p3v5", "6.17-p3v5b", "6.17-p3v5b-lockdep", "6.17-p3v5b-rt", "6.17-rd", "6.17-rd-v1.1", "6.17-rd-v1.1-clean", "6.17-rd-v1.1-lockdep", "6.17-rd-v1.1-rt", "6.17-rd-v2", "6.17-rd-v3-lean", "6.17-rd-v3-noref", "6.17-rd-lockdep", "6.17-rd-rt", "6.17-rd-v2-lockdep", "6.17-rd-v2-rt"):
+        p.error("0006 modes require kernel 6.17-0006, 6.17-p3*, or 6.17-rd*")
     if any(m.endswith("_p3") for m in modes) and not GUARD.is_file():
-        p.error(f"*_p3 modes need {GUARD} (kernel 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag, 6.17-p3v3, 6.17-p3v4, 6.17-p3v4-diag, 6.17-p3v5, 6.17-p3v5b, 6.17-p3v5b-lockdep or 6.17-p3v5b-rt)")
+        p.error(f"*_p3 modes need {GUARD} (kernel 6.17-p3* or 6.17-rd*)")
     sc.prepare(args)
+    orig_enabled = (sc.MGLRU / "enabled").read_text().strip()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     failed = 0
-    for ratio in map(float, args.ratios.split(",")):
-        file_mib = round(args.memmax_mib * ratio)
-        for prewarm in args.prewarms:
-            for rep in range(1, args.repeats + 1):
-                seed = args.seed_base + rep
-                sw_seq = swappiness_list if rep % 2 else swappiness_list[::-1]
-                mode_seq = modes if rep % 2 else modes[::-1]
-                for sw in sw_seq:
-                    for mode in mode_seq:
-                        oracle = mode == "oracle_64m"
-                        guard = int(mode.endswith("_p3"))
-                        if GUARD.is_file():  # every run sets it: 0 unless *_p3
-                            sc.write_knob(GUARD, guard)
-                        cfg = sc.base_cfg(
-                            args, swappiness=sw, observer=args.observer, prewarm_s=prewarm,
-                            seed=seed, file_mib=file_mib, mode=mode, ratio_r=ratio,
-                            layout="split" if oracle else "single", bip_split=mode.startswith("split_"),
-                            anon_min_mib=args.anon_min_mib if oracle else "", anon_guard="" if oracle else guard,
-                            run_prefix=f"{args.kernel_label}-{mode}-r{ratio:g}-sw{sw}-p{prewarm:g}-s{seed}")
-                        row = sc.run_one(cfg, args.out, args.parent, args.data_dir, args.dev, COLUMNS)
-                        sc.append_row(args.out / "runs.csv", COLUMNS, row)
-                        failed += row["status"] != "ok"
+    try:
+        for ratio in map(float, args.ratios.split(",")):
+            file_mib = round(args.memmax_mib * ratio)
+            for prewarm in args.prewarms:
+                for rep in range(1, args.repeats + 1):
+                    seed = args.seed_base + rep
+                    sw_seq = swappiness_list if rep % 2 else swappiness_list[::-1]
+                    mode_seq = modes if rep % 2 else modes[::-1]
+                    for sw in sw_seq:
+                        for mode in mode_seq:
+                            oracle = mode == "oracle_64m"
+                            classic = mode == "classic_lru"
+                            guard = int(mode.endswith("_p3"))
+                            try:
+                                if classic:
+                                    sc.set_lru_enabled("0")
+                                else:
+                                    sc.set_lru_enabled(orig_enabled)
+                                    if GUARD.is_file():  # every run sets it: 0 unless *_p3
+                                        sc.write_knob(GUARD, guard)
+                                cfg = sc.base_cfg(
+                                    args, swappiness=sw, observer=args.observer, prewarm_s=prewarm,
+                                    seed=seed, file_mib=file_mib, mode=mode, ratio_r=ratio,
+                                    layout="split" if oracle else "single",
+                                    bip_split=0 if classic else ("rd" if mode.startswith("rd_") else mode.startswith("split_")),
+                                    anon_min_mib=args.anon_min_mib if oracle else "", anon_guard="" if (oracle or classic) else guard,
+                                    run_prefix=f"{args.kernel_label}-{mode}-r{ratio:g}-sw{sw}-p{prewarm:g}-s{seed}")
+                                row = sc.run_one(cfg, args.out, args.parent, args.data_dir, args.dev, COLUMNS)
+                                sc.append_row(args.out / "runs.csv", COLUMNS, row)
+                                failed += row["status"] != "ok"
+                            finally:
+                                try:
+                                    sc.set_lru_enabled(orig_enabled)
+                                except OSError:
+                                    pass
+    finally:
+        try:
+            sc.set_lru_enabled(orig_enabled)
+        except OSError:
+            pass
     sys.exit(1 if failed else 0)
 
 

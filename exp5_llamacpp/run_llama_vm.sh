@@ -2,7 +2,7 @@
 # Boot one disposable KVM guest (10G RAM, 2G swap) that runs exp5_llamacpp/bench_llama.py, then merge its runs.
 # Usage: exp5_llamacpp/run_llama_vm.sh KERNEL TAG [--workloads w1,w2] [--modes m1,m2] [--n-gen N] [--reps R]
 #            [--repeats K] [--threads T] [--anon-mib M]      (options go verbatim to bench_llama.py; see its --help)
-#   KERNEL: 6.17-base | 6.17-0006 | 6.17-p3v5b (paths + SHA-256 as tools/kvm_run.sh); env VM_SMP (16), VM_TIMEOUT (s).
+#   KERNEL: 6.17-base | 6.17-0006 | 6.17-p3v5b | 6.17-rd | 6.17-rd-v2 (paths + SHA-256 as tools/kvm_run.sh); env VM_SMP (16), VM_TIMEOUT (s).
 # Results: results/exp5_llamacpp/TAG/{runs.csv,raw/<run_id>/,vm/<vm_id>/}; several kernels/VMs may append to one TAG.
 # The model lives on /var/tmp/mglru8-llama-model.ext4 (+ .meta), built without root by mke2fs + debugfs write and
 # reused while .meta matches the source path/size/mtime; the guest gets it as vdd, readonly=on, mounted -o ro.
@@ -25,7 +25,19 @@ case $label in
                sha=b30c84e7f08a053e3011bdc20d80d213de7391c7333e79d94284a825b499a661 ;;
     6.17-p3v5b) kernel=/var/tmp/mglru8-p3v5b-build/arch/x86/boot/bzImage
                sha=2bd560575a08a46c7ec80ebb57fa0e89db3b641406218759ccf86f749115a7cd ;;
-    *) echo "unknown kernel label $label (6.17-base, 6.17-0006, 6.17-p3v5b)" >&2; exit 2 ;;
+    6.17-rd) kernel=/var/tmp/mglru9-rd-build/arch/x86/boot/bzImage
+             sha=bbbcc0e559980178627b65667867fb41bc84eb83dd2dfd2bc480eb7a83651752 ;;
+    6.17-rd-v1.1) kernel=/var/tmp/mglru9-rd-v1.1-build/arch/x86/boot/bzImage
+                  sha=25568978d62da617a8dc7222f520beae1e7492ab68926617ed8dce9fa5703724 ;;
+    6.17-rd-v1.1-clean) kernel=/var/tmp/mglru9-rd-v1.1-clean-build/arch/x86/boot/bzImage
+                        sha=40eb84f404c46a44985eac912bbdfba605488025386cb78e87951e69a6aaa94c ;;
+    6.17-rd-v2) kernel=/var/tmp/mglru9-rd-v2-build/arch/x86/boot/bzImage
+                sha=c6e32ba7743efd746bf08cf58e38c8065bf4c86c24da908fa932c756daa58ce6 ;;
+    6.17-rd-v3-lean) kernel=/var/tmp/mglru9-rd-v3-lean-build/arch/x86/boot/bzImage
+                     sha=147399038af79cb3afc7de59fed0611f29528ad3b1f2059c5e5a1ca6263d1ea9 ;;
+    6.17-rd-v3-noref) kernel=/var/tmp/mglru9-rd-v3-noref-build/arch/x86/boot/bzImage
+                      sha=57727590f4676f9122d5441718dff7a94c66cd8bb2d29ef8c791b6bfa96820a4 ;;
+    *) echo "unknown kernel label $label (6.17-base, 6.17-0006, 6.17-p3v5b, 6.17-rd, 6.17-rd-v2, 6.17-rd-v3-lean, 6.17-rd-v3-noref)" >&2; exit 2 ;;
 esac
 smp=${VM_SMP:-16}
 [[ $smp =~ ^[1-9][0-9]*$ ]] || { echo "bad VM_SMP" >&2; exit 2; }
@@ -89,7 +101,7 @@ stdlib=$(python3 -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')
 mkdir -p "$root$stdlib"
 tar -C "$stdlib" --exclude=site-packages --exclude=dist-packages --exclude=__pycache__ -cf - . |
     tar -C "$root$stdlib" -xf -
-for cmd in bash cat dmesg grep mkdir mkswap mount python3 swapon sync umount uname; do
+for cmd in bash cat dmesg env grep mkdir mkswap mount python3 swapon sync taskset umount uname; do
     cp -L "$(command -v "$cmd")" "$root/usr/bin/$cmd"
 done
 cp "$proj/tools/steady_common.py" "$root/proj/tools/"

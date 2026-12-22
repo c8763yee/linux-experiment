@@ -25,7 +25,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import steady_common as sc  # noqa: E402
 
-MODES = ("0006", "split_0006", "0006_p3", "split_0006_p3")
+MODES = ("classic_lru", "base", "0006", "split_0006", "0006_p3", "split_0006_p3", "rd_0006", "rd_0006_p3")
 CASES = (
     "dual_gen_idle_anon",
     "phase_transition",
@@ -201,7 +201,7 @@ def fadvise_dontneed_and_unlink(path):
     path.unlink(missing_ok=True)
 
 
-def fill_common_stats(row, rd, start_phase="measure_start", end_phase="measure_end"):
+def fill_common_stats(row, rd, start_phase="measure_start", end_phase="measure_end", classic=False):
     rd_ = lambda n, p: (rd / f"{n}.{p}").read_text()
     s0, s1 = sc.kv(rd_("memory.stat", start_phase)), sc.kv(rd_("memory.stat", end_phase))
     for k in ("workingset_refault_file", "workingset_refault_anon", "pswpin", "pswpout", "pgscan", "pgsteal"):
@@ -215,20 +215,26 @@ def fill_common_stats(row, rd, start_phase="measure_start", end_phase="measure_e
     p0, p1 = sc.pressure(rd_("memory.pressure", start_phase)), sc.pressure(rd_("memory.pressure", end_phase))
     row["psi_some_us"] = sc.delta(p0, p1, "some")
     row["psi_full_us"] = sc.delta(p0, p1, "full")
-    lg0, lg1 = rd_("lru_gen_full", start_phase), rd_("lru_gen_full", end_phase)
-    g0, g1 = sc.max_seq_node0(lg0), sc.max_seq_node0(lg1)
-    row["aging_steps_node0"] = sum(g1[k] - g0[k] for k in g1 if k in g0) if g1 else ""
-    na0, inact0 = parse_lru_gen_summary(lg0)
-    na1, _ = parse_lru_gen_summary(lg1)
-    row["anon_nonempty_gens_start"] = na0
-    row["anon_nonempty_gens_end"] = na1
-    row["inactive_anon_pages_start"] = inact0
+    if classic:
+        row["aging_steps_node0"] = ""
+        row["anon_nonempty_gens_start"] = ""
+        row["anon_nonempty_gens_end"] = ""
+        row["inactive_anon_pages_start"] = ""
+    else:
+        lg0, lg1 = rd_("lru_gen_full", start_phase), rd_("lru_gen_full", end_phase)
+        g0, g1 = sc.max_seq_node0(lg0), sc.max_seq_node0(lg1)
+        row["aging_steps_node0"] = sum(g1[k] - g0[k] for k in g1 if k in g0) if g1 else ""
+        na0, inact0 = parse_lru_gen_summary(lg0)
+        na1, _ = parse_lru_gen_summary(lg1)
+        row["anon_nonempty_gens_start"] = na0
+        row["anon_nonempty_gens_end"] = na1
+        row["inactive_anon_pages_start"] = inact0
     e0, e1 = sc.kv(rd_("memory.events", start_phase)), sc.kv(rd_("memory.events", end_phase))
     row["oom_events"] = sc.delta(e0, e1, "oom")
     row["status"] = "oom" if e1.get("oom", 0) or e1.get("oom_kill", 0) else "ok"
 
 
-def run_dual_gen_idle_anon(cfg, rd, top, data_dir, dev):
+def run_dual_gen_idle_anon(cfg, rd, top, data_dir, dev, classic=False):
     setup_file = data_dir / f"{cfg['run_id']}.setup.bin"
     active_file = data_dir / f"{cfg['run_id']}.active.bin"
     errlog = (rd / "stderr.log").open("w")
@@ -269,7 +275,7 @@ def run_dual_gen_idle_anon(cfg, rd, top, data_dir, dev):
         fadvise_dontneed_and_unlink(setup_file)
         sc.write_knob(Path("/proc/sys/vm/swappiness"), cfg["swappiness"])
 
-        sc.snapshot([top], rd, "measure_start")
+        sc.snapshot([top], rd, "measure_start", read_lru_gen=not classic)
         file_cmd = [sc.TOOLS / "loopread_steady", "--file", active_file, "--len", "156M",
                     "--order", "seq", "--access", "mmap", "--seed", cfg["seed"], "--dev", dev, "--until-eof"]
         filew = sc.Worker(top, file_cmd, rd / "stdout.log", errlog)
@@ -279,7 +285,7 @@ def run_dual_gen_idle_anon(cfg, rd, top, data_dir, dev):
         time.sleep(cfg["measure_s"])
         filew.send("STAT")
         fst, fbs, fcs, _ = filew.wait_tag("stat", n=1, timeout=10)
-        sc.snapshot([top], rd, "measure_end")
+        sc.snapshot([top], rd, "measure_end", read_lru_gen=not classic)
         filew.send("STOP")
         filew.wait_tag("stop", timeout=30)
         if filew.finish() != 0:
@@ -289,13 +295,13 @@ def run_dual_gen_idle_anon(cfg, rd, top, data_dir, dev):
         holder.wait(timeout=15)
 
         row = {}
-        fill_common_stats(row, rd)
+        fill_common_stats(row, rd, classic=classic)
         row["file_mib_s"] = round((fbs - fb) / sc.MIB / (fst - fm), 3)
         row["measured_cg_read_bytes"] = fcs - fc if min(fc, fcs) >= 0 else ""
         ok = (
             row["status"] == "ok"
             and row["oom_events"] == 0
-            and row["anon_nonempty_gens_start"] >= 2
+            and (classic or row["anon_nonempty_gens_start"] >= 2)
             and row["pswpout"] > 0
             and row["swap_bytes_end"] > row["swap_bytes_start"]
             and row["anon_bytes_end"] < row["anon_bytes_start"]
@@ -320,7 +326,7 @@ def run_dual_gen_idle_anon(cfg, rd, top, data_dir, dev):
         active_file.unlink(missing_ok=True)
 
 
-def run_phase_transition(cfg, rd, top, data_dir, dev):
+def run_phase_transition(cfg, rd, top, data_dir, dev, classic=False):
     data = data_dir / f"{cfg['run_id']}.bin"
     errlog = (rd / "stderr.log").open("w")
     anon = filew = None
@@ -336,7 +342,7 @@ def run_phase_transition(cfg, rd, top, data_dir, dev):
         anon.wait_tag("ready", timeout=120)
         filew.wait_tag("ready", timeout=120)
 
-        sc.snapshot([top], rd, "measure_start")
+        sc.snapshot([top], rd, "measure_start", read_lru_gen=not classic)
         anon.send("MARK")
         filew.send("MARK")
         am, an = anon.wait_tag("mark", timeout=10)
@@ -347,7 +353,7 @@ def run_phase_transition(cfg, rd, top, data_dir, dev):
         filew.send("STAT")
         ast, ans = anon.wait_tag("stat", n=1, timeout=10)
         fst_hot, fbs_hot, _, _ = filew.wait_tag("stat", n=1, timeout=10)
-        sc.snapshot([top], rd, "hot_end")
+        sc.snapshot([top], rd, "hot_end", read_lru_gen=not classic)
 
         os.kill(anon.proc.pid, signal.SIGSTOP)
         stopped = True
@@ -355,7 +361,7 @@ def run_phase_transition(cfg, rd, top, data_dir, dev):
 
         filew.send("STAT")
         fst_end, fbs_end, fcs_end, _ = filew.wait_tag("stat", n=2, timeout=10)
-        sc.snapshot([top], rd, "measure_end")
+        sc.snapshot([top], rd, "measure_end", read_lru_gen=not classic)
 
         os.kill(anon.proc.pid, signal.SIGCONT)
         stopped = False
@@ -371,7 +377,7 @@ def run_phase_transition(cfg, rd, top, data_dir, dev):
         swap_hot_end = int((rd / "memory.swap.current.hot_end").read_text().strip())
 
         row = {}
-        fill_common_stats(row, rd)
+        fill_common_stats(row, rd, classic=classic)
         hot_anon_rate = round((ans - an) / (ast - am), 1)
         hot_file_rate = round((fbs_hot - fb) / sc.MIB / (fst_hot - fm), 3)
         cool_file_rate = round((fbs_end - fbs_hot) / sc.MIB / (fst_end - fst_hot), 3)
@@ -407,7 +413,7 @@ def run_phase_transition(cfg, rd, top, data_dir, dev):
         data.unlink(missing_ok=True)
 
 
-def run_steady_worker_pair(cfg, rd, top, data_dir, dev, anon_mib, file_mib, anon_mode="zipf"):
+def run_steady_worker_pair(cfg, rd, top, data_dir, dev, anon_mib, file_mib, anon_mode="zipf", classic=False):
     data = data_dir / f"{cfg['run_id']}.bin"
     errlog = (rd / "stderr.log").open("w")
     anon = filew = None
@@ -420,8 +426,17 @@ def run_steady_worker_pair(cfg, rd, top, data_dir, dev, anon_mib, file_mib, anon
             anon_cmd = [sys.executable, "-c", STREAM_ANON_CODE, str(anon_mib)]
         file_cmd = [sc.TOOLS / "loopread_steady", "--file", data, "--len", f"{file_mib}M",
                     "--order", "seq", "--access", "mmap", "--seed", cfg["seed"], "--dev", dev, "--until-eof"]
-        if (sc.MGLRU / "anon_guard_stats").is_file():
-            (rd / "anon_guard_stats.global.prewarm_start").write_bytes((sc.MGLRU / "anon_guard_stats").read_bytes())
+        if not classic:
+            stats = ["anon_guard_stats"]
+            if cfg["case"] == "streaming_anon_120m_hot_file_136m":
+                stats += ["bip_stats"]
+                rd_bytes = sc.read_refault_dist_stats()
+                if rd_bytes is not None:
+                    (rd / "refault_dist_stats.global.prewarm_start").write_bytes(rd_bytes)
+            for name in stats:
+                path = sc.MGLRU / name
+                if path.is_file():
+                    (rd / f"{name}.global.prewarm_start").write_bytes(path.read_bytes())
         anon = sc.Worker(top, anon_cmd, rd / "anon.log", errlog)
         filew = sc.Worker(top, file_cmd, rd / "stdout.log", errlog)
         anon.wait_tag("ready", timeout=120)
@@ -431,13 +446,13 @@ def run_steady_worker_pair(cfg, rd, top, data_dir, dev, anon_mib, file_mib, anon
         filew.send("MARK")
         am, an = anon.wait_tag("mark", timeout=10)
         fm, fb, fc, _ = filew.wait_tag("mark", timeout=10)
-        sc.snapshot([top], rd, "measure_start")
+        sc.snapshot([top], rd, "measure_start", read_lru_gen=not classic)
         time.sleep(cfg["measure_s"])
         anon.send("STAT")
         filew.send("STAT")
         ast, ans = anon.wait_tag("stat", n=1, timeout=10)
         fst, fbs, fcs, _ = filew.wait_tag("stat", n=1, timeout=10)
-        sc.snapshot([top], rd, "measure_end")
+        sc.snapshot([top], rd, "measure_end", read_lru_gen=not classic)
         anon.send("STOP")
         filew.send("STOP")
         anon.wait_tag("stop", timeout=30)
@@ -446,7 +461,7 @@ def run_steady_worker_pair(cfg, rd, top, data_dir, dev, anon_mib, file_mib, anon
             raise RuntimeError("worker failed")
 
         row = {}
-        fill_common_stats(row, rd)
+        fill_common_stats(row, rd, classic=classic)
         row["anon_accesses_s"] = round((ans - an) / (ast - am), 1)
         row["file_mib_s"] = round((fbs - fb) / sc.MIB / (fst - fm), 3)
         row["measured_cg_read_bytes"] = fcs - fc if min(fc, fcs) >= 0 else ""
@@ -485,7 +500,7 @@ def run_steady_worker_pair(cfg, rd, top, data_dir, dev, anon_mib, file_mib, anon
         data.unlink(missing_ok=True)
 
 
-def run_dirty_writeback_pressure(cfg, rd, top, data_dir):
+def run_dirty_writeback_pressure(cfg, rd, top, data_dir, classic=False):
     dirty_path = data_dir / f"{cfg['run_id']}.dirty.bin"
     errlog = (rd / "stderr.log").open("w")
     anon = writer = None
@@ -502,7 +517,7 @@ def run_dirty_writeback_pressure(cfg, rd, top, data_dir):
         writer.send("MARK")
         am, an = anon.wait_tag("mark", timeout=10)
         wm, wb, _ = writer.wait_tag("mark", timeout=10)
-        sc.snapshot([top], rd, "measure_start")
+        sc.snapshot([top], rd, "measure_start", read_lru_gen=not classic)
 
         dirty_peak = 0
         wb_peak = 0
@@ -517,7 +532,7 @@ def run_dirty_writeback_pressure(cfg, rd, top, data_dir):
         writer.send("STAT")
         ast, ans = anon.wait_tag("stat", n=1, timeout=10)
         wst, wbs, _ = writer.wait_tag("stat", n=1, timeout=10)
-        sc.snapshot([top], rd, "measure_end")
+        sc.snapshot([top], rd, "measure_end", read_lru_gen=not classic)
         anon.send("STOP")
         writer.send("STOP")
         anon.wait_tag("stop", timeout=30)
@@ -526,7 +541,7 @@ def run_dirty_writeback_pressure(cfg, rd, top, data_dir):
             raise RuntimeError("worker failed")
 
         row = {}
-        fill_common_stats(row, rd)
+        fill_common_stats(row, rd, classic=classic)
         row["anon_accesses_s"] = round((ans - an) / (ast - am), 1)
         row["file_mib_s"] = round((wbs - wb) / sc.MIB / (wst - wm), 3)
         row["file_dirty_peak_bytes"] = dirty_peak
@@ -553,7 +568,7 @@ def run_dirty_writeback_pressure(cfg, rd, top, data_dir):
         dirty_path.unlink(missing_ok=True)
 
 
-def run_case(cfg, out_root, parent, data_dir, dev):
+def run_case(cfg, out_root, parent, data_dir, dev, orig_enabled):
     run_id = f"{cfg['run_prefix']}-{uuid.uuid4().hex[:6]}"
     cfg["run_id"] = run_id
     rd = out_root / "raw" / run_id
@@ -561,24 +576,31 @@ def run_case(cfg, out_root, parent, data_dir, dev):
     row = {c: "" for c in COLUMNS}
     row.update({c: cfg[c] for c in COLUMNS if c in cfg}, run_id=run_id, kernel_release=platform.release())
     groups = []
+    classic = cfg["mode"] == "classic_lru"
+    lru_enabled_val = ""
     try:
         sc.write_knob(Path("/proc/sys/vm/swappiness"), cfg["swappiness"])
-        sc.apply_bip(cfg["bip_split"])
-        if GUARD.is_file():
-            sc.write_knob(GUARD, cfg["anon_guard"])
+        if classic:
+            sc.set_lru_enabled("0")
+        else:
+            sc.set_lru_enabled(orig_enabled)
+            sc.apply_bip(cfg["bip_split"])
+            if GUARD.is_file():
+                sc.write_knob(GUARD, cfg["anon_guard"])
+        lru_enabled_val = (sc.MGLRU / "enabled").read_text().strip()
         groups, top, _ = sc.make_groups(parent, dict(cfg, layout="single"))
         if cfg["case"] == "dual_gen_idle_anon":
-            res = run_dual_gen_idle_anon(cfg, rd, top, data_dir, dev)
+            res = run_dual_gen_idle_anon(cfg, rd, top, data_dir, dev, classic=classic)
         elif cfg["case"] == "phase_transition":
-            res = run_phase_transition(cfg, rd, top, data_dir, dev)
+            res = run_phase_transition(cfg, rd, top, data_dir, dev, classic=classic)
         elif cfg["case"] == "large_hot_anon_160m":
-            res = run_steady_worker_pair(cfg, rd, top, data_dir, dev, 160, 320, "zipf")
+            res = run_steady_worker_pair(cfg, rd, top, data_dir, dev, 160, 320, "zipf", classic=classic)
         elif cfg["case"] == "streaming_anon_120m_hot_file_136m":
-            res = run_steady_worker_pair(cfg, rd, top, data_dir, dev, 120, 136, "stream")
+            res = run_steady_worker_pair(cfg, rd, top, data_dir, dev, 120, 136, "stream", classic=classic)
         elif cfg["case"] == "streaming_anon_300m_hot_file_136m":
-            res = run_steady_worker_pair(cfg, rd, top, data_dir, dev, 300, 136, "stream")
+            res = run_steady_worker_pair(cfg, rd, top, data_dir, dev, 300, 136, "stream", classic=classic)
         elif cfg["case"] == "dirty_writeback_pressure":
-            res = run_dirty_writeback_pressure(cfg, rd, top, data_dir)
+            res = run_dirty_writeback_pressure(cfg, rd, top, data_dir, classic=classic)
         else:
             raise ValueError(f"unknown case {cfg['case']}")
         row.update(res)
@@ -586,12 +608,16 @@ def run_case(cfg, out_root, parent, data_dir, dev):
         row["status"] = "error"
         row["passed"] = 0
         row["pass_detail"] = repr(e)
-        (rd / "meta.json").write_text(json.dumps({"error": traceback.format_exc()}, indent=2) + "\n")
+        (rd / "meta.json").write_text(json.dumps({"error": traceback.format_exc(), "lru_enabled": lru_enabled_val}, indent=2) + "\n")
         print(f"{run_id}: ERROR {e!r}", flush=True)
     finally:
         if groups:
             sc.remove_groups(groups)
-    (rd / "summary.json").write_text(json.dumps(row, indent=2) + "\n")
+        try:
+            sc.set_lru_enabled(orig_enabled)
+        except OSError:
+            pass
+    (rd / "summary.json").write_text(json.dumps(dict(row, lru_enabled=lru_enabled_val), indent=2) + "\n")
     print(f"{run_id}: status={row['status']} passed={row['passed']} {row['pass_detail']}", flush=True)
     return row
 
@@ -618,39 +644,50 @@ def main(argv=None):
     cases = args.cases.split(",")
     if not set(modes) <= set(MODES):
         p.error("bad --modes")
+    if set(modes) & {"classic_lru", "base"} and args.kernel_label != "6.17-base":
+        p.error("classic_lru/base modes require kernel 6.17-base")
     if not set(cases) <= set(CASES):
         p.error("bad --cases")
     if any(m.endswith("_p3") for m in modes) and not GUARD.is_file():
         p.error(f"*_p3 modes need {GUARD} (kernel 6.17-p3, 6.17-p3v2, 6.17-p3v2-diag, 6.17-p3v3, 6.17-p3v4, 6.17-p3v4-diag, 6.17-p3v5 or 6.17-p3v5b)")
     sc.prepare(args)
+    orig_enabled = (sc.MGLRU / "enabled").read_text().strip()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     failed = 0
-    for case in cases:
-        anon_mib, file_mib, prewarm_s = CASE_META[case]
-        for rep in range(1, args.repeats + 1):
-            seed = args.seed_base + rep
-            mode_seq = modes if rep % 2 else modes[::-1]
-            for mode in mode_seq:
-                cfg = dict(
-                    case=case,
-                    mode=mode,
-                    bip_split=mode.startswith("split_"),
-                    anon_guard=int(mode.endswith("_p3")),
-                    swappiness=args.swappiness,
-                    seed=seed,
-                    # 300m needs a fixed layout: 436 MiB working set in 256 MiB RAM + 384 MiB swap
-                    memmax_mib=256 if case == "streaming_anon_300m_hot_file_136m" else args.memmax_mib,
-                    swap_mib=384 if case == "streaming_anon_300m_hot_file_136m" else args.swap_mib,
-                    anon_mib=anon_mib,
-                    file_mib=file_mib,
-                    prewarm_s=prewarm_s,
-                    measure_s=args.measure_s,
-                    kernel_label=args.kernel_label,
-                    kernel_sha256=args.kernel_sha256,
-                    run_prefix=f"{args.kernel_label}-{case}-{mode}-s{seed}",
-                )
-                row = run_case(cfg, args.out, args.parent, args.data_dir, args.dev)
-                sc.append_row(args.out / "runs.csv", COLUMNS, row)
-                failed += row["status"] != "ok" or (args.fail_on_regress and not row["passed"])
+    try:
+        for case in cases:
+            anon_mib, file_mib, prewarm_s = CASE_META[case]
+            for rep in range(1, args.repeats + 1):
+                seed = args.seed_base + rep
+                mode_seq = modes if rep % 2 else modes[::-1]
+                for mode in mode_seq:
+                    classic = mode == "classic_lru"
+                    cfg = dict(
+                        case=case,
+                        mode=mode,
+                        bip_split=0 if classic else ("rd" if mode.startswith("rd_") else mode.startswith("split_")),
+                        anon_guard="" if classic else int(mode.endswith("_p3")),
+                        swappiness=args.swappiness,
+                        seed=seed,
+                        # 300m needs a fixed layout: 436 MiB working set in 256 MiB RAM + 384 MiB swap
+                        memmax_mib=256 if case == "streaming_anon_300m_hot_file_136m" else args.memmax_mib,
+                        swap_mib=384 if case == "streaming_anon_300m_hot_file_136m" else args.swap_mib,
+                        anon_mib=anon_mib,
+                        file_mib=file_mib,
+                        prewarm_s=prewarm_s,
+                        measure_s=args.measure_s,
+                        kernel_label=args.kernel_label,
+                        kernel_sha256=args.kernel_sha256,
+                        run_prefix=f"{args.kernel_label}-{case}-{mode}-s{seed}",
+                    )
+                    row = run_case(cfg, args.out, args.parent, args.data_dir, args.dev, orig_enabled)
+                    sc.append_row(args.out / "runs.csv", COLUMNS, row)
+                    failed += row["status"] != "ok" or (args.fail_on_regress and not row["passed"])
+    finally:
+        try:
+            sc.set_lru_enabled(orig_enabled)
+        except OSError:
+            pass
     sys.exit(1 if failed else 0)
 
 

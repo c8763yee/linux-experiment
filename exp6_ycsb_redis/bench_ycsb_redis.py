@@ -15,10 +15,12 @@ Workloads (all use fresh per-run cgroup v2, memory.swap.max=max, swappiness=60, 
 Modes:
   classic_lru  6.17-base (or arch-smoke): lru_gen/enabled=0
   base         6.17-base (or arch-smoke): lru_gen/enabled restored, BIP off, anon_guard=0
-  0006         6.17-p3v5b: anon_guard=0, BIP off
-  0006_p3      6.17-p3v5b: anon_guard=1, BIP off
-  split_0006   6.17-p3v5b: anon_guard=0, matrix4 BIP split knobs
-  split_0006_p3 6.17-p3v5b: anon_guard=1, matrix4 BIP split knobs
+  0006         6.17-p3v5b/rd: anon_guard=0, BIP off
+  0006_p3      6.17-p3v5b/rd: anon_guard=1, BIP off
+  split_0006   6.17-p3v5b/rd: anon_guard=0, matrix4 BIP split knobs
+  split_0006_p3 6.17-p3v5b/rd: anon_guard=1, matrix4 BIP split knobs
+  rd_0006      6.17-rd: anon_guard=0, bip_mode=rd
+  rd_0006_p3   6.17-rd: anon_guard=1, bip_mode=rd
 
 Self-check (no root): bench_ycsb_redis.py selftest
 """
@@ -53,11 +55,15 @@ SCAN_FILE = Path("/var/tmp/exp6-scanfile.bin")
 LEVELDB_SRC = Path("/mnt/shared/leveldb/leveldb")
 LEVELDB_PROXY = Path("/var/tmp/exp6-leveldb-ro")
 
-MODES = ("classic_lru", "base", "0006", "split_0006", "0006_p3", "split_0006_p3")
+MODES = ("classic_lru", "base", "0006", "split_0006", "0006_p3", "split_0006_p3", "rd_0006", "rd_0006_p3")
 WORKLOADS = ("ycsb_c_solo", "ycsb_get_scan", "redis_zipf_solo", "redis_plus_filescan")
 KERNEL_MODES = {
     "6.17-base": ("classic_lru", "base"),
-    "6.17-p3v5b": MODES[2:],
+    "6.17-p3v5b": ("0006", "split_0006", "0006_p3", "split_0006_p3"),
+    "6.17-rd": MODES[2:],
+    "6.17-rd-v1.1": MODES[2:],
+    "6.17-rd-v1.1-clean": ("0006", "0006_p3", "rd_0006", "rd_0006_p3"),
+    "6.17-rd-v2": MODES[2:],
     "arch-smoke": ("classic_lru", "base"),
 }
 
@@ -338,12 +344,12 @@ def wait_swap_drained(min_free_slack_bytes: int = 64 * sc.MIB, timeout_s: float 
         time.sleep(0.25)
 
 
-def redis_ping(port: int, timeout_s: float = 30.0) -> None:
+def redis_ping(port: int, timeout_s: float = 30.0, redis_cli: Path = REDIS_CLI) -> None:
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         try:
             r = subprocess.run(
-                [str(REDIS_CLI), "-p", str(port), "ping"],
+                [str(redis_cli), "-p", str(port), "ping"],
                 capture_output=True, text=True, timeout=2.0,
             )
             if "PONG" in r.stdout:
@@ -354,18 +360,18 @@ def redis_ping(port: int, timeout_s: float = 30.0) -> None:
     raise RuntimeError(f"redis-server on port {port} did not answer PING within {timeout_s}s")
 
 
-def redis_dbsize(port: int) -> int:
+def redis_dbsize(port: int, redis_cli: Path = REDIS_CLI) -> int:
     r = subprocess.run(
-        [str(REDIS_CLI), "-p", str(port), "dbsize"],
+        [str(redis_cli), "-p", str(port), "dbsize"],
         capture_output=True, text=True, timeout=5.0, check=True,
     )
     return int(r.stdout.strip())
 
 
-def redis_shutdown(port: int) -> None:
+def redis_shutdown(port: int, redis_cli: Path = REDIS_CLI) -> None:
     try:
         subprocess.run(
-            [str(REDIS_CLI), "-p", str(port), "shutdown", "nosave"],
+            [str(redis_cli), "-p", str(port), "shutdown", "nosave"],
             capture_output=True, timeout=5.0,
         )
     except (subprocess.SubprocessError, OSError):
@@ -467,7 +473,8 @@ def run_streamed_ycsb(
 
 def run_one(args, workload: str, mode: str, rep: int) -> dict:
     classic = mode == "classic_lru"
-    split, guard = mode.startswith("split_"), int(mode.endswith("_p3"))
+    split = "rd" if mode.startswith("rd_") else mode.startswith("split_")
+    guard = int(mode.endswith("_p3"))
     is_leveldb = workload.startswith("ycsb_")
     memmax_bytes = LEVELDB_MEM_BYTES if is_leveldb else REDIS_MEM_BYTES
     run_id = f"{args.kernel_label}-{workload}-{mode}-r{rep}-{uuid.uuid4().hex[:6]}"
@@ -485,7 +492,7 @@ def run_one(args, workload: str, mode: str, rep: int) -> dict:
         workload=workload,
         mode=mode,
         repeat=rep,
-        bip_split=int(split),
+        bip_split=split if split == "rd" else int(split),
         anon_guard=guard,
         swappiness=SWAPPINESS,
         memmax_bytes=memmax_bytes,
@@ -579,7 +586,7 @@ def run_one(args, workload: str, mode: str, rep: int) -> dict:
             zipf_exp = 0.96 if workload == "redis_zipf_solo" else 0.99
             redis_cmd = pin(
                 [
-                    REDIS_SERVER,
+                    args.redis_server,
                     "--port", REDIS_PORT,
                     "--bind", "127.0.0.1",
                     "--protected-mode", "no",
@@ -602,7 +609,7 @@ def run_one(args, workload: str, mode: str, rep: int) -> dict:
                 start_new_session=True,
             )
             active_pgids.append(redis_proc.pid)
-            redis_ping(REDIS_PORT, timeout_s=30.0)
+            redis_ping(REDIS_PORT, timeout_s=30.0, redis_cli=args.redis_cli)
 
             init_yaml = rd / "init_redis.yaml"
             init_yaml.write_text(
@@ -618,7 +625,7 @@ def run_one(args, workload: str, mode: str, rep: int) -> dict:
                     zipf_exp=zipf_exp,
                 )
             )
-            init_cmd = pin([INIT_REDIS, init_yaml], "2")
+            init_cmd = pin([args.init_redis, init_yaml], "2")
             init_proc = subprocess.Popen(
                 init_cmd,
                 stdout=(rd / "init_redis.log").open("w"),
@@ -629,7 +636,7 @@ def run_one(args, workload: str, mode: str, rep: int) -> dict:
             init_rc = init_proc.wait(timeout=300)
             if init_rc != 0:
                 raise RuntimeError(f"init_redis exited {init_rc}")
-            actual_keys = redis_dbsize(REDIS_PORT)
+            actual_keys = redis_dbsize(REDIS_PORT, redis_cli=args.redis_cli)
             if actual_keys != nr_keys:
                 raise RuntimeError(f"Redis dbsize mismatch: got {actual_keys}, want {nr_keys}")
             post_init_swap = int((cg / "memory.swap.current").read_text().strip())
@@ -643,12 +650,12 @@ def run_one(args, workload: str, mode: str, rep: int) -> dict:
             if workload == "redis_plus_filescan":
                 scan_cmd = pin(
                     [
-                        LOOPREAD_BIN,
-                        "--file", SCAN_FILE,
+                        args.loopread_bin,
+                        "--file", args.scan_file,
                         "--len", "4G",
                         "--order", "seq",
                         "--access", "mmap",
-                        "--dev", "nvme0n1",
+                        "--dev", args.scan_dev,
                         "--until-eof",
                     ],
                     "6",
@@ -671,7 +678,7 @@ def run_one(args, workload: str, mode: str, rep: int) -> dict:
                     zipf_exp=zipf_exp,
                 )
             )
-            run_cmd = pin([RUN_REDIS, run_yaml], "2-5")
+            run_cmd = pin([args.run_redis, run_yaml], "2-5")
             meta["cmd"] = run_cmd
             res = run_streamed_ycsb(
                 run_cmd,
@@ -692,7 +699,7 @@ def run_one(args, workload: str, mode: str, rep: int) -> dict:
                 loop_worker.finish(timeout=30)
                 loop_worker = None
 
-            redis_shutdown(REDIS_PORT)
+            redis_shutdown(REDIS_PORT, redis_cli=args.redis_cli)
             try:
                 redis_proc.wait(timeout=15)
             except subprocess.TimeoutExpired:
@@ -762,7 +769,7 @@ def run_one(args, workload: str, mode: str, rep: int) -> dict:
             except Exception:
                 pass
         if not is_leveldb:
-            redis_shutdown(REDIS_PORT)
+            redis_shutdown(REDIS_PORT, redis_cli=args.redis_cli)
         for pgid in active_pgids:
             kill_pgroup(pgid)
         if errlog:
@@ -881,6 +888,13 @@ def main() -> None:
     p.add_argument("--run-s", type=int, default=40)
     p.add_argument("--leveldb-src", type=Path, default=LEVELDB_SRC)
     p.add_argument("--leveldb-proxy", type=Path, default=LEVELDB_PROXY)
+    p.add_argument("--redis-server", type=Path, default=REDIS_SERVER)
+    p.add_argument("--redis-cli", type=Path, default=REDIS_CLI)
+    p.add_argument("--init-redis", type=Path, default=INIT_REDIS)
+    p.add_argument("--run-redis", type=Path, default=RUN_REDIS)
+    p.add_argument("--loopread-bin", type=Path, default=LOOPREAD_BIN)
+    p.add_argument("--scan-file", type=Path, default=SCAN_FILE)
+    p.add_argument("--scan-dev", default="nvme0n1")
     args = p.parse_args()
 
     allowed = KERNEL_MODES[args.kernel_label]
@@ -915,14 +929,14 @@ def main() -> None:
         build_leveldb_proxy(args.leveldb_src, args.leveldb_proxy)
         shutil.rmtree(args.leveldb_proxy, ignore_errors=True)
     if any(w.startswith("redis_") for w in workloads):
-        for exe in (REDIS_SERVER, REDIS_CLI, INIT_REDIS, RUN_REDIS):
+        for exe in (args.redis_server, args.redis_cli, args.init_redis, args.run_redis):
             if not (exe.is_file() and os.access(exe, os.X_OK)):
                 raise SystemExit(f"missing {exe}")
     if "redis_plus_filescan" in workloads:
-        if not (LOOPREAD_BIN.is_file() and os.access(LOOPREAD_BIN, os.X_OK)):
-            raise SystemExit(f"missing {LOOPREAD_BIN}")
-        if not SCAN_FILE.is_file() or SCAN_FILE.stat().st_size < 4 * GIB:
-            raise SystemExit(f"missing or undersized {SCAN_FILE}")
+        if not (args.loopread_bin.is_file() and os.access(args.loopread_bin, os.X_OK)):
+            raise SystemExit(f"missing {args.loopread_bin}")
+        if not args.scan_file.is_file() or args.scan_file.stat().st_size < 4 * GIB:
+            raise SystemExit(f"missing or undersized {args.scan_file}")
 
     (args.parent / "cgroup.subtree_control").write_text("+memory +io +cpu")
     args.out.mkdir(parents=True, exist_ok=True)
