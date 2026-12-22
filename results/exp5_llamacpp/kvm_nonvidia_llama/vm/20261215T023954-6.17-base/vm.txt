@@ -1,0 +1,4 @@
+KVM; cpu=host; smp=16; mem=10G; swap=2GiB virtio,cache=none (guest mkswap); out=512MiB virtio
+model=/var/tmp/mglru8-llama-model.ext4 vdd virtio,readonly=on,cache=none,aio=native, guest mount -o ro /model
+kernel_label=6.17-base kernel_release=6.17.0-mglru5 kernel_sha256=b760f88914a20154686a6ddf7529bf40060045d38b5426908cc72155f6eeef1c
+host_release=7.3.7-arch1-1 host_governor=powersave host_epp=balance_performance

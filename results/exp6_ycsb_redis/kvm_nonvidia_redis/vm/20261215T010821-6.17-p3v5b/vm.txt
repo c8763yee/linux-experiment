@@ -1,0 +1,4 @@
+KVM; cpu=host; smp=8; mem=8G; swap=6GiB virtio,cache=none (guest mkswap); out=512MiB virtio
+scan=/var/tmp/exp6-scanfile.ext4 vdd virtio,readonly=on,cache=none,aio=native, guest mount -o ro /scan
+kernel_label=6.17-p3v5b kernel_release=6.17.0-mglru8-p3v5b kernel_sha256=2bd560575a08a46c7ec80ebb57fa0e89db3b641406218759ccf86f749115a7cd
+host_release=7.3.7-arch1-1 host_governor=powersave host_epp=balance_performance

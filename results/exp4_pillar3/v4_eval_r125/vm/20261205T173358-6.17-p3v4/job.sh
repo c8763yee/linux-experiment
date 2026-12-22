@@ -1,0 +1,1 @@
+python3 /proj/exp4_pillar3/bench_p3.py /out/batch --parent /sys/fs/cgroup/bench --data-dir /data --dev vdb --kernel-label 6.17-p3v4 --kernel-sha256 f67807c2fe3ea0ade88c7348fbd865a0d2e073b210913eb9db54f587c8c28896 --kernel-release 6.17.0-mglru8-p3v4 --modes 0006_p3\,split_0006_p3 --ratios 1.25 --swappiness 60\,150 --repeats 3 --measure-s 20 

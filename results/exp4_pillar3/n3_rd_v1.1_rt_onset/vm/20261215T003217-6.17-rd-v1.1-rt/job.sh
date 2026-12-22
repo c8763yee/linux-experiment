@@ -1,0 +1,1 @@
+python3 /proj/exp4_pillar3/bench_p3.py /out/batch --parent /sys/fs/cgroup/bench --data-dir /data --dev vdb --kernel-label 6.17-rd-v1.1-rt --kernel-sha256 486f19ccfb89f1bbd47bdddcf25591d11059582c51567f90f0eb3bb3ef03ecd9 --kernel-release 6.17.0-mglru9-rd-v1.1-rt --lru-friendly --swappiness 60 --cases file_phase_shift_lru --modes 0006_p3\,rd_0006_p3 --repeats 1 

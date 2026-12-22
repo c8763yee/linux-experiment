@@ -1,0 +1,9 @@
+7.3.7-arch1-1
+97069ff6c4a307cdcb02bd8952a8b5808d405bdb
+cbaf4386620202cd632cb1038d0187d992c7492110644a21df579475f5ba6dcc  .tmp/moe/vmscan-rerun-passage.txt
+9709632ffd333d42d7569e58c2c1fafaf6f905d2eef4a7ad6c5cdccb50e9604c  .tmp/moe/session_workload_vmscan
+Model name:                              AMD Ryzen 7 7800X3D 8-Core Processor
+4096
+               total        used        free      shared  buff/cache   available
+Mem:           27650       10387        4931         487       13226       17263
+Swap:              0           0           0

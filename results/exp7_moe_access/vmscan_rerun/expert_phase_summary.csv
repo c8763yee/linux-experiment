@@ -1,0 +1,13 @@
+phase,routed_tokens_per_layer,min_distinct_experts_per_layer,median_distinct_experts_per_layer,max_distinct_experts_per_layer,final_layer_tokens,final_layer_distinct_experts,gguf_samples,expert_samples,output_weight_samples,router_ibs_spearman,ibs_expert_samples_with_no_router_selection
+QA_1_prefill,384,55,58.0,62,1,8,1334,1190,8,0.2601563339449291,0
+QA_1_decode,96,51,55.5,64,96,55,8720,5715,792,0.9011445798055908,0
+QA_2_prefill,384,56,61.0,64,1,8,1393,1266,7,0.282171878603036,0
+QA_2_decode,96,50,57.5,62,96,58,8832,5834,728,0.8998805872099782,0
+QA_3_prefill,384,52,59.0,62,1,8,1269,1122,8,0.2852975919012433,0
+QA_3_decode,96,49,54.5,64,96,53,8928,5834,799,0.8949129015332684,0
+Long_Context_prefill,2816,58,64.0,64,6,24,7855,7133,39,0.24923804325597249,0
+Long_Context_decode,160,54,59.0,64,160,59,15048,9898,1245,0.9145565719897357,0
+Follow_up_1_prefill,192,52,57.0,62,1,8,696,638,3,0.23182397576692765,0
+Follow_up_1_decode,96,52,59.0,64,96,59,8830,5788,726,0.8628699578154597,0
+Follow_up_2_prefill,192,56,59.0,63,1,8,738,674,9,0.10979639530673438,0
+Follow_up_2_decode,96,51,58.0,64,96,57,9067,5972,747,0.8875615492757052,0

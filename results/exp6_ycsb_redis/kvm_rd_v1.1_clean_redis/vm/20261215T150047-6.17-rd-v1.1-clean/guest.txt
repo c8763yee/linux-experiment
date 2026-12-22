@@ -1,0 +1,17 @@
+Linux (none) 6.17.0-mglru9-rd-v1.1-clean #22 SMP PREEMPT_DYNAMIC Tue Dec 15 14:28:06 CST 2026 x86_64 GNU/Linux
+console=ttyS0 root=/dev/vda ro init=/init.sh panic=-1 quiet
+Filename				Type		Size		Used		Priority
+/dev/vdc                                partition	6291452		0		-2
+0x0007
+cg /sys/fs/cgroup cgroup2 rw,relatime 0 0
+/dev/vdd /scan ext4 ro,relatime 0 0
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+    inet 127.0.0.1/8 scope host lo
+       valid_lft forever preferred_lft forever
+    inet6 ::1/128 scope host proto kernel_lo 
+       valid_lft forever preferred_lft forever
+Redis server v=6.0.3 sha=de95ae5e:1 malloc=jemalloc-5.1.0 bits=64 build=ec144951e3ad85c
+scan_ra_kib=8192 nproc=8
+MemTotal:        8122248 kB
+SwapTotal:       6291452 kB

@@ -1,0 +1,13 @@
+147399038af79cb3afc7de59fed0611f29528ad3b1f2059c5e5a1ca6263d1ea9  kernel /var/tmp/mglru9-rd-v3-lean-build/arch/x86/boot/bzImage
+b9527c5de81fadd29c35925685bb8afeba25324375304f73ba19d4ec62aa4f60  proj/tools/steady_common.py
+e5ba5ebe3806e3e91bc3d702d960a99ba1cd43abf6605e2692de97da68987f80  proj/tools/zipf_anon_steady
+bfd323aed8c492bf61d542cf5a0b47a0103c1adbf90b1b0302733f5e908a6609  proj/exp5_llamacpp/bench_llama.py
+1ce43911a73cf64bf02216b61a590b6a826e6e26499f534b33fbebfa4369bda5  opt/llama/libggml-base.so.1
+c1ef472a35a638dcf62da6c7218c71a47d2663d45a4bca0758cbd4d67303a0c5  opt/llama/libggml-cpu.so.1
+abbba11ab4c88252de2207404f51e3431f5db854b488f001086fc3b5bf460357  opt/llama/libggml.so.1
+ab6a0ee8cf91c6917538a4db62b0072d868ee40dfeb6cd8dc96bd6272ef6adc5  opt/llama/libllama-bench-impl.so
+f36a3c398611e4ae00923949abd96f6e6c02d0daf9967c9fb3835e823a692a10  opt/llama/libllama-common.so.1
+2cc33657d7e376ba9eb7395cd0019ad23998b79e46ec4e11b2339d5ef773856d  opt/llama/libllama.so.1
+cad85dfdde06734e9087f9f558df1efead338ca3695963cf089e2f04735540f0  opt/llama/llama-bench
+model_image /var/tmp/mglru8-llama-model.ext4 src=/var/tmp/mglru-loop/models/Qwen_Qwen3-8B-Q8_0.gguf size=8709518880 mtime=1796093098
+git b443edde1ab241b0a25983b8efbd2edbf1ff7bb6-dirty

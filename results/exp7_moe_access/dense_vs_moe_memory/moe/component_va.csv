@@ -1,0 +1,13 @@
+method,pid,component,backend,start_va,end_va_exclusive,bytes,ibs_data_address_samples
+damon,2825769,Logits_buffer,CPU,0x565344938840,0x565344969a40,201216,
+damon,2825769,Compute_buffer,CPU,0x7fc5b867e040,0x7fc5bc3a0840,64104448,
+damon,2825769,KV_cache,CPU,0x7fc5be1b2040,0x7fc5de1b2040,536870912,
+damon,2825769,Model_weights,CPU_Mapped,0x7fc5de1b3000,0x7fc6d9252000,4211732480,
+ibs,2827099,Logits_buffer,CPU,0x559e75820840,0x559e75851a40,201216,39
+ibs,2827099,Compute_buffer,CPU,0x7f299e07e040,0x7f29a1da0840,64104448,17765
+ibs,2827099,KV_cache,CPU,0x7f29a3bb2040,0x7f29c3bb2040,536870912,31609
+ibs,2827099,Model_weights,CPU_Mapped,0x7f29c3bb3000,0x7f2abec52000,4211732480,72590
+idle,2829958,Logits_buffer,CPU,0x55699dd40840,0x55699dd71a40,201216,
+idle,2829958,Compute_buffer,CPU,0x7f5bd687e040,0x7f5bda5a0840,64104448,
+idle,2829958,KV_cache,CPU,0x7f5bdc3b2040,0x7f5bfc3b2040,536870912,
+idle,2829958,Model_weights,CPU_Mapped,0x7f5bfc3b3000,0x7f5cf7452000,4211732480,

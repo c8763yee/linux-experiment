@@ -1,0 +1,11 @@
+Linux (none) 6.17.0-mglru9-rd #20 SMP PREEMPT_DYNAMIC Wed Dec  9 19:53:58 CST 2026 x86_64 GNU/Linux
+console=ttyS0 root=/dev/vda ro init=/init.sh panic=-1 quiet
+Filename				Type		Size		Used		Priority
+/dev/vdc                                partition	2097148		0		-2
+0x0007
+cg /sys/fs/cgroup cgroup2 rw,relatime 0 0
+/dev/vdd /model ext4 ro,relatime 0 0
+model_ra_kib=8192 nproc=16
+MemTotal:       10172232 kB
+SwapTotal:       2097148 kB
+llama-bench --help ok

@@ -1,0 +1,1 @@
+python3 /proj/exp5_llamacpp/bench_llama.py /out/batch --parent /sys/fs/cgroup/bench --kernel-label 6.17-base --kernel-sha256 b760f88914a20154686a6ddf7529bf40060045d38b5426908cc72155f6eeef1c --kernel-release 6.17.0-mglru5 --host-governor powersave --host-epp balance_performance --workloads llama_solo\,llama_mixed_anon --modes base --n-gen 16 --reps 2 --repeats 2 

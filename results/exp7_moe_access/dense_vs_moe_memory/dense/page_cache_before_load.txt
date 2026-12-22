@@ -1,0 +1,2 @@
+       RES   PAGES       SIZE FILE
+4368441344 1066514 4368439424 .tmp/moe/biomistral-7b-q4_k_m.gguf

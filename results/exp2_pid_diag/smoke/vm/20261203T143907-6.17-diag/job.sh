@@ -1,0 +1,1 @@
+python3 /proj/exp2_pid_diag/bench_diag.py /out/batch --parent /sys/fs/cgroup/bench --data-dir /data --dev vdb --kernel-label 6.17-diag --kernel-sha256 6938002c511db871aeeb26c2decd05fd2f94bf44607c943f8be3e880f81dcf65 --kernel-release 6.17.0-mglru7-diag --swappiness 60 --prewarms 2 --measure-s 5 --repeats 1 --recheck-shadow 1 --pid-ignore 0\,1 --observers stock 

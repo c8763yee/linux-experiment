@@ -1,0 +1,1 @@
+python3 /proj/exp1_steady/bench_steady.py /out/batch --parent /sys/fs/cgroup/bench --data-dir /data --dev vdb --kernel-label 7.4-fg --kernel-sha256 8f6d9629a0044fee703dfcc8566954491ff2e020691bbeb0ff4632c951e74a5a --kernel-release 7.4.0-rc3-feedback-v6-fg --swappiness 60 --observers stock\,flush-50ms --prewarms 0\,3 --measure-s 30 --repeats 2 --seed-base 2 

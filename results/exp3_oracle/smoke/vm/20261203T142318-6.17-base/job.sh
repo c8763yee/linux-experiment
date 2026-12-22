@@ -1,0 +1,1 @@
+python3 /proj/exp3_oracle/bench_oracle.py /out/batch --parent /sys/fs/cgroup/bench --data-dir /data --dev vdb --kernel-label 6.17-base --kernel-sha256 b760f88914a20154686a6ddf7529bf40060045d38b5426908cc72155f6eeef1c --kernel-release 6.17.0-mglru5 --modes oracle_64m\,default --ratios 1.25 --prewarms 2 --measure-s 5 --repeats 1 

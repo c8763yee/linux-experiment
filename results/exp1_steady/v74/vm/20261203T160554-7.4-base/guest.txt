@@ -1,0 +1,7 @@
+Linux (none) 7.4.0-rc3-feedback-v6-base #1 SMP PREEMPT Fri Nov 20 00:00:00 UTC 2026 x86_64 GNU/Linux
+console=ttyS0 root=/dev/vda ro init=/init.sh panic=-1 quiet
+Filename				Type		Size		Used		Priority
+/dev/vdd                                partition	1048572		0		-1
+0x0007
+cg /sys/fs/cgroup cgroup2 rw,relatime 0 0
+readahead_kib=128 nproc=16

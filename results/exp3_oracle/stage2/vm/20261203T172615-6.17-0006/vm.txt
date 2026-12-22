@@ -1,0 +1,1 @@
+KVM; cpu=host; smp=16; mem=6G; data=ext4,virtio,cache=none,aio=native; swap=1GiB virtio,cache=none

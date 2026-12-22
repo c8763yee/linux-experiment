@@ -1,0 +1,110 @@
+{
+  "run": {
+    "kernel_host": "7.3.7-arch1-1",
+    "kernel_source": "6.17.0",
+    "source": "/home/c8763yee/dynamic-reclaim/.tmp/kbuild/linux-6.17",
+    "build": "/home/c8763yee/dynamic-reclaim/.tmp/kbuild/out-run1",
+    "command": [
+      "taskset",
+      "-c",
+      "0-5",
+      "make",
+      "-C",
+      "/home/c8763yee/dynamic-reclaim/.tmp/kbuild/linux-6.17",
+      "O=/home/c8763yee/dynamic-reclaim/.tmp/kbuild/out-run1",
+      "-j6"
+    ],
+    "cpus": "0-5",
+    "jobs": 6,
+    "period": 1048576,
+    "cgroup": "/sys/fs/cgroup/exp7_kbuild",
+    "start_ns": 204375722350804,
+    "end_ns": 204547783871064,
+    "returncode": 0,
+    "memory_peak": 1475690496,
+    "cpu_stat": {
+      "usage_usec": 968398241,
+      "user_usec": 891378150,
+      "system_usec": 77020090,
+      "nice_usec": 0,
+      "core_sched.force_idle_usec": 0,
+      "nr_periods": 0,
+      "nr_throttled": 0,
+      "throttled_usec": 0,
+      "nr_bursts": 0,
+      "burst_usec": 0
+    },
+    "gcc": "gcc (GCC) 16.2.1 20260810",
+    "system_ram": [
+      [
+        4096,
+        655360
+      ],
+      [
+        1048576,
+        165683200
+      ],
+      [
+        167772160,
+        169869312
+      ],
+      [
+        169934848,
+        184549376
+      ],
+      [
+        184684544,
+        2706694144
+      ],
+      [
+        2707075072,
+        2724253696
+      ],
+      [
+        2724257792,
+        2805526528
+      ],
+      [
+        3093295104,
+        3120533504
+      ],
+      [
+        3120545792,
+        3120562176
+      ],
+      [
+        4294967296,
+        31103909888
+      ]
+    ],
+    "system_ram_note": "read after the run, same boot"
+  },
+  "duration_s": 172.06152026,
+  "direct_map_offset": "0xffff8af500000000",
+  "counts": {
+    "samples": 3627835,
+    "no_data_address": 2210044,
+    "user_stack": 648813,
+    "user_anon": 579835,
+    "phys_outside_ram": 8911,
+    "user_file_system": 55833,
+    "kernel_uaccess": 3902,
+    "user_ip_kernel_address": 57,
+    "kernel_other": 62385,
+    "user_file_build": 465,
+    "kernel_directmap": 66501,
+    "user_stack_unmapped_inferred": 50
+  },
+  "comm_samples": {
+    "cc1": 1345526,
+    "fixdep": 14482,
+    "as": 10280,
+    "sh": 9774,
+    "make": 4699,
+    "gcc": 4536,
+    "ar": 3829,
+    "ld": 3053,
+    "gzip": 2156,
+    "objtool": 2103
+  }
+}

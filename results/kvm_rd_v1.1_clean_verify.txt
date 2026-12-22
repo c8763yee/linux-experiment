@@ -1,0 +1,40 @@
+=== 1. HEALTH & TELEMETRY AUDIT (6.17-rd-v1.1-clean) ===
+  exp4_lru      : n=15/15 statuses=['ok'] ooms=0 faults=[] rd_files=33(nz=33) bip_files=33(nz=33)
+  exp4_regress  : n=18/18 statuses=['ok'] ooms=0 faults=[] rd_files=42(nz=42) bip_files=42(nz=42)
+  exp4_stage3   : n=24/24 statuses=['ok'] ooms=0 faults=[] rd_files=48(nz=48) bip_files=48(nz=48)
+  exp6_redis    : n=6/6 statuses=['ok'] ooms=0 faults=[] rd_files=12(nz=12) bip_files=12(nz=12)
+  exp5_llama    : n=4/4 statuses=['ok'] ooms=0 faults=[] rd_files=8(nz=7) bip_files=8(nz=7)
+  TOTAL=67/67
+
+=== 2. EXP 4 STAGE 3 (8 cells: base vs rd-v1.1 vs rd-v1.1-clean) ===
+  r=0.90 sw=60  | anon(M/s): base= 0.08 v1.1=42.91(105.3%O) clean=42.87(105.2%O) d=  -0.1% | file(MiB/s): base=590880.6 v1.1=4964.6(204.1%O) clean=5125.1(210.7%O) d=  +3.2% | pswpout: v1.1=1817 cln=1828
+  r=1.05 sw=60  | anon(M/s): base= 0.03 v1.1=42.55(103.1%O) clean=42.07(101.9%O) d=  -1.1% | file(MiB/s): base=  3950.6 v1.1=3368.0(158.9%O) clean=3376.9(159.4%O) d=  +0.3% | pswpout: v1.1=1813 cln=2652
+  r=1.25 sw=30  | anon(M/s): base=39.06 v1.1=43.36(105.9%O) clean=42.79(104.5%O) d=  -1.3% | file(MiB/s): base=  2352.8 v1.1=2391.2(110.8%O) clean=2424.6(112.3%O) d=  +1.4% | pswpout: v1.1=1185 cln=1685
+  r=1.25 sw=60  | anon(M/s): base=24.22 v1.1=42.97(103.5%O) clean=42.95(103.5%O) d=  -0.1% | file(MiB/s): base=  2293.7 v1.1=2425.4(113.2%O) clean=2469.5(115.3%O) d=  +1.8% | pswpout: v1.1=2056 cln=1468
+  r=1.25 sw=100 | anon(M/s): base= 0.03 v1.1=42.53(101.7%O) clean=42.88(102.5%O) d=  +0.8% | file(MiB/s): base=  2308.0 v1.1=2432.2(116.0%O) clean=2502.3(119.3%O) d=  +2.9% | pswpout: v1.1=1839 cln=3217
+  r=1.25 sw=150 | anon(M/s): base= 0.03 v1.1=42.48(101.1%O) clean=42.77(101.7%O) d=  +0.7% | file(MiB/s): base=  2260.6 v1.1=2438.5(112.6%O) clean=2490.7(115.0%O) d=  +2.1% | pswpout: v1.1=999 cln=4833
+  r=1.50 sw=60  | anon(M/s): base=38.69 v1.1=41.47(101.3%O) clean=39.56( 96.7%O) d=  -4.6% | file(MiB/s): base=  2175.6 v1.1=2131.8( 97.2%O) clean=2151.7( 98.1%O) d=  +0.9% | pswpout: v1.1=9497 cln=16580
+  r=2.00 sw=60  | anon(M/s): base=39.32 v1.1=40.65( 96.5%O) clean=40.01( 95.0%O) d=  -1.6% | file(MiB/s): base=  2073.8 v1.1=2030.3( 83.4%O) clean=2079.1( 85.4%O) d=  +2.4% | pswpout: v1.1=10032 cln=13186
+
+=== 3. EXP 4 REGRESS (6 cases) ===
+  dirty_writeback_pressure           | pass: b=3/3 v1.1=3/3 cln=3/3 | anon: base=19.10 v1.1=29.28 clean=21.03 d= -28.2% | file: base=  2519.3 v1.1=  1018.1 clean=  2299.9 d=+125.9%
+  dual_gen_idle_anon                 | pass: b=3/3 v1.1=3/3 cln=3/3 | anon: n/a | file: base=550604.2 v1.1=549114.1 clean=550956.9 d=  +0.3%
+  large_hot_anon_160m                | pass: b=0/3 v1.1=3/3 cln=3/3 | anon: base= 0.03 v1.1=25.96 clean=28.03 d=  +8.0% | file: base=  2391.3 v1.1=  1988.8 clean=  1996.6 d=  +0.4%
+  phase_transition                   | pass: b=3/3 v1.1=3/3 cln=3/3 | anon: base= 1.38 v1.1=42.05 clean=42.95 d=  +2.1% | file: base=  2304.4 v1.1=  3753.8 clean=  3934.3 d=  +4.8%
+  streaming_anon_120m_hot_file_136m  | pass: b=3/3 v1.1=3/3 cln=3/3 | anon: base= 0.15 v1.1= 0.21 clean= 0.17 d= -18.7% | file: base=538991.6 v1.1=534006.0 clean=534661.3 d=  +0.1%
+  streaming_anon_300m_hot_file_136m  | pass: b=3/3 v1.1=3/3 cln=3/3 | anon: base= 0.06 v1.1= 0.06 clean= 0.05 d=  -8.7% | file: base=533425.0 v1.1=539518.1 clean=536091.0 d=  -0.6%
+
+=== 4. EXP 4 LRU-FRIENDLY (5 cases) ===
+  file_phase_shift_lru      | fops(M): b=303.88 v1.1=304.68 cln=304.95(  +0.1%) | cgr(MiB): b=  159.8 v1.1=  166.2 cln=  166.1(  -0.1%) | rf_f: b=20 v1.1=1659 cln=1631 | anon: -
+  zipf_file_plus_hot_anon   | fops(M): b=  0.08 v1.1=  0.08 cln=  0.08(  -2.1%) | cgr(MiB): b=11565.7 v1.1=10728.4 cln=11047.6(  +3.0%) | rf_f: b=2960839 v1.1=2746474 cln=2828234 | anon: b= 0.11 v1.1=41.87 cln=41.19(  -1.6%)
+  zipf_file_plus_idle_anon  | fops(M): b= 54.25 v1.1= 54.62 cln= 54.90(  +0.5%) | cgr(MiB): b=    0.0 v1.1=    0.0 cln=    0.0(   -  ) | rf_f: b=0 v1.1=0 cln=0 | anon: -
+  zipf_file_solo_mmap       | fops(M): b=  0.05 v1.1=  0.08 cln=  0.08(  -0.4%) | cgr(MiB): b=12424.0 v1.1=11788.7 cln=11772.9(  -0.1%) | rf_f: b=3180658 v1.1=3017883 cln=3013874 | anon: -
+  zipf_file_solo_pread      | fops(M): b=  0.30 v1.1=  0.29 cln=  0.28(  -1.5%) | cgr(MiB): b= 2047.2 v1.1= 2050.5 cln= 2027.4(  -1.1%) | rf_f: b=505998 v1.1=506348 cln=500044 | anon: -
+
+=== 5. EXP 6 REDIS (2 workloads) ===
+  redis_plus_filescan  | ops: b=   753.6 v1.1= 74114.8 cln= 77994.9(  +5.2%) | p99(us): b=18352.2 v1.1= 607.5 cln= 652.8(  +7.5%) | fmb: b=5915.2 v1.1=3078.5 cln=3242.3 | anon(MiB): b=   7.1 v1.1=1045.3 cln=1151.5
+  redis_zipf_solo      | ops: b= 78708.1 v1.1= 78756.6 cln= 78826.8(  +0.1%) | p99(us): b=  198.3 v1.1= 198.2 cln= 203.5(  +2.7%) | fmb: b=   0.0 v1.1=   0.0 cln=   0.0 | anon(MiB): b=2029.4 v1.1=2029.7 cln=2030.8
+
+=== 6. EXP 5 LLAMA.CPP (2 workloads) ===
+  llama_mixed_anon   | tg(t/s): b=0.3423 v1.1=0.6673 cln=0.6837(  +2.5%) | pswpin: b=331608 v1.1= 14920 cln= 12349 | anon(M/s): b= 0.62 v1.1=18.77 cln=17.63(  -6.1%)
+  llama_solo         | tg(t/s): b=0.3661 v1.1=0.7881 cln=0.6704( -14.9%) | pswpin: b= 21630 v1.1= 10438 cln= 10051 | anon: -

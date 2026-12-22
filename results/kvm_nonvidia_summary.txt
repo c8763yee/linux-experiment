@@ -1,0 +1,139 @@
+SUITE exp6_redis: n=30 statuses=['ok'] ooms=0 faults=[]
+SUITE exp4_lru: n=75 statuses=['ok'] ooms=0 faults=[]
+SUITE exp4_regress: n=90 statuses=['ok'] ooms=0 faults=[]
+SUITE exp5_llama: n=20 statuses=['ok'] ooms=0 faults=[]
+SUITE exp4_stage3: n=144 statuses=['ok'] ooms=0 faults=[]
+TOTAL_ROWS=359
+
+--- Exp 6 Redis (kvm_nonvidia_redis) ---
+  redis_plus_filescan  6.17-base      base           n=3 ops=    753.6 p99=18352.2us fmb=5915.2 anon=   7.1M
+  redis_plus_filescan  6.17-base      classic_lru    n=3 ops=  51890.6 p99= 1273.7us fmb=6453.7 anon=1058.5M
+  redis_plus_filescan  6.17-p3v5b     split_0006_p3  n=3 ops=  75674.3 p99=  704.1us fmb=3218.1 anon=1143.0M
+  redis_plus_filescan  6.17-rd        rd_0006_p3     n=3 ops=  75186.6 p99=  703.0us fmb=3257.1 anon=1136.5M
+  redis_plus_filescan  6.17-rd-v1.1   rd_0006_p3     n=3 ops=  74114.8 p99=  607.5us fmb=3078.5 anon=1045.3M
+  redis_zipf_solo      6.17-base      base           n=3 ops=  78708.1 p99=  198.3us fmb=   0.0 anon=2029.4M
+  redis_zipf_solo      6.17-base      classic_lru    n=3 ops=  84696.4 p99=  187.7us fmb=   0.0 anon=2037.0M
+  redis_zipf_solo      6.17-p3v5b     split_0006_p3  n=3 ops=  78525.2 p99=  198.5us fmb=   0.0 anon=2029.7M
+  redis_zipf_solo      6.17-rd        rd_0006_p3     n=3 ops=  78630.9 p99=  202.2us fmb=   0.0 anon=2029.7M
+  redis_zipf_solo      6.17-rd-v1.1   rd_0006_p3     n=3 ops=  78756.6 p99=  198.2us fmb=   0.0 anon=2029.7M
+
+--- Exp 4 LRU-friendly (kvm_nonvidia_lru) ---
+  file_phase_shift_lru     6.17-base      base           n=3 fops= 303.9M aops=   -   cgr=  159.8M rf_f=     20
+  file_phase_shift_lru     6.17-base      classic_lru    n=3 fops= 302.3M aops=   -   cgr=  191.1M rf_f=   8037
+  file_phase_shift_lru     6.17-p3v5b     split_0006_p3  n=3 fops= 306.1M aops=   -   cgr=  159.8M rf_f=      9
+  file_phase_shift_lru     6.17-rd        rd_0006_p3     n=3 fops= 274.7M aops=   -   cgr= 1322.8M rf_f= 297755
+  file_phase_shift_lru     6.17-rd-v1.1   rd_0006_p3     n=3 fops= 304.7M aops=   -   cgr=  166.2M rf_f=   1659
+  zipf_file_plus_hot_anon  6.17-base      base           n=3 fops=   0.1M aops= 0.11M cgr=11565.7M rf_f=2960839
+  zipf_file_plus_hot_anon  6.17-base      classic_lru    n=3 fops=   0.0M aops=38.13M cgr=10447.4M rf_f=2674587
+  zipf_file_plus_hot_anon  6.17-p3v5b     split_0006_p3  n=3 fops=   0.1M aops=40.52M cgr=11147.5M rf_f=2853685
+  zipf_file_plus_hot_anon  6.17-rd        rd_0006_p3     n=3 fops=   0.1M aops=40.94M cgr=10693.7M rf_f=2737578
+  zipf_file_plus_hot_anon  6.17-rd-v1.1   rd_0006_p3     n=3 fops=   0.1M aops=41.87M cgr=10728.4M rf_f=2746474
+  zipf_file_plus_idle_anon 6.17-base      base           n=3 fops=  54.3M aops=   -   cgr=    0.0M rf_f=      0
+  zipf_file_plus_idle_anon 6.17-base      classic_lru    n=3 fops=  54.0M aops=   -   cgr=    0.0M rf_f=      0
+  zipf_file_plus_idle_anon 6.17-p3v5b     split_0006_p3  n=3 fops=  54.6M aops=   -   cgr=    0.0M rf_f=      0
+  zipf_file_plus_idle_anon 6.17-rd        rd_0006_p3     n=3 fops=  54.2M aops=   -   cgr=    0.0M rf_f=      0
+  zipf_file_plus_idle_anon 6.17-rd-v1.1   rd_0006_p3     n=3 fops=  54.6M aops=   -   cgr=    0.0M rf_f=      0
+  zipf_file_solo_mmap      6.17-base      base           n=3 fops=   0.1M aops=   -   cgr=12424.0M rf_f=3180658
+  zipf_file_solo_mmap      6.17-base      classic_lru    n=3 fops=   0.1M aops=   -   cgr=11355.1M rf_f=2906986
+  zipf_file_solo_mmap      6.17-p3v5b     split_0006_p3  n=3 fops=   0.1M aops=   -   cgr=12177.8M rf_f=3117546
+  zipf_file_solo_mmap      6.17-rd        rd_0006_p3     n=3 fops=   0.1M aops=   -   cgr=11810.6M rf_f=3023540
+  zipf_file_solo_mmap      6.17-rd-v1.1   rd_0006_p3     n=3 fops=   0.1M aops=   -   cgr=11788.7M rf_f=3017883
+  zipf_file_solo_pread     6.17-base      base           n=3 fops=   0.3M aops=   -   cgr= 2047.2M rf_f= 505998
+  zipf_file_solo_pread     6.17-base      classic_lru    n=3 fops=   0.3M aops=   -   cgr= 1966.6M rf_f= 485243
+  zipf_file_solo_pread     6.17-p3v5b     split_0006_p3  n=3 fops=   0.3M aops=   -   cgr= 2109.0M rf_f= 521091
+  zipf_file_solo_pread     6.17-rd        rd_0006_p3     n=3 fops=   0.3M aops=   -   cgr= 2032.1M rf_f= 501013
+  zipf_file_solo_pread     6.17-rd-v1.1   rd_0006_p3     n=3 fops=   0.3M aops=   -   cgr= 2050.5M rf_f= 506348
+
+--- Exp 4 Regress (kvm_nonvidia_regress) ---
+  dirty_writeback_pressure           6.17-base      base           pass=3/3 aops=19.10M fmb=2519.3
+  dirty_writeback_pressure           6.17-base      classic_lru    pass=3/3 aops=15.20M fmb=3553.3
+  dirty_writeback_pressure           6.17-p3v5b     split_0006_p3  pass=3/3 aops=23.73M fmb=1864.7
+  dirty_writeback_pressure           6.17-rd        rd_0006_p3     pass=3/3 aops=19.53M fmb=1882.6
+  dirty_writeback_pressure           6.17-rd-v1.1   rd_0006_p3     pass=3/3 aops=29.28M fmb=1018.1
+  dual_gen_idle_anon                 6.17-base      base           pass=3/3 aops=   -   fmb=550604.2
+  dual_gen_idle_anon                 6.17-base      classic_lru    pass=3/3 aops=   -   fmb=549712.8
+  dual_gen_idle_anon                 6.17-p3v5b     split_0006_p3  pass=3/3 aops=   -   fmb=549030.6
+  dual_gen_idle_anon                 6.17-rd        rd_0006_p3     pass=3/3 aops=   -   fmb=546840.2
+  dual_gen_idle_anon                 6.17-rd-v1.1   rd_0006_p3     pass=3/3 aops=   -   fmb=549114.1
+  large_hot_anon_160m                6.17-base      base           pass=0/3 aops= 0.03M fmb=2391.3
+  large_hot_anon_160m                6.17-base      classic_lru    pass=3/3 aops=31.79M fmb=3320.9
+  large_hot_anon_160m                6.17-p3v5b     split_0006_p3  pass=3/3 aops=23.95M fmb=2000.8
+  large_hot_anon_160m                6.17-rd        rd_0006_p3     pass=3/3 aops=25.00M fmb=2017.4
+  large_hot_anon_160m                6.17-rd-v1.1   rd_0006_p3     pass=3/3 aops=25.96M fmb=1988.8
+  phase_transition                   6.17-base      base           pass=3/3 aops= 1.38M fmb=2304.4
+  phase_transition                   6.17-base      classic_lru    pass=0/3 aops=41.46M fmb=2588.1
+  phase_transition                   6.17-p3v5b     split_0006_p3  pass=3/3 aops=42.37M fmb=3739.7
+  phase_transition                   6.17-rd        rd_0006_p3     pass=3/3 aops=42.41M fmb=3849.3
+  phase_transition                   6.17-rd-v1.1   rd_0006_p3     pass=3/3 aops=42.05M fmb=3753.8
+  streaming_anon_120m_hot_file_136m  6.17-base      base           pass=3/3 aops= 0.15M fmb=538991.6
+  streaming_anon_120m_hot_file_136m  6.17-base      classic_lru    pass=3/3 aops= 4.68M fmb=116834.1
+  streaming_anon_120m_hot_file_136m  6.17-p3v5b     split_0006_p3  pass=3/3 aops= 6.47M fmb=18864.0
+  streaming_anon_120m_hot_file_136m  6.17-rd        rd_0006_p3     pass=3/3 aops= 0.21M fmb=528047.4
+  streaming_anon_120m_hot_file_136m  6.17-rd-v1.1   rd_0006_p3     pass=3/3 aops= 0.21M fmb=534006.0
+  streaming_anon_300m_hot_file_136m  6.17-base      base           pass=3/3 aops= 0.06M fmb=533425.0
+  streaming_anon_300m_hot_file_136m  6.17-base      classic_lru    pass=3/3 aops= 0.07M fmb=524908.5
+  streaming_anon_300m_hot_file_136m  6.17-p3v5b     split_0006_p3  pass=3/3 aops= 0.05M fmb=520696.0
+  streaming_anon_300m_hot_file_136m  6.17-rd        rd_0006_p3     pass=3/3 aops= 0.06M fmb=532900.1
+  streaming_anon_300m_hot_file_136m  6.17-rd-v1.1   rd_0006_p3     pass=3/3 aops= 0.06M fmb=539518.1
+
+--- Exp 5 llama.cpp (kvm_nonvidia_llama) ---
+  llama_mixed_anon   6.17-base      base           n=2 tg=0.3423 anon= 0.62M pswpin= 331608
+  llama_mixed_anon   6.17-base      classic_lru    n=2 tg=0.2743 anon= 1.26M pswpin= 398335
+  llama_mixed_anon   6.17-p3v5b     split_0006_p3  n=2 tg=0.8025 anon=18.35M pswpin=  14604
+  llama_mixed_anon   6.17-rd        rd_0006_p3     n=2 tg=0.7953 anon=16.82M pswpin=  20262
+  llama_mixed_anon   6.17-rd-v1.1   rd_0006_p3     n=2 tg=0.6673 anon=18.77M pswpin=  14920
+  llama_solo         6.17-base      base           n=2 tg=0.3661 anon=   -   pswpin=  21630
+  llama_solo         6.17-base      classic_lru    n=2 tg=0.2337 anon=   -   pswpin=      0
+  llama_solo         6.17-p3v5b     split_0006_p3  n=2 tg=0.8352 anon=   -   pswpin=  11186
+  llama_solo         6.17-rd        rd_0006_p3     n=2 tg=0.6700 anon=   -   pswpin=  10704
+  llama_solo         6.17-rd-v1.1   rd_0006_p3     n=2 tg=0.7881 anon=   -   pswpin=  10438
+
+--- Exp 4 Stage 3 (kvm_nonvidia_stage3) ---
+  r=0.90 sw=60  6.17-base      base           n=3 aops= 0.08M fmb=590880.6 oa=   0.2% of=24289.2%
+  r=0.90 sw=60  6.17-base      classic_lru    n=3 aops= 0.37M fmb=550161.1 oa=   0.9% of=22615.3%
+  r=0.90 sw=60  6.17-base      oracle_64m     n=3 aops=40.75M fmb=2432.7 oa= 100.0% of= 100.0%
+  r=0.90 sw=60  6.17-p3v5b     split_0006_p3  n=3 aops=42.53M fmb=4838.2 oa= 104.4% of= 198.9%
+  r=0.90 sw=60  6.17-rd        rd_0006_p3     n=3 aops=41.52M fmb=5033.8 oa= 101.9% of= 206.9%
+  r=0.90 sw=60  6.17-rd-v1.1   rd_0006_p3     n=3 aops=42.91M fmb=4964.6 oa= 105.3% of= 204.1%
+  r=1.05 sw=60  6.17-base      base           n=3 aops= 0.03M fmb=3950.6 oa=   0.1% of= 186.4%
+  r=1.05 sw=60  6.17-base      classic_lru    n=3 aops=42.35M fmb=3386.1 oa= 102.6% of= 159.8%
+  r=1.05 sw=60  6.17-base      oracle_64m     n=3 aops=41.28M fmb=2119.0 oa= 100.0% of= 100.0%
+  r=1.05 sw=60  6.17-p3v5b     split_0006_p3  n=3 aops=41.83M fmb=3215.3 oa= 101.3% of= 151.7%
+  r=1.05 sw=60  6.17-rd        rd_0006_p3     n=3 aops=43.13M fmb=3319.2 oa= 104.5% of= 156.6%
+  r=1.05 sw=60  6.17-rd-v1.1   rd_0006_p3     n=3 aops=42.55M fmb=3368.0 oa= 103.1% of= 158.9%
+  r=1.25 sw=30  6.17-base      base           n=3 aops=39.06M fmb=2352.8 oa=  95.4% of= 109.0%
+  r=1.25 sw=30  6.17-base      classic_lru    n=3 aops=42.78M fmb=3365.6 oa= 104.5% of= 155.9%
+  r=1.25 sw=30  6.17-base      oracle_64m     n=3 aops=40.95M fmb=2158.9 oa= 100.0% of= 100.0%
+  r=1.25 sw=30  6.17-p3v5b     split_0006_p3  n=3 aops=41.90M fmb=2423.6 oa= 102.3% of= 112.3%
+  r=1.25 sw=30  6.17-rd        rd_0006_p3     n=3 aops=43.79M fmb=2486.1 oa= 106.9% of= 115.2%
+  r=1.25 sw=30  6.17-rd-v1.1   rd_0006_p3     n=3 aops=43.36M fmb=2391.2 oa= 105.9% of= 110.8%
+  r=1.25 sw=60  6.17-base      base           n=3 aops=24.22M fmb=2293.7 oa=  58.4% of= 107.1%
+  r=1.25 sw=60  6.17-base      classic_lru    n=3 aops=42.55M fmb=3391.7 oa= 102.5% of= 158.3%
+  r=1.25 sw=60  6.17-base      oracle_64m     n=3 aops=41.51M fmb=2142.0 oa= 100.0% of= 100.0%
+  r=1.25 sw=60  6.17-p3v5b     split_0006_p3  n=3 aops=41.87M fmb=2331.4 oa= 100.9% of= 108.8%
+  r=1.25 sw=60  6.17-rd        rd_0006_p3     n=3 aops=42.68M fmb=2415.0 oa= 102.8% of= 112.7%
+  r=1.25 sw=60  6.17-rd-v1.1   rd_0006_p3     n=3 aops=42.97M fmb=2425.4 oa= 103.5% of= 113.2%
+  r=1.25 sw=100 6.17-base      base           n=3 aops= 0.03M fmb=2308.0 oa=   0.1% of= 110.1%
+  r=1.25 sw=100 6.17-base      classic_lru    n=3 aops=42.25M fmb=3392.4 oa= 101.0% of= 161.8%
+  r=1.25 sw=100 6.17-base      oracle_64m     n=3 aops=41.83M fmb=2096.9 oa= 100.0% of= 100.0%
+  r=1.25 sw=100 6.17-p3v5b     split_0006_p3  n=3 aops=40.47M fmb=2313.4 oa=  96.8% of= 110.3%
+  r=1.25 sw=100 6.17-rd        rd_0006_p3     n=3 aops=43.46M fmb=2454.8 oa= 103.9% of= 117.1%
+  r=1.25 sw=100 6.17-rd-v1.1   rd_0006_p3     n=3 aops=42.53M fmb=2432.2 oa= 101.7% of= 116.0%
+  r=1.25 sw=150 6.17-base      base           n=3 aops= 0.03M fmb=2260.6 oa=   0.1% of= 104.4%
+  r=1.25 sw=150 6.17-base      classic_lru    n=3 aops=42.09M fmb=3348.4 oa= 100.1% of= 154.6%
+  r=1.25 sw=150 6.17-base      oracle_64m     n=3 aops=42.04M fmb=2166.1 oa= 100.0% of= 100.0%
+  r=1.25 sw=150 6.17-p3v5b     split_0006_p3  n=3 aops=41.62M fmb=2342.2 oa=  99.0% of= 108.1%
+  r=1.25 sw=150 6.17-rd        rd_0006_p3     n=3 aops=42.88M fmb=2440.3 oa= 102.0% of= 112.7%
+  r=1.25 sw=150 6.17-rd-v1.1   rd_0006_p3     n=3 aops=42.48M fmb=2438.5 oa= 101.1% of= 112.6%
+  r=1.50 sw=60  6.17-base      base           n=3 aops=38.69M fmb=2175.6 oa=  94.5% of=  99.2%
+  r=1.50 sw=60  6.17-base      classic_lru    n=3 aops=42.33M fmb=3393.6 oa= 103.4% of= 154.7%
+  r=1.50 sw=60  6.17-base      oracle_64m     n=3 aops=40.93M fmb=2193.9 oa= 100.0% of= 100.0%
+  r=1.50 sw=60  6.17-p3v5b     split_0006_p3  n=3 aops=39.11M fmb=2159.6 oa=  95.6% of=  98.4%
+  r=1.50 sw=60  6.17-rd        rd_0006_p3     n=3 aops=40.90M fmb=2063.0 oa=  99.9% of=  94.0%
+  r=1.50 sw=60  6.17-rd-v1.1   rd_0006_p3     n=3 aops=41.47M fmb=2131.8 oa= 101.3% of=  97.2%
+  r=2.00 sw=60  6.17-base      base           n=3 aops=39.32M fmb=2073.8 oa=  93.3% of=  85.2%
+  r=2.00 sw=60  6.17-base      classic_lru    n=3 aops=42.19M fmb=3368.5 oa= 100.2% of= 138.4%
+  r=2.00 sw=60  6.17-base      oracle_64m     n=3 aops=42.12M fmb=2434.5 oa= 100.0% of= 100.0%
+  r=2.00 sw=60  6.17-p3v5b     split_0006_p3  n=3 aops=39.47M fmb=2011.2 oa=  93.7% of=  82.6%
+  r=2.00 sw=60  6.17-rd        rd_0006_p3     n=3 aops=40.30M fmb=2019.9 oa=  95.7% of=  83.0%
+  r=2.00 sw=60  6.17-rd-v1.1   rd_0006_p3     n=3 aops=40.65M fmb=2030.3 oa=  96.5% of=  83.4%
