@@ -1,7 +1,9 @@
 # Checkpoint 5｜Exp 6 實體機非 LLM 真實應用評估（Redis 與 YCSB LevelDB）
 
+> 本批評估 v5b 的 Redis 與 YCSB LevelDB。後續另有 RD v1／v2 實機矩陣及 v2 Redis KVM 批次。 [RD 結果與跨開機漂移](../docs/DESIGN_0008.md#rd-experiments) · [Redis KVM CSV](../results/exp6_ycsb_redis/rd_v2_kvm/runs.csv)
+
 - **分析對象**：[runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv)（72 筆全數 `status=ok`、零 OOM；4 種工作負載 × 6 種機制 × 3 重複）。
-- **測試腳本與建置**：[bench_ycsb_redis.py](file:///home/c8763yee/dynamic-reclaim/exp6_ycsb_redis/bench_ycsb_redis.py)、[run_baremetal.sh](file:///home/c8763yee/dynamic-reclaim/exp5_llamacpp/run_baremetal.sh)（`--profile ycsb_redis`）。
+- **測試腳本與建置**：[bench_ycsb_redis.py](file:///home/c8763yee/dynamic-reclaim/exp6_ycsb_redis/bench_ycsb_redis.py)、[run_baremetal.sh](file:///home/c8763yee/dynamic-reclaim/exp5_llamacpp/run_baremetal.sh)（`arm-at TIME ycsb_redis`）。
 - **硬體與軟體配置**：實體機 8 核心（`nosmt`）、Kingston KC3000 PCIe 4.0 ×4 NVMe（`read_ahead_kb=128`）、8 GiB NVMe swapfile（`zswap=N`）、`vm.swappiness=60`、`memory.swap.max=max`、governor `powersave`、EPP `balance_performance`；每輪暖機 `10 s`＋量測 `40 s`。
 - **名詞對照原則**：正文使用統一作業系統機制名稱——**傳統 LRU**、**原版 MGLRU**、**感測修復**、**控制保護**、**檔案分流**、**正交雙機制（分流＋控制）**；原始 CSV 識別欄與本地 `raw/` 統計說明見文末[附錄](#appendix)。
 

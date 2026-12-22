@@ -402,7 +402,7 @@
         <div class="meta-line">
           <span>專案：<code>dynamic-reclaim</code></span>
           <span>·</span>
-          <span>2026-12-06（各分頁獨立 HTML 版）</span>
+          <span>2026-12-12（各分頁獨立 HTML 版）</span>
         </div>
       </div>
       <div class="controls" aria-label="閱讀設定">
@@ -423,6 +423,9 @@
       <a class="tab-btn" href="proposal.html" data-tab="proposal">
         <span class="tab-dot"></span>論文企劃書
       </a>
+      <a class="tab-btn" href="related_work.html" data-tab="related_work">
+        <span class="tab-dot"></span>相關研究
+      </a>
       <a class="tab-btn" href="charts.html" data-tab="charts">
         <span class="tab-dot"></span>效能圖表
       </a>
@@ -430,7 +433,7 @@
         <span class="tab-dot"></span>系統架構設計
       </a>
       <a class="tab-btn" href="design0008.html" data-tab="design0008">
-        <span class="tab-dot"></span>支柱三設計
+        <span class="tab-dot"></span>核心機制設計
       </a>
       <a class="tab-btn" href="checkpoint1.html" data-tab="checkpoint1">
         <span class="tab-dot"></span>Checkpoint 1 實證
@@ -460,7 +463,7 @@
     <section class="panel" id="panel-checkpoint7" data-page="checkpoint7">
       <div class="panel-header">
         <span class="badge badge-checkpoint7">N3 併發驗證</span>
-        <span class="panel-sub">analysis/CHECKPOINT7_N3_LOCKDEP_RT.md · KVM lockdep ＋ PREEMPT_RT 24 筆零警告驗證</span>
+        <span class="panel-sub">analysis/CHECKPOINT7_N3_LOCKDEP_RT.md · KVM lockdep ＋ PREEMPT_RT 驗證（凍結版 24 筆 ＋ RD v1.1 32 筆，零警告）</span>
       </div>
       <details class="toc-box" open>
         <summary>目錄導覽</summary>
@@ -473,12 +476,19 @@
 </ul>
 </li>
 <li><a href="#_1">三、誠實範圍界線</a></li>
+<li><a href="#617-rd-v11-n3-3232-ok0">四、收斂候選版 6.17-rd-v1.1 N3 驗證（32/32 ok、0 核心警告）</a><ul>
+<li><a href="#dmesg_1">關鍵量測與 dmesg 稽核</a></li>
+</ul>
+</li>
 </ul>
 </div>
 
       </details>
       <div class="rendered-md">
 <h1 id="checkpoint-7n3-kvm-lockdep-preempt_rt">Checkpoint 7｜N3 併發與搶佔安全驗證（KVM <code>lockdep</code> ＋ <code>PREEMPT_RT</code>）<a class="headerlink" href="#checkpoint-7n3-kvm-lockdep-preempt_rt" title="Permanent link">#</a></h1>
+<blockquote>
+<p>一至三節為凍結版 <code>0008-v5b</code> ＋ <code>0010-v4</code> 的驗證結果（24/24 <code>ok</code>）。第四節補齊收斂採用版 <code>6.17-rd-v1.1</code>（<code>0008-v6</code> ＋ <code>0010-v5</code> ＋ <code>0011</code> ＋ <code>0011-v1.1-onset-delta</code>）的 N3 <code>lockdep</code>／<code>PREEMPT_RT</code> 驗證（含 <code>file_phase_shift_lru</code> onset 路徑，32/32 <code>ok</code>、0 核心警告）。 <a href="design0008.html#rd-experiments">RD 對照</a></p>
+</blockquote>
 <ul>
 <li><strong>驗證目的</strong>：檢驗凍結版控制層與放置層老化解鎖（<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0008-v5b-mm-mglru-gen-anon-guard.patch" target="_blank" rel="noopener noreferrer"><code>0008-v5b</code></a> ＋ <a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0010-v4-mm-mglru-bip-pt-aging-unblock.patch" target="_blank" rel="noopener noreferrer"><code>0010-v4</code></a>）於高壓記憶體回收與回寫情境下，是否觸發鎖序矛盾、休眠上下文違規、<code>RCU</code> 不當使用、遞迴鎖或 <code>PREEMPT_RT</code> 搶佔轉換問題（補齊不變數 I6／I7 動態實證）。</li>
 <li><strong>核心建置溯源</strong>：兩個偵錯核心皆由同一份 <code>6.17-p3v5b</code> 核心原始碼樹獨立複製並以 <code>LLVM=1 CC="ccache clang" CFLAGS_misc.o=-fno-jump-tables</code> 建置（<a href="/view?path=/home/c8763yee/dynamic-reclaim/docs/KERNELS.md" target="_blank" rel="noopener noreferrer">KERNELS.md</a>）：</li>
@@ -595,11 +605,87 @@
 <hr />
 <h2 id="_1">三、誠實範圍界線<a class="headerlink" href="#_1" title="Permanent link">#</a></h2>
 <ol>
-<li>本檢查點為 <strong><code>x86_64</code> KVM 16 vCPU 動態驗證</strong>（24 筆壓測＋護欄，涵蓋所有核心 <code>mm/vmscan.c</code> 與 <code>mm/workingset.c</code> 修改路徑），尚未直接在實體裸機以 <code>PREEMPT_RT</code> + <code>lockdep</code> 開機執行長時負載。</li>
+<li>本檢查點為 <strong><code>x86_64</code> KVM 16 vCPU 動態驗證</strong>（24 筆壓測＋護欄，涵蓋矩陣指定的混載、相變及回寫路徑），尚未直接在實體裸機以 <code>PREEMPT_RT</code> + <code>lockdep</code> 開機執行長時負載。</li>
 <li><strong><code>N4</code>（弱記憶體序實體機）仍為 <code>NOT RUN</code></strong>：本 <code>x86_64</code> 測試可捕捉鎖序與睡眠上下文問題，但 <code>0008-v5b</code> 中為 POWER/ARM 加入的 <code>smp_wmb()</code>／<code>smp_rmb()</code> 與 <code>smp_load_acquire()</code>／<code>smp_store_release()</code> 配對仍在 <code>x86_64</code> TSO 執行，跨架構弱序實體實證仍留待未來工作。</li>
 </ol>
+<hr />
+<h2 id="617-rd-v11-n3-3232-ok0">四、收斂候選版 <code>6.17-rd-v1.1</code> N3 驗證（<code>32/32 ok</code>、<code>0</code> 核心警告）<a class="headerlink" href="#617-rd-v11-n3-3232-ok0" title="Permanent link">#</a></h2>
+<p>由 <code>/var/tmp/mglru9-rd-v1.1-build</code>（<code>bzImage</code> SHA-256：<code>25568978d62da617a8dc7222f520beae1e7492ab68926617ed8dce9fa5703724</code>，與實機 <code>/boot/vmlinuz-6.17.0-mglru9-rd-v1.1</code> 位元組完全一致）獨立複製建置兩份偵錯核心（<a href="/view?path=/home/c8763yee/dynamic-reclaim/docs/KERNELS.md" target="_blank" rel="noopener noreferrer">KERNELS.md</a>）：
+- <strong><code>6.17-rd-v1.1-lockdep</code></strong>（<code>6.17.0-mglru9-rd-v1.1-lockdep</code>，<code>bzImage</code> SHA-256：<code>341e034d8b31a3c2fd77d49ebf4ff1efadf2db1c4399466ed7da070ee585142a</code>）。
+- <strong><code>6.17-rd-v1.1-rt</code></strong>（<code>6.17.0-mglru9-rd-v1.1-rt</code>，<code>#1 SMP PREEMPT_RT</code>，<code>bzImage</code> SHA-256：<code>486f19ccfb89f1bbd47bdddcf25591d11059582c51567f90f0eb3bb3ef03ecd9</code>）。</p>
+<p>除原本的 <code>r125</code> 與 5 項回歸族群外，本次額外納入 <code>file_phase_shift_lru</code> 批次以直接覆蓋 <a href="/view?path=/home/c8763yee/dynamic-reclaim/exp4_pillar3/0011-v1.1-onset-delta.patch" target="_blank" rel="noopener noreferrer"><code>0011-v1.1-onset-delta.patch</code></a> 新增的 <code>bip_rd_onset_seq</code> 檔案主導快速老化路徑（涵蓋 <code>0006_p3</code> 與 <code>rd_0006_p3</code>）：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>批次</th>
+<th>核心</th>
+<th>測試內容</th>
+<th style="text-align: right;">筆數</th>
+<th style="text-align: right;">通過／狀態</th>
+<th style="text-align: right;">核心故障／Lockdep Splats</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rd_v1.1_lockdep_r125/runs.csv" target="_blank" rel="noopener noreferrer">n3_rd_v1.1_lockdep_r125</a></td>
+<td><code>6.17-rd-v1.1-lockdep</code></td>
+<td><code>r=1.25</code>, <code>sw ∈ {60, 150}</code> × <code>0006_p3, rd_0006_p3</code></td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">4/4 <code>ok</code>（0 OOM）</td>
+<td style="text-align: right;"><strong>0</strong>（<code>fault=none</code>）</td>
+</tr>
+<tr>
+<td><a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rd_v1.1_lockdep_regress/runs.csv" target="_blank" rel="noopener noreferrer">n3_rd_v1.1_lockdep_regress</a></td>
+<td><code>6.17-rd-v1.1-lockdep</code></td>
+<td>5 項壓力回歸族 × <code>0006_p3, rd_0006_p3</code></td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">10/10 <code>ok</code> &amp; <code>passed=1</code></td>
+<td style="text-align: right;"><strong>0</strong>（<code>fault=none</code>）</td>
+</tr>
+<tr>
+<td><a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rd_v1.1_lockdep_onset/runs.csv" target="_blank" rel="noopener noreferrer">n3_rd_v1.1_lockdep_onset</a></td>
+<td><code>6.17-rd-v1.1-lockdep</code></td>
+<td><code>file_phase_shift_lru</code> × <code>0006_p3, rd_0006_p3</code></td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">2/2 <code>ok</code>（0 OOM）</td>
+<td style="text-align: right;"><strong>0</strong>（<code>fault=none</code>）</td>
+</tr>
+<tr>
+<td><a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rd_v1.1_rt_r125/runs.csv" target="_blank" rel="noopener noreferrer">n3_rd_v1.1_rt_r125</a></td>
+<td><code>6.17-rd-v1.1-rt</code></td>
+<td><code>r=1.25</code>, <code>sw ∈ {60, 150}</code> × <code>0006_p3, rd_0006_p3</code></td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">4/4 <code>ok</code>（0 OOM）</td>
+<td style="text-align: right;"><strong>0</strong>（<code>fault=none</code>）</td>
+</tr>
+<tr>
+<td><a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rd_v1.1_rt_regress/runs.csv" target="_blank" rel="noopener noreferrer">n3_rd_v1.1_rt_regress</a></td>
+<td><code>6.17-rd-v1.1-rt</code></td>
+<td>5 項壓力回歸族 × <code>0006_p3, rd_0006_p3</code></td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">10/10 <code>ok</code> &amp; <code>passed=1</code></td>
+<td style="text-align: right;"><strong>0</strong>（<code>fault=none</code>）</td>
+</tr>
+<tr>
+<td><a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rd_v1.1_rt_onset/runs.csv" target="_blank" rel="noopener noreferrer">n3_rd_v1.1_rt_onset</a></td>
+<td><code>6.17-rd-v1.1-rt</code></td>
+<td><code>file_phase_shift_lru</code> × <code>0006_p3, rd_0006_p3</code></td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">2/2 <code>ok</code>（0 OOM）</td>
+<td style="text-align: right;"><strong>0</strong>（<code>fault=none</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="dmesg_1">關鍵量測與 <code>dmesg</code> 稽核<a class="headerlink" href="#dmesg_1" title="Permanent link">#</a></h3>
+<ul>
+<li><strong>開機日誌稽核</strong>：6 次虛擬機開機之 <code>kernel.log</code>（各 527–532 行）皆包含 <code>Lock dependency validator:</code> 與 <code>RCU lockdep checking is enabled.</code>，3 次 RT 開機皆包含 <code>SMP PREEMPT_RT</code>；全域關鍵字掃描與 <code>faults.txt</code> 皆為 <strong>0 筆異常</strong>。</li>
+<li><strong><code>file_phase_shift_lru</code> onset 路徑確認觸發</strong>：<code>rd_0006_p3</code> 於 <code>lockdep</code> 下 <code>cg_read_mib = 166.28 MiB</code>（<code>296.12M ops/s</code>、<code>workingset_refault_file = 1,654</code>），於 <code>PREEMPT_RT</code> 下 <code>cg_read_mib = 166.33 MiB</code>（<code>295.25M ops/s</code>、<code>workingset_refault_file = 1,665</code>），與非偵錯實機／KVM 表現一致。</li>
+<li><strong>混載與壓力回歸數值摘要</strong>：<code>r=1.25</code> <code>rd_0006_p3</code> 匿名吞吐為 <code>43.17–43.30 M/s</code>（<code>lockdep</code>）與 <code>43.49–43.50 M/s</code>（<code>RT</code>）；<code>large_hot_anon_160m</code> <code>31.15M</code>／<code>32.72M</code>、<code>phase_transition</code> <code>42.70M</code>／<code>44.75M</code>、<code>dirty_writeback_pressure</code> <code>27.45M</code>／<code>35.89M</code> 皆 <code>passed=1</code>（<code>120M</code> 與 <code>300M</code> 串流回歸亦全數 <code>passed=1</code>）。</li>
+</ul>
       </div>
       <pre class="raw-md" hidden><code># Checkpoint 7｜N3 併發與搶佔安全驗證（KVM `lockdep` ＋ `PREEMPT_RT`）
+
+&gt; 一至三節為凍結版 `0008-v5b` ＋ `0010-v4` 的驗證結果（24/24 `ok`）。第四節補齊收斂採用版 `6.17-rd-v1.1`（`0008-v6` ＋ `0010-v5` ＋ `0011` ＋ `0011-v1.1-onset-delta`）的 N3 `lockdep`／`PREEMPT_RT` 驗證（含 `file_phase_shift_lru` onset 路徑，32/32 `ok`、0 核心警告）。 [RD 對照](../docs/DESIGN_0008.md#rd-experiments)
 
 - **驗證目的**：檢驗凍結版控制層與放置層老化解鎖（[`0008-v5b`](file:///home/c8763yee/dynamic-reclaim/exp4_pillar3/0008-v5b-mm-mglru-gen-anon-guard.patch) ＋ [`0010-v4`](file:///home/c8763yee/dynamic-reclaim/exp4_pillar3/0010-v4-mm-mglru-bip-pt-aging-unblock.patch)）於高壓記憶體回收與回寫情境下，是否觸發鎖序矛盾、休眠上下文違規、`RCU` 不當使用、遞迴鎖或 `PREEMPT_RT` 搶佔轉換問題（補齊不變數 I6／I7 動態實證）。
 - **核心建置溯源**：兩個偵錯核心皆由同一份 `6.17-p3v5b` 核心原始碼樹獨立複製並以 `LLVM=1 CC=&quot;ccache clang&quot; CFLAGS_misc.o=-fno-jump-tables` 建置（[KERNELS.md](file:///home/c8763yee/dynamic-reclaim/docs/KERNELS.md)）：
@@ -645,8 +731,32 @@
 
 ## 三、誠實範圍界線
 
-1. 本檢查點為 **`x86_64` KVM 16 vCPU 動態驗證**（24 筆壓測＋護欄，涵蓋所有核心 `mm/vmscan.c` 與 `mm/workingset.c` 修改路徑），尚未直接在實體裸機以 `PREEMPT_RT` + `lockdep` 開機執行長時負載。
+1. 本檢查點為 **`x86_64` KVM 16 vCPU 動態驗證**（24 筆壓測＋護欄，涵蓋矩陣指定的混載、相變及回寫路徑），尚未直接在實體裸機以 `PREEMPT_RT` + `lockdep` 開機執行長時負載。
 2. **`N4`（弱記憶體序實體機）仍為 `NOT RUN`**：本 `x86_64` 測試可捕捉鎖序與睡眠上下文問題，但 `0008-v5b` 中為 POWER/ARM 加入的 `smp_wmb()`／`smp_rmb()` 與 `smp_load_acquire()`／`smp_store_release()` 配對仍在 `x86_64` TSO 執行，跨架構弱序實體實證仍留待未來工作。
+
+---
+
+## 四、收斂候選版 `6.17-rd-v1.1` N3 驗證（`32/32 ok`、`0` 核心警告）
+
+由 `/var/tmp/mglru9-rd-v1.1-build`（`bzImage` SHA-256：`25568978d62da617a8dc7222f520beae1e7492ab68926617ed8dce9fa5703724`，與實機 `/boot/vmlinuz-6.17.0-mglru9-rd-v1.1` 位元組完全一致）獨立複製建置兩份偵錯核心（[KERNELS.md](file:///home/c8763yee/dynamic-reclaim/docs/KERNELS.md)）：
+- **`6.17-rd-v1.1-lockdep`**（`6.17.0-mglru9-rd-v1.1-lockdep`，`bzImage` SHA-256：`341e034d8b31a3c2fd77d49ebf4ff1efadf2db1c4399466ed7da070ee585142a`）。
+- **`6.17-rd-v1.1-rt`**（`6.17.0-mglru9-rd-v1.1-rt`，`#1 SMP PREEMPT_RT`，`bzImage` SHA-256：`486f19ccfb89f1bbd47bdddcf25591d11059582c51567f90f0eb3bb3ef03ecd9`）。
+
+除原本的 `r125` 與 5 項回歸族群外，本次額外納入 `file_phase_shift_lru` 批次以直接覆蓋 [`0011-v1.1-onset-delta.patch`](file:///home/c8763yee/dynamic-reclaim/exp4_pillar3/0011-v1.1-onset-delta.patch) 新增的 `bip_rd_onset_seq` 檔案主導快速老化路徑（涵蓋 `0006_p3` 與 `rd_0006_p3`）：
+
+| 批次 | 核心 | 測試內容 | 筆數 | 通過／狀態 | 核心故障／Lockdep Splats |
+|---|---|---|---:|---:|---:|
+| [n3_rd_v1.1_lockdep_r125](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rd_v1.1_lockdep_r125/runs.csv) | `6.17-rd-v1.1-lockdep` | `r=1.25`, `sw ∈ {60, 150}` × `0006_p3, rd_0006_p3` | 4 | 4/4 `ok`（0 OOM） | **0**（`fault=none`） |
+| [n3_rd_v1.1_lockdep_regress](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rd_v1.1_lockdep_regress/runs.csv) | `6.17-rd-v1.1-lockdep` | 5 項壓力回歸族 × `0006_p3, rd_0006_p3` | 10 | 10/10 `ok` &amp; `passed=1` | **0**（`fault=none`） |
+| [n3_rd_v1.1_lockdep_onset](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rd_v1.1_lockdep_onset/runs.csv) | `6.17-rd-v1.1-lockdep` | `file_phase_shift_lru` × `0006_p3, rd_0006_p3` | 2 | 2/2 `ok`（0 OOM） | **0**（`fault=none`） |
+| [n3_rd_v1.1_rt_r125](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rd_v1.1_rt_r125/runs.csv) | `6.17-rd-v1.1-rt` | `r=1.25`, `sw ∈ {60, 150}` × `0006_p3, rd_0006_p3` | 4 | 4/4 `ok`（0 OOM） | **0**（`fault=none`） |
+| [n3_rd_v1.1_rt_regress](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rd_v1.1_rt_regress/runs.csv) | `6.17-rd-v1.1-rt` | 5 項壓力回歸族 × `0006_p3, rd_0006_p3` | 10 | 10/10 `ok` &amp; `passed=1` | **0**（`fault=none`） |
+| [n3_rd_v1.1_rt_onset](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/n3_rd_v1.1_rt_onset/runs.csv) | `6.17-rd-v1.1-rt` | `file_phase_shift_lru` × `0006_p3, rd_0006_p3` | 2 | 2/2 `ok`（0 OOM） | **0**（`fault=none`） |
+
+### 關鍵量測與 `dmesg` 稽核
+- **開機日誌稽核**：6 次虛擬機開機之 `kernel.log`（各 527–532 行）皆包含 `Lock dependency validator:` 與 `RCU lockdep checking is enabled.`，3 次 RT 開機皆包含 `SMP PREEMPT_RT`；全域關鍵字掃描與 `faults.txt` 皆為 **0 筆異常**。
+- **`file_phase_shift_lru` onset 路徑確認觸發**：`rd_0006_p3` 於 `lockdep` 下 `cg_read_mib = 166.28 MiB`（`296.12M ops/s`、`workingset_refault_file = 1,654`），於 `PREEMPT_RT` 下 `cg_read_mib = 166.33 MiB`（`295.25M ops/s`、`workingset_refault_file = 1,665`），與非偵錯實機／KVM 表現一致。
+- **混載與壓力回歸數值摘要**：`r=1.25` `rd_0006_p3` 匿名吞吐為 `43.17–43.30 M/s`（`lockdep`）與 `43.49–43.50 M/s`（`RT`）；`large_hot_anon_160m` `31.15M`／`32.72M`、`phase_transition` `42.70M`／`44.75M`、`dirty_writeback_pressure` `27.45M`／`35.89M` 皆 `passed=1`（`120M` 與 `300M` 串流回歸亦全數 `passed=1`）。
 </code></pre>
     </section>
   </main>

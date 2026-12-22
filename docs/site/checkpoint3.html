@@ -402,7 +402,7 @@
         <div class="meta-line">
           <span>專案：<code>dynamic-reclaim</code></span>
           <span>·</span>
-          <span>2026-12-06（各分頁獨立 HTML 版）</span>
+          <span>2026-12-12（各分頁獨立 HTML 版）</span>
         </div>
       </div>
       <div class="controls" aria-label="閱讀設定">
@@ -423,6 +423,9 @@
       <a class="tab-btn" href="proposal.html" data-tab="proposal">
         <span class="tab-dot"></span>論文企劃書
       </a>
+      <a class="tab-btn" href="related_work.html" data-tab="related_work">
+        <span class="tab-dot"></span>相關研究
+      </a>
       <a class="tab-btn" href="charts.html" data-tab="charts">
         <span class="tab-dot"></span>效能圖表
       </a>
@@ -430,7 +433,7 @@
         <span class="tab-dot"></span>系統架構設計
       </a>
       <a class="tab-btn" href="design0008.html" data-tab="design0008">
-        <span class="tab-dot"></span>支柱三設計
+        <span class="tab-dot"></span>核心機制設計
       </a>
       <a class="tab-btn" href="checkpoint1.html" data-tab="checkpoint1">
         <span class="tab-dot"></span>Checkpoint 1 實證
@@ -828,7 +831,10 @@
       </details>
       <div class="rendered-md">
 <h1 id="checkpoint-3-0008anon_guardstage-3">Checkpoint 3｜支柱三 <code>0008</code>（<code>anon_guard</code>）根因剖析、Stage 3 正交消融與對抗式回歸評估<a class="headerlink" href="#checkpoint-3-0008anon_guardstage-3" title="Permanent link">#</a></h1>
-<p><strong>結論與判決：<code>0008</code> v1 證實了「世代感知保護與高 <code>swappiness</code> 抑制」確實可行（<code>split_0006_p3</code> 於 <code>sw=150</code> 寫下 <code>613×</code> 超加性協同並通過 7/8 組 Oracle 雙 90% 門檻），但距離「獨立解決 <code>0006_p3 @ r ≤ 1.25</code> 與 <code>split_0006_p3 @ r=2.0</code>」仍有距離；建議先收斂為 <code>0008</code> v2（修正 <code>!recent</code> 漏計與 <code>inactive_anon</code> 時間窗）再進入真實世界 <code>llama.cpp</code> 驗證。</strong></p>
+<blockquote>
+<p>本報告評估 <code>0008</code> v1 KVM 批次。凍結版的實機消融與併發壓測已完成。 <a href="checkpoint6.html">Checkpoint 6</a> · <a href="checkpoint7.html">Checkpoint 7</a></p>
+</blockquote>
+<p><strong>結論與判決：<code>0008</code> v1 證實了「世代感知保護與高 <code>swappiness</code> 抑制」確實可行（<code>split_0006_p3</code> 於 <code>sw=150</code> 寫下 <code>613×</code> 超加性協同並通過 6/8 組 Oracle 雙 90% 門檻），但距離「獨立解決 <code>0006_p3 @ r ≤ 1.25</code> 與 <code>split_0006_p3 @ r=2.0</code>」仍有距離；建議先收斂為 <code>0008</code> v2（修正 <code>!recent</code> 漏計與 <code>inactive_anon</code> 時間窗）再進入真實世界 <code>llama.cpp</code> 驗證。</strong></p>
 <p>本報告彙整三份第一手實證：冒煙測試世代剖析（8 筆，<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/smoke/runs.csv" target="_blank" rel="noopener noreferrer">smoke/runs.csv</a>）、Stage 3 2×2 正交消融與補充 Oracle 矩陣（175 筆，每格 <code>n=5</code>，<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/stage3/runs.csv" target="_blank" rel="noopener noreferrer">stage3/runs.csv</a>），以及 4 項對抗式審查回歸測試（5 子案 × 4 模式 × 3 種子，共 60 筆，<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp4_pillar3/regress/runs.csv" target="_blank" rel="noopener noreferrer">regress/runs.csv</a>）。所有測試於 Linux <code>6.17-p3</code> 與對照核心 <code>6.17-base</code> 循序執行，零核心錯誤（<code>fault=none</code>）、零 OOM（<code>oom_events=0</code>）。完整 JSON 與表格產物見 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp4_report.md" target="_blank" rel="noopener noreferrer">exp4_report.md</a> 與 <a href="/view?path=/home/c8763yee/dynamic-reclaim/analysis/exp4_report.json" target="_blank" rel="noopener noreferrer">exp4_report.json</a>。</p>
 <hr />
 <h2 id="split_0006_p3-r20">一、<code>split_0006_p3 @ r=2.0</code> 冒煙測試崩落根因剖析<a class="headerlink" href="#split_0006_p3-r20" title="Permanent link">#</a></h2>
@@ -1003,7 +1009,7 @@
 </table></div>
 <h3 id="_1">正交消融關鍵發現<a class="headerlink" href="#_1" title="Permanent link">#</a></h3>
 <ol>
-<li><strong><code>sw=150</code> 展現顯著的 2×2 超加性協同效應（+41.46M interaction）</strong>：在高換出權重 <code>sw=150</code> 下，單靠 <code>0006</code>（<code>27.3k</code>）、單靠 <code>split_0006</code>（<code>67.8k</code>）或單靠 <code>0006_p3</code>（<code>30.6k</code>）三者<strong>全數崩潰</strong>且 <code>pswpout</code> 達 <code>23.4 萬–23.9 萬</code> 頁；唯有 <code>split_0006_p3</code> 結合 BIP 與 <code>anon_guard</code> 後，將匿名吞吐量一舉拉回 <strong><code>41.53M accesses/s</code>（<code>101.66%</code> Oracle）</strong>、檔案維持 <strong><code>114.75%</code> Oracle</strong>、5/5 全過且 <code>pswpout</code> 暴降至 <strong><code>28</code> 頁</strong>（與 <code>split_0006</code> 相比恢復 <code>613×</code>）。整體而言，<code>split_0006_p3</code> 在全部 8 個 <code>(r, sw)</code> 格點中通過 <strong>7/8</strong> 格（含 <code>r=1.25, sw=60</code> 單次通過率從 <code>3/5</code> 提升至 <code>4/5</code>、<code>sw=30</code> 從 <code>4/5</code> 提升至 <code>5/5</code>）。</li>
+<li><strong><code>sw=150</code> 展現顯著的 2×2 超加性協同效應（+41.46M interaction）</strong>：在高換出權重 <code>sw=150</code> 下，單靠 <code>0006</code>（<code>27.3k</code>）、單靠 <code>split_0006</code>（<code>67.8k</code>）或單靠 <code>0006_p3</code>（<code>30.6k</code>）三者<strong>全數崩潰</strong>且 <code>pswpout</code> 達 <code>23.4 萬–23.9 萬</code> 頁；唯有 <code>split_0006_p3</code> 結合 BIP 與 <code>anon_guard</code> 後，將匿名吞吐量一舉拉回 <strong><code>41.53M accesses/s</code>（<code>101.66%</code> Oracle）</strong>、檔案維持 <strong><code>114.75%</code> Oracle</strong>、5/5 全過且 <code>pswpout</code> 暴降至 <strong><code>28</code> 頁</strong>（與 <code>split_0006</code> 相比恢復 <code>613×</code>）。整體而言，<code>split_0006_p3</code> 在全部 8 個 <code>(r, sw)</code> 格點中通過 <strong>6/8</strong> 格（含 <code>r=1.25, sw=60</code> 單次通過率從 <code>3/5</code> 提升至 <code>4/5</code>、<code>sw=30</code> 從 <code>4/5</code> 提升至 <code>5/5</code>）。</li>
 <li><strong><code>0006_p3</code> 在過渡區間（<code>r=1.5</code> 與 <code>sw=30</code>）明顯收斂並消除尾端崩落</strong>：
    - 於 <code>r=1.5, sw=60</code>，<code>0006</code> 仍出現低谷（最小值僅 <code>946.7k</code>，中位數 <code>30.29M</code> / <code>66.5%</code>）；開啟 <code>anon_guard</code> 後，<code>0006_p3</code> 5/5 筆全數維持高模式穩定（中位數 <code>39.35M</code>、<strong>最小值 <code>30.79M</code></strong>，提升 <code>32.5×</code>）。
    - 於 <code>sw=30, r=1.25</code>，<code>0006_p3</code> 把中位數從 <code>36.1k</code> 救回 <strong><code>35.06M</code>（<code>972×</code>，<code>pswpout</code> 下降 <code>88.9%</code>）</strong>；於 <code>r=1.5</code>，<code>split_0006_p3</code> 把 <code>split_0006</code> 從 <code>77.1k</code> 拉回 <strong><code>32.92M</code>（<code>427×</code>）</strong>（不過仍有 1 筆雙模低值 <code>43.1k</code>）。</li>
@@ -1072,7 +1078,7 @@
 <h2 id="checkpoint-3-0008-v2">四、Checkpoint 3 工程判決與 <code>0008</code> v2 修正建議<a class="headerlink" href="#checkpoint-3-0008-v2" title="Permanent link">#</a></h2>
 <ol>
 <li><strong>對 <code>0008</code> v1 的總體評估</strong>：
-   - <code>0008</code> v1 已證明<strong>不需硬性配額（<code>memory.min</code>）、只藉由多世代冷餘裕與換入壓力縮放 <code>sp-&gt;gain</code></strong>，即可在不觸發 OOM、不鎖死冷匿名頁的前提下，讓 <code>split_0006_p3</code> 在 <code>7/8</code> 格點同時達標 <code>90%</code> Oracle（並將 <code>sw=150</code> 救回 <code>613×</code>），也讓 <code>0006_p3</code> 在過渡點與相變恢復展現正確行為。
+   - <code>0008</code> v1 已證明<strong>不需硬性配額（<code>memory.min</code>）、只藉由多世代冷餘裕與換入壓力縮放 <code>sp-&gt;gain</code></strong>，即可在不觸發 OOM、不鎖死冷匿名頁的前提下，讓 <code>split_0006_p3</code> 在 <code>6/8</code> 格點同時達標 <code>90%</code> Oracle（並將 <code>sw=150</code> 救回 <code>613×</code>），也讓 <code>0006_p3</code> 在過渡點與相變恢復展現正確行為。
    - 但現階段尚不足以進入耗時的真實世界 <code>llama.cpp</code> 驗證，因為實驗明確暴露了三個同源缺口：<strong><code>0006_p3</code> 在 <code>r ≤ 1.25</code> 仍崩、<code>split_0006_p3</code> 在 <code>r=2.0</code> 仍崩，以及 <code>160 MiB</code> 大熱工作集跌破 <code>128 MiB</code></strong>。</li>
 <li><strong><code>0008</code> v2 最小化修正方向（皆直接源自本輪實證）</strong>：
    - <strong>修正 1（解決 <code>!recent</code> 丟棄 <code>88%</code> 匿名重讀）</strong>：既然已證實 <code>swap-in</code> 的同步阻塞會使多數熱匿名換入落在 <code>MAX_NR_GENS = 4</code> 視窗外、無法計入 <code>sp-&gt;refaulted</code>，<code>0008</code> 的短期壓力煞車不應只依賴 <code>sp-&gt;refaulted &gt;= sp-&gt;total / 16</code>，而應結合<strong>真實 <code>pswpin</code> / <code>WORKINGSET_REFAULT_ANON</code> 時間窗計數</strong>（或降低對 <code>recent</code> refault 占比的依賴），使崩潰發生後不被快老化檔案流遮蔽。
@@ -1082,7 +1088,9 @@
       </div>
       <pre class="raw-md" hidden><code># Checkpoint 3｜支柱三 `0008`（`anon_guard`）根因剖析、Stage 3 正交消融與對抗式回歸評估
 
-**結論與判決：`0008` v1 證實了「世代感知保護與高 `swappiness` 抑制」確實可行（`split_0006_p3` 於 `sw=150` 寫下 `613×` 超加性協同並通過 7/8 組 Oracle 雙 90% 門檻），但距離「獨立解決 `0006_p3 @ r ≤ 1.25` 與 `split_0006_p3 @ r=2.0`」仍有距離；建議先收斂為 `0008` v2（修正 `!recent` 漏計與 `inactive_anon` 時間窗）再進入真實世界 `llama.cpp` 驗證。**
+&gt; 本報告評估 `0008` v1 KVM 批次。凍結版的實機消融與併發壓測已完成。 [Checkpoint 6](CHECKPOINT6_BAREMETAL_EXP1TO5.md) · [Checkpoint 7](CHECKPOINT7_N3_LOCKDEP_RT.md)
+
+**結論與判決：`0008` v1 證實了「世代感知保護與高 `swappiness` 抑制」確實可行（`split_0006_p3` 於 `sw=150` 寫下 `613×` 超加性協同並通過 6/8 組 Oracle 雙 90% 門檻），但距離「獨立解決 `0006_p3 @ r ≤ 1.25` 與 `split_0006_p3 @ r=2.0`」仍有距離；建議先收斂為 `0008` v2（修正 `!recent` 漏計與 `inactive_anon` 時間窗）再進入真實世界 `llama.cpp` 驗證。**
 
 本報告彙整三份第一手實證：冒煙測試世代剖析（8 筆，[smoke/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/smoke/runs.csv)）、Stage 3 2×2 正交消融與補充 Oracle 矩陣（175 筆，每格 `n=5`，[stage3/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/stage3/runs.csv)），以及 4 項對抗式審查回歸測試（5 子案 × 4 模式 × 3 種子，共 60 筆，[regress/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/regress/runs.csv)）。所有測試於 Linux `6.17-p3` 與對照核心 `6.17-base` 循序執行，零核心錯誤（`fault=none`）、零 OOM（`oom_events=0`）。完整 JSON 與表格產物見 [exp4_report.md](file:///home/c8763yee/dynamic-reclaim/analysis/exp4_report.md) 與 [exp4_report.json](file:///home/c8763yee/dynamic-reclaim/analysis/exp4_report.json)。
 
@@ -1139,7 +1147,7 @@
 
 ### 正交消融關鍵發現
 
-1. **`sw=150` 展現顯著的 2×2 超加性協同效應（+41.46M interaction）**：在高換出權重 `sw=150` 下，單靠 `0006`（`27.3k`）、單靠 `split_0006`（`67.8k`）或單靠 `0006_p3`（`30.6k`）三者**全數崩潰**且 `pswpout` 達 `23.4 萬–23.9 萬` 頁；唯有 `split_0006_p3` 結合 BIP 與 `anon_guard` 後，將匿名吞吐量一舉拉回 **`41.53M accesses/s`（`101.66%` Oracle）**、檔案維持 **`114.75%` Oracle**、5/5 全過且 `pswpout` 暴降至 **`28` 頁**（與 `split_0006` 相比恢復 `613×`）。整體而言，`split_0006_p3` 在全部 8 個 `(r, sw)` 格點中通過 **7/8** 格（含 `r=1.25, sw=60` 單次通過率從 `3/5` 提升至 `4/5`、`sw=30` 從 `4/5` 提升至 `5/5`）。
+1. **`sw=150` 展現顯著的 2×2 超加性協同效應（+41.46M interaction）**：在高換出權重 `sw=150` 下，單靠 `0006`（`27.3k`）、單靠 `split_0006`（`67.8k`）或單靠 `0006_p3`（`30.6k`）三者**全數崩潰**且 `pswpout` 達 `23.4 萬–23.9 萬` 頁；唯有 `split_0006_p3` 結合 BIP 與 `anon_guard` 後，將匿名吞吐量一舉拉回 **`41.53M accesses/s`（`101.66%` Oracle）**、檔案維持 **`114.75%` Oracle**、5/5 全過且 `pswpout` 暴降至 **`28` 頁**（與 `split_0006` 相比恢復 `613×`）。整體而言，`split_0006_p3` 在全部 8 個 `(r, sw)` 格點中通過 **6/8** 格（含 `r=1.25, sw=60` 單次通過率從 `3/5` 提升至 `4/5`、`sw=30` 從 `4/5` 提升至 `5/5`）。
 2. **`0006_p3` 在過渡區間（`r=1.5` 與 `sw=30`）明顯收斂並消除尾端崩落**：
    - 於 `r=1.5, sw=60`，`0006` 仍出現低谷（最小值僅 `946.7k`，中位數 `30.29M` / `66.5%`）；開啟 `anon_guard` 後，`0006_p3` 5/5 筆全數維持高模式穩定（中位數 `39.35M`、**最小值 `30.79M`**，提升 `32.5×`）。
    - 於 `sw=30, r=1.25`，`0006_p3` 把中位數從 `36.1k` 救回 **`35.06M`（`972×`，`pswpout` 下降 `88.9%`）**；於 `r=1.5`，`split_0006_p3` 把 `split_0006` 從 `77.1k` 拉回 **`32.92M`（`427×`）**（不過仍有 1 筆雙模低值 `43.1k`）。
@@ -1166,7 +1174,7 @@
 ## 四、Checkpoint 3 工程判決與 `0008` v2 修正建議
 
 1. **對 `0008` v1 的總體評估**：
-   - `0008` v1 已證明**不需硬性配額（`memory.min`）、只藉由多世代冷餘裕與換入壓力縮放 `sp-&gt;gain`**，即可在不觸發 OOM、不鎖死冷匿名頁的前提下，讓 `split_0006_p3` 在 `7/8` 格點同時達標 `90%` Oracle（並將 `sw=150` 救回 `613×`），也讓 `0006_p3` 在過渡點與相變恢復展現正確行為。
+   - `0008` v1 已證明**不需硬性配額（`memory.min`）、只藉由多世代冷餘裕與換入壓力縮放 `sp-&gt;gain`**，即可在不觸發 OOM、不鎖死冷匿名頁的前提下，讓 `split_0006_p3` 在 `6/8` 格點同時達標 `90%` Oracle（並將 `sw=150` 救回 `613×`），也讓 `0006_p3` 在過渡點與相變恢復展現正確行為。
    - 但現階段尚不足以進入耗時的真實世界 `llama.cpp` 驗證，因為實驗明確暴露了三個同源缺口：**`0006_p3` 在 `r ≤ 1.25` 仍崩、`split_0006_p3` 在 `r=2.0` 仍崩，以及 `160 MiB` 大熱工作集跌破 `128 MiB`**。
 2. **`0008` v2 最小化修正方向（皆直接源自本輪實證）**：
    - **修正 1（解決 `!recent` 丟棄 `88%` 匿名重讀）**：既然已證實 `swap-in` 的同步阻塞會使多數熱匿名換入落在 `MAX_NR_GENS = 4` 視窗外、無法計入 `sp-&gt;refaulted`，`0008` 的短期壓力煞車不應只依賴 `sp-&gt;refaulted &gt;= sp-&gt;total / 16`，而應結合**真實 `pswpin` / `WORKINGSET_REFAULT_ANON` 時間窗計數**（或降低對 `recent` refault 占比的依賴），使崩潰發生後不被快老化檔案流遮蔽。

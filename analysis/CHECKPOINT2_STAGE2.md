@@ -1,5 +1,7 @@
 # Checkpoint 2 Stage 2｜PID 歸因、容量斷崖與支柱三決策
 
+> 本報告記錄 Stage 2 主批次的當時判定。後續 `quota64` 補測將容量閘門判為 `REJECT_ZERO_MARGINAL_BENEFIT`，診斷補測加入反向屏蔽匿名訊號。凍結版已完成實體機消融與回歸。 [quota64 補充報告](CHECKPOINT2_QUOTA64_ADDENDUM.md) · [對稱歸因](exp2_symmetric_report.md) · [Checkpoint 6](CHECKPOINT6_BAREMETAL_EXP1TO5.md)
+
 **`0008` 原型與消融驗證有條件 Go。** 首要測點是 `(ratio_r=2.0, swappiness=60)`，三個現有策略都未達 `oracle_64m` 的雙指標 90%。`(1.25, 100–150)` 適合驗證能否抑制高 `swappiness` 的匿名頁交換抖動，這裡的 Stage 2 證據來自 Exp 2 的診斷介入。對全面啟用 `0008`、以及把 PID 對容量斷崖失明視為普遍主因，判定 **No-Go**。Exp 2 正式閘門為 `REJECT_PID_CLIFF_BLINDNESS`，Exp 3 容量斷崖閘門為 `INSUFFICIENT_DATA`。
 
 Exp 2 納入 80 次量測，每個 `recheck_shadow` × `pid_ignore_file_type_ctrl` × `swappiness` 組合各 5 次。Exp 3 納入主矩陣 100 次與配額掃描 24 次，分別每組 5 次、3 次。兩實驗皆使用 `stock` 觀測、循序 `mmap`、3 秒預熱與 20 秒量測，沒有因狀態、OOM 或分組欄位排除的資料。共用條件為 256 MiB 記憶體上限、64 MiB 匿名工作集與 256 MiB swap 上限。Exp 2 的檔案工作集固定 320 MiB，相當於 Exp 3 的 `r=1.25`。Exp 3 只測 `sw=60`，依策略使用各自的核心與 cgroup 配置。兩個實驗的證據需依各自的介入方式解讀。下文的吞吐量比較使用組內中位數，頁數與事件比率使用組內加總。結果描述這批重複量測，沒有估計統計信賴區間。 [Exp 2 Markdown](exp2_report.md) · [Exp 2 JSON](exp2_report.json) · [Exp 3 Markdown](exp3_report.md) · [Exp 3 JSON](exp3_report.json)
@@ -17,7 +19,7 @@ Exp 2 納入 80 次量測，每個 `recheck_shadow` × `pid_ignore_file_type_ctr
 | 100 | 1.0000 | 0.7000–1.3000 | 0.8297 | 5/5 | 0.8013 | 5/5 |
 | 150 | 3.0000 | 2.1000–3.9000 | 0.9907 | 0/5 | 1.2104 | 0/5 |
 
-- **理論式描述逐次決策的近似分界。** 實際 `positive_ctrl_err()` 在 `file.refaulted < MIN_LRU_BATCH` 時直接選 file，否則比較 `file.refaulted × (anon.total + MIN_LRU_BATCH) × sw` 與 `(anon.refaulted + 1) × file.total × (200 − sw)`，左側小於等於右側時選 file。`+1` 與分母補批次項在匿名樣本稀少時可能改變分界。報表的兩個 `r_*_pid` 各自使用樣本值加總後相除，沒有每次決策的四項聯合輸入，無法量化平滑項各自造成多少偏差。即使 `sw=100` 全數通過，匿名吞吐量中位數仍只有 717,134 /s（`recheck=0`）與 29,247.5 /s（`recheck=1`）。 [0007 診斷補丁](../exp2_pid_diag/0007-mm-mglru-pid-diag.patch) · [實測核心比較式](/var/tmp/mglru7-diag-build/mm/vmscan.c:3281)
+- **理論式描述逐次決策的近似分界。** 實際 `positive_ctrl_err()` 在 `file.refaulted < MIN_LRU_BATCH` 時直接選 file，否則比較 `file.refaulted × (anon.total + MIN_LRU_BATCH) × sw` 與 `(anon.refaulted + 1) × file.total × (200 − sw)`，左側小於等於右側時選 file。`+1` 與分母補批次項在匿名樣本稀少時可能改變分界。報表的兩個 `r_*_pid` 各自使用樣本值加總後相除，沒有每次決策的四項聯合輸入，無法量化平滑項各自造成多少偏差。即使 `sw=100` 全數通過，匿名吞吐量中位數仍只有 717,134 /s（`recheck=0`）與 29,247.5 /s（`recheck=1`）。 [0007 診斷補丁](../exp2_pid_diag/0007-mm-mglru-pid-diag.patch)
 - **`sw=30、60` 的高吞吐量模式會拉高觀測比值。** `pi=0` 下，全組短路率依 `recheck=0／1` 分別是 `sw=30` 的 9.60%／8.97% 與 `sw=60` 的 13.46%／3.25%。在 `recheck=1, sw=60`，唯一的高模式達 41.04 M accesses/s，`r_file_pid=0.008947`，短路率 18.02%。另 4 次約 31–32 k accesses/s，`r_file_pid=0.259845–0.278581`，短路皆為 0，仍全數超出容許上限。短路與高模式共現，低模式的偏差也確實存在。`sw=30` 對照同樣呈現高、低模式，且 `recheck=1` 有一筆介於兩模式的 34.38 M accesses/s。 [Exp 2 JSON](exp2_report.json) · [Exp 2 runs.csv](../results/exp2_pid_diag/stage2/runs.csv)
 - **`sw=150` 的偏差方向相反。** 兩個 `pi=0` 組的觀測值分別只有理論的 0.330×、0.403×，短路率只有 0.20%、1.13%，所有重複都處在約 25.5–28.2 k accesses/s 的低吞吐量。這組不符合以高模式或大量短路解釋偏差的型態。大量匿名頁由 PID 直接選中，且 swap 計數很高，符合匿名交換抖動下的持續偏向。 [Exp 2 JSON](exp2_report.json) · [Exp 2 runs.csv](../results/exp2_pid_diag/stage2/runs.csv)
 

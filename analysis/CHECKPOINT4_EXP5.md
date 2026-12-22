@@ -1,5 +1,7 @@
 # Checkpoint 4｜Exp 5 實體機 `6+1+1` 隔離補測與 `r > 1` 降速根因分析
 
+> 後續已補齊純 BIP 實機對照，以及 RD 放置策略的 llama.cpp 實機與 KVM 批次。 [純 BIP](CHECKPOINT6_BAREMETAL_EXP1TO5.md) · [RD 對照](../docs/DESIGN_0008.md#rd-experiments)
+
 - **分析對象**：[bm_mixed_clean_v1/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv)（60 筆全數 `status=ok`、零 OOM），對照首輪實體機 [bm_main_v1/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp5_llamacpp/bm_main_v1/runs.csv)（50 筆）。
 - **硬體與軟體配置**：實體機 8 核心（`nosmt`）、Kingston KC3000 PCIe 4.0 ×4 NVMe（`read_ahead_kb=128`、`max_sectors_kb=128`）、2 GiB NVMe swapfile（`zswap=N`）；推論模型為 `Qwen3-8B Q8_0`（`8,709,518,880 bytes = 8.111 GiB`），使用 `llama-bench`（`-p 0 -n 32 -r 3 -t 6 -ngl 0 -lm mmap --repack 0`）。
 - **本批關鍵改動**：

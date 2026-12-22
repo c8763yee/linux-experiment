@@ -1,162 +1,173 @@
 # 系統與實驗架構設計（`dynamic-reclaim`）
 
-本文件以系統運作邏輯介紹本論文的研究工程架構、多世代快取回收的回饋控制修改位置、如何徹底排除「冷啟動觀測誤差」的量測協定，以及三階段實證實驗設計。對應的 Linux 核心檔案與實作細節彙整於文末附錄。
+本文件以系統控制邏輯說明本論文的整體架構、以 **Refault Distance（RD）** 為核心的 `6.17-rd-v1.1`（收斂精簡版 `patches/0001..0004`）設計定位、如何徹底排除「冷啟動觀測誤差」的兩階段量測協定，以及橫跨微基準、真實應用與並行驗證的實驗矩陣。對應的 Linux 核心檔案與實作細節彙整於文末附錄。
 
 ---
 
 ## 一、整體工程架構與嚴謹分工
 
-為確保實驗可重現並與早期探索紀錄嚴格隔離，所有歷史資料保留於唯讀的參照目錄，所有新撰寫的測量工具、核心補丁、虛擬機腳本與統計分析統一集中於本倉庫 `/home/c8763yee/dynamic-reclaim`。為免測試互搶資源與多執行緒幹擾，**全系統嚴格規定每次只允許啟動單一虛擬機執行實驗，並由三個獨立角色分權負責「編碼／執行」與「統計審查」**：
-
-```mermaid
-flowchart TD
-    subgraph RO["1. 唯讀基準資產"]
-        GP["歷史核心與早期紀錄 (唯讀)"]
-        K617["對照組核心 v6.17 (原版與感測修復版)"]
-        K74["最新上游對照核心 v7.4-rc3 (含頻率細粒度版)"]
-    end
-
-    subgraph REPO["2. 本論文獨立研究倉庫 dynamic-reclaim"]
-        DOCS["設計文件與互動網頁 docs"]
-        TOOLS["零干擾隔離量測工具與虛擬機調度器 tools"]
-        EXPS["三階段實驗模組 exp1 / exp2 / exp3"]
-        ANA["獨立統計分析與單元測試 analysis"]
-        RES["實驗原始時序與彙總資料 results"]
-    end
-
-    subgraph ROLES["3. 三方分權協作紀律"]
-        AG["主控協調: 規格契約、設計審查、串行排程"]
-        CL["實作執行端: 撰寫測量工具與核心修補、跑單機 VM 實驗"]
-        CX["獨立分析端: 統計檢定、Checkpoint 判讀 (不碰執行程式)"]
-    end
-
-    GP -.->|"複製基底建置診斷核心"| EXPS
-    K617 --> TOOLS
-    K74 --> TOOLS
-    TOOLS --> EXPS
-    EXPS -->|"嚴格單一 QEMU 串行產出"| RES
-    RES --> ANA
-    AG --> DOCS
-    CL --> TOOLS
-    CL --> EXPS
-    CX --> ANA
-```
-
-相關環境指紋與事前約定的統計否證門檻，詳見 [KERNELS.md](file:///home/c8763yee/dynamic-reclaim/docs/KERNELS.md) 與 [SPEC.md](file:///home/c8763yee/dynamic-reclaim/docs/SPEC.md)。
-
----
-
-## 二、快取回收回饋迴路與三層改進藍圖
-
-從作業系統的一般控制觀點來看，記憶體不夠用時的回收決策是一個**閉迴路回饋系統**：系統先「感測」近期哪些資料剛被踢掉又立刻被要回來，再交由「平衡控制器」決定下一次該淘汰**應用程式運算記憶體**還是**檔案快取**。本論文的三項研究支柱對應到這個回饋迴路上的三個清楚關卡：
+歷史參照映像與基準批次目錄皆維持唯讀。倉庫內的量測 harness、精簡補丁組（[patches/](../patches/README.md)）、自動化分析器與原始快照，可完整重建每批實驗條件。KVM 執行器共用 `.tmp/kvm.lock` 確保單機序列執行；實體機由多開機 runner 切換映像並保存狀態；Exp 7 則於宿主機收集 CPU 推論存取剖析。
 
 ```mermaid
 flowchart LR
-    subgraph SENSING["第一層: 感測與歷史帳本層 (支柱一 0006)"]
-        MEM["記憶體不足觸發回收檢視"]
-        STAT["延遲同步的記憶體帳本"]
-        CHECK["0006 改進: 表觀超量時才強制對帳重查"]
-        HIST["完整保留淘汰歷史紀錄 避免控制器失明"]
-        MEM --> STAT --> CHECK --> HIST
-    end
-
-    subgraph CONTROL["第二層: 雙類別平衡控制層 (支柱二 0007 / 支柱三 0008)"]
-        RATE["計算運算記憶體與檔案各自的二次重讀失誤率"]
-        DIAG["0007 診斷開關: 可獨立屏蔽檔案重讀訊號以驗證因果"]
-        GUARD["0008 新設計: 估計真正閒置運算記憶體餘裕 ＋ 短期換出煞車"]
-        PICK["決定優先掃描應用程式記憶體或檔案快取"]
-        HIST --> RATE --> DIAG --> GUARD --> PICK
-    end
-
-    subgraph PLACEMENT["平行對照: 檔案快取放置層 (0001-0004 分流實驗)"]
-        BIP["循序大檔以低保留率進入快取 減少沖刷熱資料"]
-        RECLAIM["執行實際記憶體頁面回收"]
-        PICK --> RECLAIM
-        BIP -.->|"2x2 正交消融比較兩層交互作用"| RECLAIM
-    end
+    K["核心映像與 SHA-256"] --> VM["串行 KVM (.tmp/kvm.lock)"]
+    K --> BM["實體機多開機"]
+    VM --> MIC["Exp 1-4 微基準、回歸與 N3 壓測"]
+    BM --> MIC
+    VM --> APP["Exp 5 llama.cpp 與 Exp 6 Redis"]
+    BM --> APP6["Exp 5 llama.cpp、Exp 6 Redis 與 LevelDB"]
+    HOST["宿主機 CPU 推論取樣"] --> MOE["Exp 7 MoE 存取剖析"]
+    MIC --> RES["results 批次紀錄"]
+    APP --> RES
+    APP6 --> RES
+    MOE --> RES
+    RES --> ANA["analysis 分析與稽核"]
+    ANA --> DOCS["docs 與 HTML 文件站"]
 ```
 
-### 為什麼需要同時檢視「控制層」與「放置層」？
+相關核心指紋與事前約定的統計否證門檻，詳見 [KERNELS.md](KERNELS.md) 與 [SPEC.md](SPEC.md)。
 
-Stage 2 的實證已揭露一個關鍵交互作用：單靠「檔案端低保留率分流（`split_0006`）」，雖然能讓系統在檔案倍率 `r = 0.9–1.25` 表現極佳，但在 `r = 1.5–2.0` 卻會干擾原本的淘汰統計結構，反而把應用程式打崩至 `0.13%`；而預設控制迴路正好相反，在 `r = 0.9–1.25` 崩潰、到 `r = 1.5` 才恢復。因此，Stage 3 設計的 `0008` 必須將放置層（開/關）與控制層（開/關）做**正交拆解（2×2 消融）**，確保兩者能安全並存。
+---
+
+## 二、以 Refault Distance 決定插入位置的三層閉迴路架構（`6.17-rd-v1.1-clean`）
+
+從作業系統的回饋控制觀點來看，記憶體受限下的混合工作負載回收是由三個緊密耦合的層級組成的**閉迴路系統**：先透過無失真的「感測與非駐留距離尺規」量測頁面淘汰後多久再度命中，再在「檔案插入閘門層」與「跨類別平衡控制層」分別做出正交、可相互搭配的決策。定版架構由 [0001](../patches/0001-mm-workingset-recheck-shadow-budget.patch) 至 [0004](../patches/0004-mm-mglru-bip-rd-placement.patch) 四份獨立補丁構成：
+
+```mermaid
+flowchart LR
+    subgraph SENSING["第一層: 感測對帳與 per-type RD 尺規 (0001 + 0002)"]
+        MEM["Shadow Node 表觀超限"] --> CHK["0001: Targeted rstat 對帳重查"]
+        CHK --> TOKEN["0002: 36-bit Shadow Token (min_seq + refs + from_head + 23-bit eviction)"]
+        AGE["0002: 分離式 nonresident_age (ANON 與 FILE)"] --> TOKEN
+        TOKEN --> DBG["0002 debugfs: /sys/kernel/debug/lru_gen_refault_dist"]
+    end
+
+    subgraph PLACEMENT["第二層: 檔案 Refault-Distance 自適應插入層 (0004 bip_mode=rd)"]
+        COLD["首次讀取 / 1-of-8 mmap coin -> 最舊世代尾端 TAIL"]
+        REFAULT_F["檔案 Refault 且 seq_age < 32"]
+        GATE["閉迴路閘門: distance <= thresh (C/16 ~ C) 才進 HEAD"]
+        CLAMP["from_head 偵測 HEAD 顛簸 -> 收緊 ceil_ratio 與 bounded probe"]
+        AGING["0004: 1s 尾插老化解鎖 ＋ 相變起始 onset_seq 快速老化"]
+        COLD --> AGING
+        REFAULT_F --> GATE
+        GATE --> CLAMP
+        CLAMP -->|"僅更新 thresh_ratio 與 ceil_ratio"| GATE
+    end
+
+    subgraph CONTROL["第三層: 世代感知跨類別平衡控制層 (0003 anon_guard)"]
+        REFAULT_A["匿名 Refault: recent 或 distance <= total_file_pages"]
+        BRAKE["0003: 雙槽 1s 視窗過半且量足 -> 新鮮換入煞車 (eff_gain=1)"]
+        RATIO["0003: 冷匿名餘裕比例縮放 sp.gain (不動 pv.gain)"]
+        RECLAIM["MGLRU 實際回收 (evict_folios / sorted_zero 重試)"]
+        REFAULT_A --> BRAKE --> RATIO --> RECLAIM
+    end
+
+    TOKEN --> REFAULT_F
+    TOKEN --> REFAULT_A
+    AGING --> RECLAIM
+    GATE -->|"PG_active / PG_workingset"| RECLAIM
+```
+
+### 為何收斂至「Refault Distance 決定插入位置（RD v1.1）」而非固定機率分流（`p3v5b`）？
+
+1. **控制診斷揭露「跨類別失衡」與「策略互咬」**：Exp 2 雙向封鎖實驗證明，平衡控制器接收檔案重讀訊號後的比例失衡是 `1,400×` 匿名崩潰的主因；Exp 3 則發現固定機率檔案分流（`split_0006`：`bip_mode=force`）雖能保住 $r \le 1.25$，卻於 $r \ge 1.5$ 放慢檔案老化約 4 倍、把超大檔案重讀拉回 4 世代視窗，反而引爆匿名崩潰，且在 `zipf_file_solo_pread` 局部點查造成 `-13.2%` 退步。
+2. **以 Refault Distance 取代寫死分流機率（[0002](../patches/0002-mm-workingset-mglru-refault-distance.patch) ＋ [0004](../patches/0004-mm-mglru-bip-rd-placement.patch)）**：
+   - 在 **36-bit shadow token** 中同時保留 `min_seq`（10 bits）、`refs-1`（2 bits）、**`from_head`（1 bit）** 與桶化 `nonresident_age[type]`（23 bits）。
+   - 冷檔案頁首次讀取時不盲目占據 HEAD，而是由 `after_read`（`lru_bip_after`）送往最舊世代尾端、`mmap` 採 2 MiB 區段雜湊 1/8 機率進頭端；一旦被逐出後發生 **refault**，控制器比較 `distance` 與適應性門檻 `thresh = C * thresh_ratio / 1024`，**只有裝得進快取的工作集才准許設 `PG_active` 進入 HEAD**。
+   - 若 HEAD 自己也發生大量重讀（`win_head` 主導視窗），控制器由 `d_head_ewma` 主動收緊 `ceil_ratio`，再由 **bounded probe** 偵測掃描結束時機，藉此在 $r = 0.9 \sim 2.0$ 跨越整個超載光譜維持雙贏。
+   - 為解決純尾端插入於相變時期無法推進 `max_seq` 的問題，整合 1 秒週期老化解鎖與 **`onset_seq`**（閒置 1 秒後由年輕檔案頁主導之首次淘汰觸發快速老化，修正 `file_phase_shift_lru` 退化）。
+3. **與 `anon_guard`（[0003](../patches/0003-mm-mglru-gen-anon-guard.patch)）協同運作**：即使檔案加速老化或處於重度壓力下，匿名頁本身的 RD 仍可跨過 4 世代視窗（`recent || distance <= total_file_pages`）觸發 `anon_guard` 的雙槽 1 秒視窗煞車與冷匿名餘裕比例縮放（保留 `pv.gain`，絕不破壞 `swappiness` 語意）。
 
 ---
 
 ## 三、如何徹底消除「冷啟動假象」：兩階段隔離量測協定
 
-為徹底解決早期短時間測試把「系統開機初期統計帳本還沒對齊」誤認為穩態結果的問題，我們設計了 [steady_common.py](file:///home/c8763yee/dynamic-reclaim/tools/steady_common.py) 協調器，精確區分「預熱期（`prewarm_s`）」與「純淨量測期（`measure_s`）」，並且在對照基準（`stock` 模式）的量測窗期間**嚴格禁止主動讀取系統統計檔**，以免觀測動作本身意外觸發核心強制同步，污染真實穩態行為。
+為避免短時基準測試誤把統計對帳延遲所造成的開機暫態當作穩態結果，[steady_common.py](../tools/steady_common.py) 實作嚴格的預熱／量測邊界隔離協定，並在對照組（`stock` 模式）嚴禁於量測窗內輪詢會觸發 `rstat` flush 的 `memory.stat`。
 
 ```mermaid
 sequenceDiagram
-    participant Coord as 協調器 (steady_common)
-    participant App as 運算記憶體工作負載 (64 MiB)
-    participant Scan as 大檔循環掃描負載 (230-512 MiB)
-    participant Sys as 容器監控與統計介面
+    participant Coord as "協調器 (steady_common)"
+    participant App as "運算記憶體工作負載 (64 MiB)"
+    participant Scan as "大檔循環掃描負載 (230-512 MiB)"
+    participant Sys as "容器監控與統計介面"
 
     Coord->>Sys: 建立 256 MiB 上限容器與直接讀寫測試檔
     alt 冷啟動組 (prewarm_s = 0)
         Coord->>Sys: 擷取量測起點快照
         Coord->>App: 啟動負載並等待就緒
         Coord->>Scan: 啟動負載並等待就緒
-    else 穩態組 (例如 prewarm_s = 3.0s)
+    else 穩態組 (prewarm_s = 3.0s)
         Coord->>App: 啟動負載並等待就緒
         Coord->>Scan: 啟動負載並等待就緒
-        Note over Coord,Scan: 兩者並發暖機 prewarm_s 秒讓記憶體統計收斂
+        Note over Coord,Scan: 並發暖機 prewarm_s 秒使統計收斂
         Coord->>App: 發送 MARK 標記起點
         App-->>Coord: 回報起始累積存取次數
         Coord->>Scan: 發送 MARK 標記起點
-        Scan-->>Coord: 回報起始掃描圈數與實際讀寫量
-        Coord->>Sys: 緊接擷取量測起點快照 (對齊偏差小於 0.8 毫秒)
+        Scan-->>Coord: 回報起始掃描圈數與讀寫量
+        Coord->>Sys: 立即擷取起點快照 (Checkpoint 1 最大偏差 0.732 ms)
     end
 
-    Note over Coord,Sys: 進入純淨量測期 measure_s 秒 (期間嚴禁主動觸發統計同步)
-    Coord->>App: 發送 STAT 鎖定終點吞吐量進度
+    Note over Coord,Sys: 進入純淨量測期 measure_s 秒 (stock 臂嚴禁輪詢 memory.stat)
+    Coord->>App: 發送 STAT 鎖定終點進度
     App-->>Coord: 回報期末累積存取次數
-    Coord->>Scan: 發送 STAT 鎖定終點讀取量
-    Scan-->>Coord: 回報期末掃描進度與實際磁碟讀量
-    Coord->>Sys: 立刻擷取量測終點快照 (包含各世代分布與診斷計數)
+    Coord->>Scan: 發送 STAT 鎖定終點進度
+    Scan-->>Coord: 回報期末掃描進度與實際讀量
+    Coord->>Sys: 立即擷取終點快照 (含 bip_stats、anon_guard_stats 與 debugfs refault_dist)
     Coord->>App: 發送 STOP 結束負載
     Coord->>Scan: 發送 STOP 結束負載
 ```
 
 ---
 
-## 四、三階段實驗架構與 Stage 3 消融藍圖
+## 四、實驗脈絡與完整驗證總覽
 
 ```mermaid
 flowchart TD
-    EXP1["實驗一 Exp 1: 冷啟動 0s vs 穩態 3s (已完成 160 筆)"]
-    EXP2["實驗二 Exp 2: 屏蔽檔案重讀訊號之 2x2 因果歸因 (已完成 80 筆)"]
-    EXP3["實驗三 Exp 3: 理想保護上界 Oracle 與檔案配額曲線 (已完成 124 筆 ＋ 補測 27 筆)"]
-    ST3["Stage 3 驗證矩陣: 2x2 正交消融 ＋ 冷應用程式退讓回歸測試"]
+    EXP1["實驗一 Exp 1: 冷啟動 vs 穩態 (160 筆)"]
+    EXP2["實驗二 Exp 2: 訊號屏蔽雙向歸因 (120 筆)"]
+    EXP3["實驗三 Exp 3: Oracle 與互補失效掃描 (124+27 筆)"]
+    FROZEN["凍結對照 6.17-p3v5b: 固定分流消融與 6+1+1 實機分析"]
+    RDV11["定版收斂 6.17-rd-v1.1: 實機 2x665 + 無 NVIDIA KVM 359 + N3 32 筆"]
+    CLEAN["重構收斂 6.17-rd-v1.1-clean: 4 份乾淨補丁 + KVM 5 套件 67/67 無退化"]
 
-    EXP1 -->|"排除冷啟動假象 揭露普遍 1400x 崩潰"| EXP2
-    EXP2 -->|"確認 8/8 組屏蔽後恢復 42-43M/s 鎖定控制器主因"| EXP3
-    EXP3 -->|"揭露 r=0.9..2.0 互補失效 地圖定案"| ST3
+    EXP1 -->|"揭露跨版本 1400x 穩態崩潰"| EXP2
+    EXP2 -->|"確認類型選擇具因果槓桿"| EXP3
+    EXP3 -->|"揭露固定 BIP r>=1.5 反轉與容量邊際"| FROZEN
+    FROZEN -->|"克服大倍率反轉與 pread 退步"| RDV11
+    RDV11 -->|"子結構重構 + 移除 asm hack + debugfs"| CLEAN
 ```
 
-1. **實驗一（`exp1_steady/`，已完成 160 筆）**：比較「不預熱」與「預熱 3 秒後量測 30 秒」的差異，橫跨 Linux `6.17` 與 `7.4-rc3` 四個核心映像，證實全版本穩態皆會進入嚴重交換抖動。
-2. **實驗二（`exp2_pid_diag/`，已完成 80＋40 筆三臂對稱測試）**：在診斷核心 `6.17-diag` 上交叉切換「感測重查」與「正反重讀訊號屏蔽（只留運算 vs. 只留檔案）」並涵蓋 `swappiness ∈ {30, 60, 100, 150}`，完成雙向因果歸因。
-3. **實驗三（`exp3_oracle/`，已完成 124 筆主掃描＋27 筆 `quota64` 補測）**：
-   - 建立**雙子樹隔離模式（Oracle：`anon_cg` 強制保留 `memory.min = 64M`）**作為不受檔案沖刷干擾的效能基準線。
-   - 掃描 `ratio_r ∈ {0.9, 1.05, 1.25, 1.5, 2.0}` 並以 `file_cg.memory.max ∈ {128, 160, 192, 224} MiB` 閉合受保護與無保護之配額邊際曲線。
-4. **Stage 3 驗收規劃（`0008` 上線後執行）**：
-   - **2×2 正交消融矩陣**：在完全相同的基底核心上交叉測試「檔案端分流（關/開）」×「`0008` 世代保護控制（關/開）」，涵蓋 `r ∈ {0.9, 1.05, 1.25, 1.5, 2.0}` 與 `swappiness ∈ {30, 60, 100, 150}`，目標是讓整個地圖同時逼近 Oracle 雙指標 `90%`。
-   - **關鍵安全性回歸測試（「冷應用程式退讓測試」）**：故意讓 `64 MiB` 運算記憶體保持閒置，同時讓檔案進行需要空間的存取；**一個正確的系統此時必須能將閒置的運算頁正常換出給檔案使用**，用以證明 `0008` 不是「無腦關閉 Swap」的作弊設計。
+1. **實驗一（`exp1_steady/`，160 筆 KVM ＋實機對照）**：於 `6.17-base`、`6.17-0006`、`7.4-base` 與 `7.4-fg` 驗證冷啟動假象並確立跨版本 `1,400×` 穩態崩潰。
+2. **實驗二（`exp2_pid_diag/`，120 筆三臂對稱測試）**：於診斷核心 `6.17-diag`（[0007](../exp2_pid_diag/0007-mm-mglru-pid-diag.patch)）進行正反重讀訊號屏蔽與 `swappiness ∈ {30, 60, 100, 150}` 測試，建立雙向因果歸因。
+3. **實驗三（`exp3_oracle/`，124＋27 筆）**：以雙子樹隔離（`anon_cg memory.min = 64 MiB`）定義實測 Oracle 上界，繪出 `r ∈ [0.9, 2.0]` 互補失效地圖並以 `quota64` 否定零邊際效益假設。
+4. **實驗四／五／六（收斂 RD v1.1 與重構無退化驗證）**：
+   - **實體機五方配對兩輪對照**：`cmp_20261214T073923` 與 `cmp_20261214T160818`（啟用 `exp5-ssh-lockout.service`，各 665/665 `ok`、0 OOM），同時保留歷史凍結版 `6.17-p3v5b` 作為固定機率分流之 2×2 消融與 `6+1+1` 核心隔離參照組。
+   - **同環境無 NVIDIA KVM 五套件對照**（[kvm_nonvidia_summary.txt](../results/kvm_nonvidia_summary.txt)）：共 **359 筆**（Exp 4 Stage 3 144 筆、LRU-friendly 75 筆、Regress 90 筆、Exp 5 llama.cpp 20 筆、Exp 6 Redis 30 筆），徹底排除實機跨開機 NVIDIA DKMS 驅動差異。
+   - **重構精簡版（`6.17-rd-v1.1-clean`）全套件無退化驗證**（[kvm_rd_v1.1_clean_verify.txt](../results/kvm_rd_v1.1_clean_verify.txt)）：針對重構後之 4 份獨立補丁完成同參數 5 套件 **67/67 `ok`**（0 OOM、0 faults）對照驗證，另通過 Kconfig 編譯矩陣（`CONFIG_DEBUG_FS=n` / `CONFIG_LRU_GEN=n` / `CONFIG_MEMCG=n`）與 `N3` `lockdep` ＋ `PREEMPT_RT` 32/32 零警告驗證。
+5. **實驗七（`exp7_moe_access/`）**：於宿主機分析 OLMoE／BioMistral CPU 推論之真實權重與記憶體存取特徵，作為工作負載動機佐證。詳見 [Exp 7 報告](../exp7_moe_access/README.md)。
 
 ---
 
 <a id="appendix-kernel"></a>
 
-## 五、附錄：Linux 核心檔案、Patch 堆疊與工具介面表
+## 五、附錄：核心補丁堆疊（`patches/`）與工具索引表
 
-| 元件或補丁 | 修改之核心檔案／程式碼路徑 | 核心技術內容與系統開關 | 目前狀態 |
+### 1. 收斂重構後之核心交付補丁（`6.17-rd-v1.1-clean`）
+
+以下 4 份獨立補丁可依序以 `patch -p1 -F0` 零模糊直接套用至 vanilla Linux `v6.17`：
+
+| 順序／補丁 | 修改之核心檔案 | 核心技術內容與介面 | 配置與開銷 |
 |---|---|---|---|
-| `0001–0002` | `mm/filemap.c`, `mm/swap.c`, `mm/vmscan.c`, `mm/workingset.c` | 針對檔案讀入路徑延後在 `after_read` 放置於最老世代，採 2 MiB 區段隨機分流保持底層大塊 I/O，搭配 1/32 取樣目錄 fallback | 已實作（預設 `bip_mode=off`） |
-| `0003–0004` | `mm/memory.c`, `mm/rmap.c`, `mm/vmscan.c`, `mm/workingset.c` | `mmap` 缺頁路徑防止過度標記活躍、頁表掃描回退與最老世代 1/16 下限 | 已實作（預設 `bip_mmap=off`） |
-| `0005` | `include/linux/mmzone.h`, `mm/internal.h`, `mm/vmscan.c`, `mm/workingset.c` | Per-type `nonresident_age` 原子累加、36-bit shadow token 與 `refault_dist_stats` 觀測介面 | 已編入 `6.17-base` (`mglru5`) |
-| `0006` | `mm/workingset.c`, `mm/shrinker_debug.c` | `count_shadow_nodes()` 於表觀超量時觸發門檻式 `mem_cgroup_flush_stats()` 重查與 RCU 修正 | 已編入 `6.17-0006` (`mglru6`) |
-| `0007` | [0007-mm-mglru-pid-diag.patch](file:///home/c8763yee/dynamic-reclaim/exp2_pid_diag/0007-mm-mglru-pid-diag.patch) | 暴露 `recheck_shadow`、`pid_ignore_file_type_ctrl`、`pid_ignore_anon_type_ctrl` 與 19 項 per-CPU 計數器（`pid_diag_stats` ＋ `lru_gen_pid_diag_event()` hook） | **已編入 `6.17-diag`（Stage 2 使用）** |
-| `0008`（定案） | `include/linux/mmzone.h`, `mm/workingset.c`, `mm/vmscan.c` | 基於非活躍世代冷 anon 比例縮放 `sp.gain` ＋ `u64` 新鮮換入煞車（`/sys/kernel/mm/lru_gen/anon_guard`） | 已完成審查（[DESIGN_0008.md](file:///home/c8763yee/dynamic-reclaim/docs/DESIGN_0008.md)），Stage 3 實作 |
-| `tools/` | [steady_common.py](file:///home/c8763yee/dynamic-reclaim/tools/steady_common.py), [kvm_run.sh](file:///home/c8763yee/dynamic-reclaim/tools/kvm_run.sh) | `MARK`/`STAT`/`STOP` 零偏差同步協定、C 語言微基準程式與 `flock` 單機串行 KVM 執行器 | 已穩定運作（支援所有實驗） |
-| `analysis/` | [analyze_exp1.py](file:///home/c8763yee/dynamic-reclaim/analysis/analyze_exp1.py), [analyze_exp2.py](file:///home/c8763yee/dynamic-reclaim/analysis/analyze_exp2.py), [analyze_exp3.py](file:///home/c8763yee/dynamic-reclaim/analysis/analyze_exp3.py) | 獨立統計判讀（Bootstrap 區間、PID 平衡式檢定、Oracle 90% 與配額斷崖閘門） | 已通過 18 項單元測試 |
+| [0001-mm-workingset-recheck-shadow-budget.patch](../patches/0001-mm-workingset-recheck-shadow-budget.patch) | `mm/workingset.c`, `mm/shrinker_debug.c` | `count_shadow_nodes()` 於表觀超量時觸發 targeted `mem_cgroup_flush_stats()` 重查與 RCU 修正 | 僅於疑似誤刪邊界重查 |
+| [0002-mm-workingset-mglru-refault-distance.patch](../patches/0002-mm-workingset-mglru-refault-distance.patch) | `include/linux/mmzone.h`, `mm/internal.h`, `mm/vmscan.c`, `mm/workingset.c` | Per-type `nonresident_age[ANON_AND_FILE]` 原子累加、36-bit shadow token（`min_seq`＋`refs-1`＋bucketed `eviction`）、`/sys/kernel/debug/lru_gen_refault_dist`（純 C 靜態輔助函式，無 `asm volatile`） | `CONFIG_DEBUG_FS=n` 時零 per-CPU 直方圖記憶體 |
+| [0003-mm-mglru-gen-anon-guard.patch](../patches/0003-mm-mglru-gen-anon-guard.patch) | `include/linux/mmzone.h`, `mm/vmscan.c`, `mm/workingset.c` | `struct lru_gen_anon_guard`（96 B）封裝：非活躍匿名餘裕比例縮放 `sp.gain`（不動 `pv.gain`）、雙槽 1 秒有界 `!recent` 匿名煞車、`sorted_zero` 檔案優先重試與空世代推進（`/sys/kernel/mm/lru_gen/anon_guard`） | `static key` 停用時零路徑成本 |
+| [0004-mm-mglru-bip-rd-placement.patch](../patches/0004-mm-mglru-bip-rd-placement.patch) | `include/linux/mmzone.h`, `mm/filemap.c`, `mm/internal.h`, `mm/memory.c`, `mm/rmap.c`, `mm/swap.c`, `mm/vmscan.c`, `mm/workingset.c` | `struct lru_gen_bip_rd`（168 B）封裝：Refault-Distance 閉迴路准入閘門、`from_head` 1-bit 來源夾緊、bounded probe、`bip_mmap` 1/8 區段硬幣與 `pt_floor`、`onset_seq` 快速老化，以及精簡版 16 項 `lru_gen_bip_stats`（128 B/CPU）（`/sys/kernel/mm/lru_gen/{bip_mode,bip_mmap,bip_stats}`） | 雙 static key 強制秩序 `pt_key => rd_key`；`lru_gen_folio` 總體較原版減重 96 B |
+
+### 2. 歷史診斷、對照補丁與實驗工具
+
+| 元件 | 位置 | 角色與備註 |
+|---|---|---|
+| `0007` 診斷補丁 | [0007-mm-mglru-pid-diag.patch](../exp2_pid_diag/0007-mm-mglru-pid-diag.patch) | 暴露 `recheck_shadow`、`pid_ignore_file_type_ctrl`、`pid_ignore_anon_type_ctrl` 與 19 項 per-CPU 計數器（`6.17-diag`，Exp 2 專用） |
+| 歷史凍結／探索補丁 | `exp4_pillar3/{0008,0010,0011}*` | 保留 `6.17-p3v5b` 凍結固定分流版及 `rd-v1`/`v2`/`v3` 探索演進之歷史可重現 diff（不含 `duel`、`force` 與 `0002` fallback 之重構成果已集中至 `patches/`） |
+| `tools/` | [steady_common.py](../tools/steady_common.py), [kvm_run.sh](../tools/kvm_run.sh) | `MARK`/`STAT`/`STOP` 量測協定（同時支援 debugfs 與 legacy sysfs RD 統計）、C 語言微基準程式與 `flock` 單機序列 KVM 執行器 |
+| `analysis/` | [analyze_exp1.py](../analysis/analyze_exp1.py), [analyze_exp2.py](../analysis/analyze_exp2.py), [analyze_exp3.py](../analysis/analyze_exp3.py) | 獨立統計判讀與跨版本遙測稽核腳本 |

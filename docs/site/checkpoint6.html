@@ -402,7 +402,7 @@
         <div class="meta-line">
           <span>專案：<code>dynamic-reclaim</code></span>
           <span>·</span>
-          <span>2026-12-06（各分頁獨立 HTML 版）</span>
+          <span>2026-12-12（各分頁獨立 HTML 版）</span>
         </div>
       </div>
       <div class="controls" aria-label="閱讀設定">
@@ -423,6 +423,9 @@
       <a class="tab-btn" href="proposal.html" data-tab="proposal">
         <span class="tab-dot"></span>論文企劃書
       </a>
+      <a class="tab-btn" href="related_work.html" data-tab="related_work">
+        <span class="tab-dot"></span>相關研究
+      </a>
       <a class="tab-btn" href="charts.html" data-tab="charts">
         <span class="tab-dot"></span>效能圖表
       </a>
@@ -430,7 +433,7 @@
         <span class="tab-dot"></span>系統架構設計
       </a>
       <a class="tab-btn" href="design0008.html" data-tab="design0008">
-        <span class="tab-dot"></span>支柱三設計
+        <span class="tab-dot"></span>核心機制設計
       </a>
       <a class="tab-btn" href="checkpoint1.html" data-tab="checkpoint1">
         <span class="tab-dot"></span>Checkpoint 1 實證
@@ -1826,9 +1829,9 @@
 </tbody>
 </table></div>
 <p>重點判讀：
-- <strong>原 <code>v3</code> 在 KVM 的兩個關鍵弱點於凍結版 <code>6.17-p3v5b</code> 實機全面消失</strong>：
+- <strong>凍結版 <code>6.17-p3v5b</code> 的實機結果改善了原 <code>v3</code> KVM 的兩項弱點</strong>：
   1. <code>sw=60, r=2.00</code> 時<strong>正交雙機制</strong>匿名從 KVM <code>v3</code> 的 <code>74.7%</code>（<code>split_0006_p3</code>）躍升至 <strong><code>96.0%</code> Oracle</strong>（檔案 <code>89.4%</code>，僅差 90% 線 <code>0.6</code> 個百分點；<code>0006_p3</code> 則達 <strong><code>96.3% / 91.8%</code></strong> 雙過 90%），<strong>8/8 格匿名全部落於 <code>96.0%–106.4%</code> Oracle</strong>。
-  2. 單開<strong>控制保護（<code>0006_p3</code>）</strong>於實體 NVMe 上 <strong>8/8 格全面突破 <code>91.6%–98.5%</code> Oracle 匿名且檔案全過 <code>91.8%–168.5%</code></strong>（遠勝先前 KVM <code>v3</code> 的 <code>12.8%–46.7%</code>），主因實機 NVMe <code>pswpin</code> 完成速度遠快於 virtio，使因子 A 的雙代保底窗口能更穩健維持住熱集而不被暫態拖垮；同時<strong>正交雙機制</strong>相比單開控制保護仍在低／中倍率額外降低 <strong><code>78%–99%</code> 的 <code>pswpin</code></strong>（如 <code>r=0.90</code> <code>376</code> vs <code>35,462</code>；<code>sw=150</code> <code>1,490</code> vs <code>5,212</code>），在極低倍率展現高檔吞吐優勢（<code>228.6%</code> vs <code>168.5%</code> Oracle 檔案）。</p>
+  2. 單開<strong>控制保護（<code>0006_p3</code>）</strong>於實體 NVMe 上 <strong>8/8 格全面突破 <code>91.6%–98.5%</code> Oracle 匿名且檔案全過 <code>91.8%–168.5%</code></strong>（先前 KVM <code>v3</code> 八格匿名為 <code>0.36%–76.19%</code>），兩批同時跨建置與平台。換入延遲是可能因素，現有對照無法估計其獨立貢獻；在本實機批次，<strong>正交雙機制</strong>相比單開控制保護仍在 <code>r≤1.25</code> 的六格降低 <strong><code>71.4%–98.9%</code> 的 <code>pswpin</code> 中位數</strong>（如 <code>r=0.90, sw=60</code> 為 <code>376</code> vs <code>35,462</code>，<code>r=1.25, sw=150</code> 為 <code>1,490</code> vs <code>5,212</code>），在 <code>r=1.5</code> 與 <code>r=2.0</code> 則高於單開控制保護，在極低倍率展現高檔吞吐優勢（<code>228.6%</code> vs <code>168.5%</code> Oracle 檔案）。</p>
 <h3 id="52-6-bm_regress_v5b72-n2">5.2 對抗回歸 6 家族（<code>bm_regress_v5b</code>，72 筆，補齊原 <code>N2</code> 缺口）<a class="headerlink" href="#52-6-bm_regress_v5b72-n2" title="Permanent link">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
@@ -2057,10 +2060,10 @@
 </tr>
 </tbody>
 </table></div>
-<p>機理解析與誠實跨日校正：
-1. <strong>純 BIP 對真實 <code>llama.cpp</code> 已有效</strong>：在不包含 <code>0008-v5b</code> 與 <code>0010-v4</code> 的純 <code>6.17-0006</code> 上，<code>split_0006</code> 仍能將 <code>llama_mixed_anon</code> 推升至 <code>1.19 t/s</code>（<strong><code>+72%</code></strong> vs 同設定原版）、匿名守住 <code>21.81 M/s</code>（<strong><code>30.4×</code></strong>）、<code>pswpin</code> 降至 <strong><code>9,209</code></strong>（<code>-99.5%</code>），<code>llama_solo</code> 達 <code>1.28 t/s</code>（<code>+117%</code> vs 原版）。
-2. <strong><code>lru_gen_full</code> 證實 <code>0010-v4</code> 解除了真實 LLM 的老化凍結</strong>：檢查 <code>r1</code> 原始快照，純 <code>6.17-0006</code> 全程 <code>max_seq</code> 僅推進 <strong><code>5</code> 步（<code>3 → 8</code>）</strong>，而含 <code>0010-v4</code> 的 <code>6.17-p3v5b</code> 正常推進 <strong><code>37</code> 步（<code>3 → 40</code>）</strong>。換言之，在長時真實推論中 <code>0010-v4</code> 確實在發揮週期重評估作用；當環境從 <code>solo</code> 切入混載熱集時，純粹依靠週期老化而未開 <code>anon_guard</code>（<code>p3v5b split_0006</code>）會在部分輪次產生 <code>pswpin</code> 尖峰（<code>r1 = 243.6k</code>），開啟 <code>anon_guard=1</code>（<code>split_0006_p3</code>）則將尖峰壓回 <code>25k</code> 中位。
-3. <strong>不應將兩日間 <code>tg</code> 絕對差（<code>1.19</code> vs <code>1.48 t/s</code>）歸因於 <code>0010-v4</code> 算力增益</strong>：逐項檢查 <code>io.stat</code> 與 <code>cpu.stat</code> 顯示，<code>6.17-0006</code> 當晚的實際總讀盤量反而較低（<code>150.7</code> vs <code>166.6 GiB</code>）、<code>pgmajfault</code> 更少（<code>707k</code> vs <code>1,074k</code>），卻有較長 <code>user_usec</code>（<code>189.4s</code> vs <code>151.9s</code>）與較低 NVMe 吞吐（<code>1.79</code> vs <code>2.42 GB/s</code>），屬連跑 40 分鐘 Exp 1+3 壓測後之跨日頻率／溫控平台差異；可跨日比較的是 I/O 行為、<code>max_seq</code> 老化與匿名保護機制，而非絕對 <code>tg</code> 差值。</p>
+<p>機理觀察與跨批次比較
+1. <strong>純 BIP 批次的量測結果</strong>。在 <code>6.17-0006</code> 上，<code>split_0006</code> 的混載中位數為 1.19 tok/s、21.81 M/s 匿名速率與 9,209 次換入，solo 為 1.28 tok/s。表中的原版及 v5b 對照來自另一個批次，純 BIP 的獨立效應仍需同批對照。
+2. <strong>實測的世代推進符合 <code>0010-v4</code> 解鎖老化的預期</strong>：檢查 <code>r1</code> 原始快照，純 <code>6.17-0006</code> 的該筆樣本全程 <code>max_seq</code> 僅推進 <strong><code>5</code> 步（<code>3 → 8</code>）</strong>，而含 <code>0010-v4</code> 的 <code>6.17-p3v5b</code> 正常推進 <strong><code>37</code> 步（<code>3 → 40</code>）</strong>。在同一 v5b 混載批次，<code>split_0006</code> 的 <code>pswpin</code> 中位數 36,990、最大值 243.6k，<code>split_0006_p3</code> 的中位數 25,234、最大值 62.4k。
+3. <strong>不應將兩日間 <code>tg</code> 絕對差（<code>1.19</code> vs <code>1.48 t/s</code>）歸因於 <code>0010-v4</code> 算力增益</strong>：以兩批 <code>llama_mixed_anon</code> 的第一輪（<code>repeat=1</code>）統計為例，<code>6.17-0006</code> 當晚的實際總讀盤量反而較低（<code>150.7</code> vs <code>166.6 GiB</code>）、該輪 <code>pgmajfault</code> 更少（<code>707k</code> vs <code>1,074k</code>，上表為每臂中位數），卻有較長 <code>user_usec</code>（<code>189.4s</code> vs <code>151.9s</code>）與較低 NVMe 吞吐（<code>1.79</code> vs <code>2.42 GB/s</code>），且兩批的前置負載與開機建置不同。I/O 與 <code>max_seq</code> 可作描述性對照，頻率和溫控各自的影響尚無配對量測。</p>
 <hr />
 <h2 id="appendix">附錄：名詞與資料欄位對照 {#appendix}<a class="headerlink" href="#appendix" title="Permanent link">#</a></h2>
 <ul>
@@ -2166,9 +2169,9 @@
 | `sw=150, r=1.25` | `0.09%` / `105.5%` | **`96.1%`** / `123.2%` | `0.28%` / `156.4%` | **`102.2%` / `119.8%`** | `1,490` |
 
 重點判讀：
-- **原 `v3` 在 KVM 的兩個關鍵弱點於凍結版 `6.17-p3v5b` 實機全面消失**：
+- **凍結版 `6.17-p3v5b` 的實機結果改善了原 `v3` KVM 的兩項弱點**：
   1. `sw=60, r=2.00` 時**正交雙機制**匿名從 KVM `v3` 的 `74.7%`（`split_0006_p3`）躍升至 **`96.0%` Oracle**（檔案 `89.4%`，僅差 90% 線 `0.6` 個百分點；`0006_p3` 則達 **`96.3% / 91.8%`** 雙過 90%），**8/8 格匿名全部落於 `96.0%–106.4%` Oracle**。
-  2. 單開**控制保護（`0006_p3`）**於實體 NVMe 上 **8/8 格全面突破 `91.6%–98.5%` Oracle 匿名且檔案全過 `91.8%–168.5%`**（遠勝先前 KVM `v3` 的 `12.8%–46.7%`），主因實機 NVMe `pswpin` 完成速度遠快於 virtio，使因子 A 的雙代保底窗口能更穩健維持住熱集而不被暫態拖垮；同時**正交雙機制**相比單開控制保護仍在低／中倍率額外降低 **`78%–99%` 的 `pswpin`**（如 `r=0.90` `376` vs `35,462`；`sw=150` `1,490` vs `5,212`），在極低倍率展現高檔吞吐優勢（`228.6%` vs `168.5%` Oracle 檔案）。
+  2. 單開**控制保護（`0006_p3`）**於實體 NVMe 上 **8/8 格全面突破 `91.6%–98.5%` Oracle 匿名且檔案全過 `91.8%–168.5%`**（先前 KVM `v3` 八格匿名為 `0.36%–76.19%`），兩批同時跨建置與平台。換入延遲是可能因素，現有對照無法估計其獨立貢獻；在本實機批次，**正交雙機制**相比單開控制保護仍在 `r≤1.25` 的六格降低 **`71.4%–98.9%` 的 `pswpin` 中位數**（如 `r=0.90, sw=60` 為 `376` vs `35,462`，`r=1.25, sw=150` 為 `1,490` vs `5,212`），在 `r=1.5` 與 `r=2.0` 則高於單開控制保護，在極低倍率展現高檔吞吐優勢（`228.6%` vs `168.5%` Oracle 檔案）。
 
 ### 5.2 對抗回歸 6 家族（`bm_regress_v5b`，72 筆，補齊原 `N2` 缺口）
 
@@ -2211,10 +2214,10 @@
 | `llama_solo` | `bm_mixed_clean_pure_bip_v1`（`6.17-0006`） | **純檔案分流** | **`1.28`** | — | **`671,246`** | **`8,967`** | `81.3` |
 | `llama_solo` | `bm_mixed_clean_v1`（`6.17-p3v5b`） | 正交雙機制 | **`1.57`** | — | `875,791` | `13,182` | `64.8` |
 
-機理解析與誠實跨日校正：
-1. **純 BIP 對真實 `llama.cpp` 已有效**：在不包含 `0008-v5b` 與 `0010-v4` 的純 `6.17-0006` 上，`split_0006` 仍能將 `llama_mixed_anon` 推升至 `1.19 t/s`（**`+72%`** vs 同設定原版）、匿名守住 `21.81 M/s`（**`30.4×`**）、`pswpin` 降至 **`9,209`**（`-99.5%`），`llama_solo` 達 `1.28 t/s`（`+117%` vs 原版）。
-2. **`lru_gen_full` 證實 `0010-v4` 解除了真實 LLM 的老化凍結**：檢查 `r1` 原始快照，純 `6.17-0006` 全程 `max_seq` 僅推進 **`5` 步（`3 → 8`）**，而含 `0010-v4` 的 `6.17-p3v5b` 正常推進 **`37` 步（`3 → 40`）**。換言之，在長時真實推論中 `0010-v4` 確實在發揮週期重評估作用；當環境從 `solo` 切入混載熱集時，純粹依靠週期老化而未開 `anon_guard`（`p3v5b split_0006`）會在部分輪次產生 `pswpin` 尖峰（`r1 = 243.6k`），開啟 `anon_guard=1`（`split_0006_p3`）則將尖峰壓回 `25k` 中位。
-3. **不應將兩日間 `tg` 絕對差（`1.19` vs `1.48 t/s`）歸因於 `0010-v4` 算力增益**：逐項檢查 `io.stat` 與 `cpu.stat` 顯示，`6.17-0006` 當晚的實際總讀盤量反而較低（`150.7` vs `166.6 GiB`）、`pgmajfault` 更少（`707k` vs `1,074k`），卻有較長 `user_usec`（`189.4s` vs `151.9s`）與較低 NVMe 吞吐（`1.79` vs `2.42 GB/s`），屬連跑 40 分鐘 Exp 1+3 壓測後之跨日頻率／溫控平台差異；可跨日比較的是 I/O 行為、`max_seq` 老化與匿名保護機制，而非絕對 `tg` 差值。
+機理觀察與跨批次比較
+1. **純 BIP 批次的量測結果**。在 `6.17-0006` 上，`split_0006` 的混載中位數為 1.19 tok/s、21.81 M/s 匿名速率與 9,209 次換入，solo 為 1.28 tok/s。表中的原版及 v5b 對照來自另一個批次，純 BIP 的獨立效應仍需同批對照。
+2. **實測的世代推進符合 `0010-v4` 解鎖老化的預期**：檢查 `r1` 原始快照，純 `6.17-0006` 的該筆樣本全程 `max_seq` 僅推進 **`5` 步（`3 → 8`）**，而含 `0010-v4` 的 `6.17-p3v5b` 正常推進 **`37` 步（`3 → 40`）**。在同一 v5b 混載批次，`split_0006` 的 `pswpin` 中位數 36,990、最大值 243.6k，`split_0006_p3` 的中位數 25,234、最大值 62.4k。
+3. **不應將兩日間 `tg` 絕對差（`1.19` vs `1.48 t/s`）歸因於 `0010-v4` 算力增益**：以兩批 `llama_mixed_anon` 的第一輪（`repeat=1`）統計為例，`6.17-0006` 當晚的實際總讀盤量反而較低（`150.7` vs `166.6 GiB`）、該輪 `pgmajfault` 更少（`707k` vs `1,074k`，上表為每臂中位數），卻有較長 `user_usec`（`189.4s` vs `151.9s`）與較低 NVMe 吞吐（`1.79` vs `2.42 GB/s`），且兩批的前置負載與開機建置不同。I/O 與 `max_seq` 可作描述性對照，頻率和溫控各自的影響尚無配對量測。
 
 ---
 

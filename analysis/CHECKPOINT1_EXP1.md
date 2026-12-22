@@ -1,5 +1,7 @@
 # Checkpoint 1 執行總結與判定報告
 
+> 後續實機資料在 `sw=60` 暖機 `stock` 組顯示 `6.17-base`／`6.17-0006` 的中位數為 34.84 M/s／51.9 k/s。下文的正式閘門適用於本報告的原始 KVM 批次。後續歸因研究於研究問題轉向後執行。 [Checkpoint 6](CHECKPOINT6_BAREMETAL_EXP1TO5.md) · [對稱歸因](exp2_symmetric_report.md)
+
 **正式判定為 `COLD-START ARTIFACT`。依既定門檻暫停 Stage 2，交回論文方向審查。** 四個核心在暖機後各組的匿名存取速率中位數都約為 28–32 千次／秒，顯示低吞吐量仍然存在。`6.17-base` 在 `sw=60` 仍有 3/10 筆維持高模式到量測結束，另有一筆在量測中途跌回低模式。 [統計輸出](checkpoint1_exp1.json) · [6.17 原始資料](../results/exp1_steady/v617/raw/)
 
 ## 1. 形式門檻判定

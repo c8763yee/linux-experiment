@@ -402,7 +402,7 @@
         <div class="meta-line">
           <span>專案：<code>dynamic-reclaim</code></span>
           <span>·</span>
-          <span>2026-12-06（各分頁獨立 HTML 版）</span>
+          <span>2026-12-12（各分頁獨立 HTML 版）</span>
         </div>
       </div>
       <div class="controls" aria-label="閱讀設定">
@@ -423,6 +423,9 @@
       <a class="tab-btn" href="proposal.html" data-tab="proposal">
         <span class="tab-dot"></span>論文企劃書
       </a>
+      <a class="tab-btn" href="related_work.html" data-tab="related_work">
+        <span class="tab-dot"></span>相關研究
+      </a>
       <a class="tab-btn" href="charts.html" data-tab="charts">
         <span class="tab-dot"></span>效能圖表
       </a>
@@ -430,7 +433,7 @@
         <span class="tab-dot"></span>系統架構設計
       </a>
       <a class="tab-btn" href="design0008.html" data-tab="design0008">
-        <span class="tab-dot"></span>支柱三設計
+        <span class="tab-dot"></span>核心機制設計
       </a>
       <a class="tab-btn" href="checkpoint1.html" data-tab="checkpoint1">
         <span class="tab-dot"></span>Checkpoint 1 實證
@@ -632,9 +635,12 @@
       </details>
       <div class="rendered-md">
 <h1 id="checkpoint-5exp-6-llm-redis-ycsb-leveldb">Checkpoint 5｜Exp 6 實體機非 LLM 真實應用評估（Redis 與 YCSB LevelDB）<a class="headerlink" href="#checkpoint-5exp-6-llm-redis-ycsb-leveldb" title="Permanent link">#</a></h1>
+<blockquote>
+<p>本批評估 v5b 的 Redis 與 YCSB LevelDB。後續另有 RD v1／v2 實機矩陣及 v2 Redis KVM 批次。 <a href="design0008.html#rd-experiments">RD 結果與跨開機漂移</a> · <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp6_ycsb_redis/rd_v2_kvm/runs.csv" target="_blank" rel="noopener noreferrer">Redis KVM CSV</a></p>
+</blockquote>
 <ul>
 <li><strong>分析對象</strong>：<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv" target="_blank" rel="noopener noreferrer">runs.csv</a>（72 筆全數 <code>status=ok</code>、零 OOM；4 種工作負載 × 6 種機制 × 3 重複）。</li>
-<li><strong>測試腳本與建置</strong>：<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp6_ycsb_redis/bench_ycsb_redis.py" target="_blank" rel="noopener noreferrer">bench_ycsb_redis.py</a>、<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp5_llamacpp/run_baremetal.sh" target="_blank" rel="noopener noreferrer">run_baremetal.sh</a>（<code>--profile ycsb_redis</code>）。</li>
+<li><strong>測試腳本與建置</strong>：<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp6_ycsb_redis/bench_ycsb_redis.py" target="_blank" rel="noopener noreferrer">bench_ycsb_redis.py</a>、<a href="/view?path=/home/c8763yee/dynamic-reclaim/exp5_llamacpp/run_baremetal.sh" target="_blank" rel="noopener noreferrer">run_baremetal.sh</a>（<code>arm-at TIME ycsb_redis</code>）。</li>
 <li><strong>硬體與軟體配置</strong>：實體機 8 核心（<code>nosmt</code>）、Kingston KC3000 PCIe 4.0 ×4 NVMe（<code>read_ahead_kb=128</code>）、8 GiB NVMe swapfile（<code>zswap=N</code>）、<code>vm.swappiness=60</code>、<code>memory.swap.max=max</code>、governor <code>powersave</code>、EPP <code>balance_performance</code>；每輪暖機 <code>10 s</code>＋量測 <code>40 s</code>。</li>
 <li><strong>名詞對照原則</strong>：正文使用統一作業系統機制名稱——<strong>傳統 LRU</strong>、<strong>原版 MGLRU</strong>、<strong>感測修復</strong>、<strong>控制保護</strong>、<strong>檔案分流</strong>、<strong>正交雙機制（分流＋控制）</strong>；原始 CSV 識別欄與本地 <code>raw/</code> 統計說明見文末<a href="#appendix">附錄</a>。</li>
 </ul>
@@ -1123,8 +1129,10 @@
       </div>
       <pre class="raw-md" hidden><code># Checkpoint 5｜Exp 6 實體機非 LLM 真實應用評估（Redis 與 YCSB LevelDB）
 
+&gt; 本批評估 v5b 的 Redis 與 YCSB LevelDB。後續另有 RD v1／v2 實機矩陣及 v2 Redis KVM 批次。 [RD 結果與跨開機漂移](../docs/DESIGN_0008.md#rd-experiments) · [Redis KVM CSV](../results/exp6_ycsb_redis/rd_v2_kvm/runs.csv)
+
 - **分析對象**：[runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp6_ycsb_redis/bm_ycsb_redis_v1/runs.csv)（72 筆全數 `status=ok`、零 OOM；4 種工作負載 × 6 種機制 × 3 重複）。
-- **測試腳本與建置**：[bench_ycsb_redis.py](file:///home/c8763yee/dynamic-reclaim/exp6_ycsb_redis/bench_ycsb_redis.py)、[run_baremetal.sh](file:///home/c8763yee/dynamic-reclaim/exp5_llamacpp/run_baremetal.sh)（`--profile ycsb_redis`）。
+- **測試腳本與建置**：[bench_ycsb_redis.py](file:///home/c8763yee/dynamic-reclaim/exp6_ycsb_redis/bench_ycsb_redis.py)、[run_baremetal.sh](file:///home/c8763yee/dynamic-reclaim/exp5_llamacpp/run_baremetal.sh)（`arm-at TIME ycsb_redis`）。
 - **硬體與軟體配置**：實體機 8 核心（`nosmt`）、Kingston KC3000 PCIe 4.0 ×4 NVMe（`read_ahead_kb=128`）、8 GiB NVMe swapfile（`zswap=N`）、`vm.swappiness=60`、`memory.swap.max=max`、governor `powersave`、EPP `balance_performance`；每輪暖機 `10 s`＋量測 `40 s`。
 - **名詞對照原則**：正文使用統一作業系統機制名稱——**傳統 LRU**、**原版 MGLRU**、**感測修復**、**控制保護**、**檔案分流**、**正交雙機制（分流＋控制）**；原始 CSV 識別欄與本地 `raw/` 統計說明見文末[附錄](#appendix)。
 

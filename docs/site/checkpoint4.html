@@ -402,7 +402,7 @@
         <div class="meta-line">
           <span>專案：<code>dynamic-reclaim</code></span>
           <span>·</span>
-          <span>2026-12-06（各分頁獨立 HTML 版）</span>
+          <span>2026-12-12（各分頁獨立 HTML 版）</span>
         </div>
       </div>
       <div class="controls" aria-label="閱讀設定">
@@ -423,6 +423,9 @@
       <a class="tab-btn" href="proposal.html" data-tab="proposal">
         <span class="tab-dot"></span>論文企劃書
       </a>
+      <a class="tab-btn" href="related_work.html" data-tab="related_work">
+        <span class="tab-dot"></span>相關研究
+      </a>
       <a class="tab-btn" href="charts.html" data-tab="charts">
         <span class="tab-dot"></span>效能圖表
       </a>
@@ -430,7 +433,7 @@
         <span class="tab-dot"></span>系統架構設計
       </a>
       <a class="tab-btn" href="design0008.html" data-tab="design0008">
-        <span class="tab-dot"></span>支柱三設計
+        <span class="tab-dot"></span>核心機制設計
       </a>
       <a class="tab-btn" href="checkpoint1.html" data-tab="checkpoint1">
         <span class="tab-dot"></span>Checkpoint 1 實證
@@ -811,6 +814,9 @@
       </details>
       <div class="rendered-md">
 <h1 id="checkpoint-4exp-5-611-r-1">Checkpoint 4｜Exp 5 實體機 <code>6+1+1</code> 隔離補測與 <code>r &gt; 1</code> 降速根因分析<a class="headerlink" href="#checkpoint-4exp-5-611-r-1" title="Permanent link">#</a></h1>
+<blockquote>
+<p>後續已補齊純 BIP 實機對照，以及 RD 放置策略的 llama.cpp 實機與 KVM 批次。 <a href="checkpoint6.html">純 BIP</a> · <a href="design0008.html#rd-experiments">RD 對照</a></p>
+</blockquote>
 <ul>
 <li><strong>分析對象</strong>：<a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv" target="_blank" rel="noopener noreferrer">bm_mixed_clean_v1/runs.csv</a>（60 筆全數 <code>status=ok</code>、零 OOM），對照首輪實體機 <a href="/view?path=/home/c8763yee/dynamic-reclaim/results/exp5_llamacpp/bm_main_v1/runs.csv" target="_blank" rel="noopener noreferrer">bm_main_v1/runs.csv</a>（50 筆）。</li>
 <li><strong>硬體與軟體配置</strong>：實體機 8 核心（<code>nosmt</code>）、Kingston KC3000 PCIe 4.0 ×4 NVMe（<code>read_ahead_kb=128</code>、<code>max_sectors_kb=128</code>）、2 GiB NVMe swapfile（<code>zswap=N</code>）；推論模型為 <code>Qwen3-8B Q8_0</code>（<code>8,709,518,880 bytes = 8.111 GiB</code>），使用 <code>llama-bench</code>（<code>-p 0 -n 32 -r 3 -t 6 -ngl 0 -lm mmap --repack 0</code>）。</li>
@@ -1514,6 +1520,8 @@
 </table></div>
       </div>
       <pre class="raw-md" hidden><code># Checkpoint 4｜Exp 5 實體機 `6+1+1` 隔離補測與 `r &gt; 1` 降速根因分析
+
+&gt; 後續已補齊純 BIP 實機對照，以及 RD 放置策略的 llama.cpp 實機與 KVM 批次。 [純 BIP](CHECKPOINT6_BAREMETAL_EXP1TO5.md) · [RD 對照](../docs/DESIGN_0008.md#rd-experiments)
 
 - **分析對象**：[bm_mixed_clean_v1/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp5_llamacpp/bm_mixed_clean_v1/runs.csv)（60 筆全數 `status=ok`、零 OOM），對照首輪實體機 [bm_main_v1/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp5_llamacpp/bm_main_v1/runs.csv)（50 筆）。
 - **硬體與軟體配置**：實體機 8 核心（`nosmt`）、Kingston KC3000 PCIe 4.0 ×4 NVMe（`read_ahead_kb=128`、`max_sectors_kb=128`）、2 GiB NVMe swapfile（`zswap=N`）；推論模型為 `Qwen3-8B Q8_0`（`8,709,518,880 bytes = 8.111 GiB`），使用 `llama-bench`（`-p 0 -n 32 -r 3 -t 6 -ngl 0 -lm mmap --repack 0`）。

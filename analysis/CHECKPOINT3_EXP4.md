@@ -1,6 +1,8 @@
 # Checkpoint 3｜支柱三 `0008`（`anon_guard`）根因剖析、Stage 3 正交消融與對抗式回歸評估
 
-**結論與判決：`0008` v1 證實了「世代感知保護與高 `swappiness` 抑制」確實可行（`split_0006_p3` 於 `sw=150` 寫下 `613×` 超加性協同並通過 7/8 組 Oracle 雙 90% 門檻），但距離「獨立解決 `0006_p3 @ r ≤ 1.25` 與 `split_0006_p3 @ r=2.0`」仍有距離；建議先收斂為 `0008` v2（修正 `!recent` 漏計與 `inactive_anon` 時間窗）再進入真實世界 `llama.cpp` 驗證。**
+> 本報告評估 `0008` v1 KVM 批次。凍結版的實機消融與併發壓測已完成。 [Checkpoint 6](CHECKPOINT6_BAREMETAL_EXP1TO5.md) · [Checkpoint 7](CHECKPOINT7_N3_LOCKDEP_RT.md)
+
+**結論與判決：`0008` v1 證實了「世代感知保護與高 `swappiness` 抑制」確實可行（`split_0006_p3` 於 `sw=150` 寫下 `613×` 超加性協同並通過 6/8 組 Oracle 雙 90% 門檻），但距離「獨立解決 `0006_p3 @ r ≤ 1.25` 與 `split_0006_p3 @ r=2.0`」仍有距離；建議先收斂為 `0008` v2（修正 `!recent` 漏計與 `inactive_anon` 時間窗）再進入真實世界 `llama.cpp` 驗證。**
 
 本報告彙整三份第一手實證：冒煙測試世代剖析（8 筆，[smoke/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/smoke/runs.csv)）、Stage 3 2×2 正交消融與補充 Oracle 矩陣（175 筆，每格 `n=5`，[stage3/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/stage3/runs.csv)），以及 4 項對抗式審查回歸測試（5 子案 × 4 模式 × 3 種子，共 60 筆，[regress/runs.csv](file:///home/c8763yee/dynamic-reclaim/results/exp4_pillar3/regress/runs.csv)）。所有測試於 Linux `6.17-p3` 與對照核心 `6.17-base` 循序執行，零核心錯誤（`fault=none`）、零 OOM（`oom_events=0`）。完整 JSON 與表格產物見 [exp4_report.md](file:///home/c8763yee/dynamic-reclaim/analysis/exp4_report.md) 與 [exp4_report.json](file:///home/c8763yee/dynamic-reclaim/analysis/exp4_report.json)。
 
@@ -57,7 +59,7 @@
 
 ### 正交消融關鍵發現
 
-1. **`sw=150` 展現顯著的 2×2 超加性協同效應（+41.46M interaction）**：在高換出權重 `sw=150` 下，單靠 `0006`（`27.3k`）、單靠 `split_0006`（`67.8k`）或單靠 `0006_p3`（`30.6k`）三者**全數崩潰**且 `pswpout` 達 `23.4 萬–23.9 萬` 頁；唯有 `split_0006_p3` 結合 BIP 與 `anon_guard` 後，將匿名吞吐量一舉拉回 **`41.53M accesses/s`（`101.66%` Oracle）**、檔案維持 **`114.75%` Oracle**、5/5 全過且 `pswpout` 暴降至 **`28` 頁**（與 `split_0006` 相比恢復 `613×`）。整體而言，`split_0006_p3` 在全部 8 個 `(r, sw)` 格點中通過 **7/8** 格（含 `r=1.25, sw=60` 單次通過率從 `3/5` 提升至 `4/5`、`sw=30` 從 `4/5` 提升至 `5/5`）。
+1. **`sw=150` 展現顯著的 2×2 超加性協同效應（+41.46M interaction）**：在高換出權重 `sw=150` 下，單靠 `0006`（`27.3k`）、單靠 `split_0006`（`67.8k`）或單靠 `0006_p3`（`30.6k`）三者**全數崩潰**且 `pswpout` 達 `23.4 萬–23.9 萬` 頁；唯有 `split_0006_p3` 結合 BIP 與 `anon_guard` 後，將匿名吞吐量一舉拉回 **`41.53M accesses/s`（`101.66%` Oracle）**、檔案維持 **`114.75%` Oracle**、5/5 全過且 `pswpout` 暴降至 **`28` 頁**（與 `split_0006` 相比恢復 `613×`）。整體而言，`split_0006_p3` 在全部 8 個 `(r, sw)` 格點中通過 **6/8** 格（含 `r=1.25, sw=60` 單次通過率從 `3/5` 提升至 `4/5`、`sw=30` 從 `4/5` 提升至 `5/5`）。
 2. **`0006_p3` 在過渡區間（`r=1.5` 與 `sw=30`）明顯收斂並消除尾端崩落**：
    - 於 `r=1.5, sw=60`，`0006` 仍出現低谷（最小值僅 `946.7k`，中位數 `30.29M` / `66.5%`）；開啟 `anon_guard` 後，`0006_p3` 5/5 筆全數維持高模式穩定（中位數 `39.35M`、**最小值 `30.79M`**，提升 `32.5×`）。
    - 於 `sw=30, r=1.25`，`0006_p3` 把中位數從 `36.1k` 救回 **`35.06M`（`972×`，`pswpout` 下降 `88.9%`）**；於 `r=1.5`，`split_0006_p3` 把 `split_0006` 從 `77.1k` 拉回 **`32.92M`（`427×`）**（不過仍有 1 筆雙模低值 `43.1k`）。
@@ -84,7 +86,7 @@
 ## 四、Checkpoint 3 工程判決與 `0008` v2 修正建議
 
 1. **對 `0008` v1 的總體評估**：
-   - `0008` v1 已證明**不需硬性配額（`memory.min`）、只藉由多世代冷餘裕與換入壓力縮放 `sp->gain`**，即可在不觸發 OOM、不鎖死冷匿名頁的前提下，讓 `split_0006_p3` 在 `7/8` 格點同時達標 `90%` Oracle（並將 `sw=150` 救回 `613×`），也讓 `0006_p3` 在過渡點與相變恢復展現正確行為。
+   - `0008` v1 已證明**不需硬性配額（`memory.min`）、只藉由多世代冷餘裕與換入壓力縮放 `sp->gain`**，即可在不觸發 OOM、不鎖死冷匿名頁的前提下，讓 `split_0006_p3` 在 `6/8` 格點同時達標 `90%` Oracle（並將 `sw=150` 救回 `613×`），也讓 `0006_p3` 在過渡點與相變恢復展現正確行為。
    - 但現階段尚不足以進入耗時的真實世界 `llama.cpp` 驗證，因為實驗明確暴露了三個同源缺口：**`0006_p3` 在 `r ≤ 1.25` 仍崩、`split_0006_p3` 在 `r=2.0` 仍崩，以及 `160 MiB` 大熱工作集跌破 `128 MiB`**。
 2. **`0008` v2 最小化修正方向（皆直接源自本輪實證）**：
    - **修正 1（解決 `!recent` 丟棄 `88%` 匿名重讀）**：既然已證實 `swap-in` 的同步阻塞會使多數熱匿名換入落在 `MAX_NR_GENS = 4` 視窗外、無法計入 `sp->refaulted`，`0008` 的短期壓力煞車不應只依賴 `sp->refaulted >= sp->total / 16`，而應結合**真實 `pswpin` / `WORKINGSET_REFAULT_ANON` 時間窗計數**（或降低對 `recent` refault 占比的依賴），使崩潰發生後不被快老化檔案流遮蔽。

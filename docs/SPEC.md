@@ -1,13 +1,13 @@
 # Shared Experiment & Analysis Contract (`dynamic-reclaim`)
 
-This specification defines the exact data schemas, measurement isolation rules, and pre-committed falsification gates shared between the execution/benchmark side (`tools/`, `exp1_steady/`, `exp2_pid_diag/`, `exp3_oracle/`) and the analysis side (`analysis/`).
+This specification records the shared microbenchmark contract and the original Exp 1–3 falsification gates. See [the architecture](ARCHITECTURE.md) for the full experiment inventory. Each gate applies to its original batch and protocol.
 
 ## 1. Repository & Read-Only Rules
 - `/home/c8763yee/graduate-project/` and all pre-existing `/var/tmp/*` kernel trees/images are **read-only**.
 - All new tools, harnesses, patches, analysis scripts, and outputs reside under `/home/c8763yee/dynamic-reclaim/`.
 - **Serial KVM Rule**: Only **one** `qemu-system-x86_64` instance may run at any time on the host.
 
-## 2. Common Guest & Workload Environment
+## 2. Common Microbenchmark Guest & Workload Environment
 - QEMU/KVM guest: `-enable-kvm -cpu host -smp 16 -m 6G -nographic -no-reboot -nic none`
 - Storage: `ext4` data disk (`/dev/vdb`, `cache=none,aio=native`, `read_ahead_kb=128`), `1 GiB` swap partition (`/dev/vdd`, `cache=none`).
 - Default cgroup v2 limits (unless overridden by Exp 3):
@@ -23,7 +23,7 @@ This specification defines the exact data schemas, measurement isolation rules, 
   - Both workers run concurrently for `prewarm_s` seconds (`[t_ready, t_mark]`).
   - At `t_mark` (`prewarm_s` seconds after both workers are active):
     1. Coordinator sends `MARK\n` to `zipf_anon_steady` (which atomically records `# mark <monotonic_s> <total_accesses>`) and `MARK\n` to `loopread_steady` (which records `# mark <monotonic_s> <bytes> <cg_read_bytes> <passes>` and starts `measure` phase tracking).
-    2. Coordinator immediately takes cgroup `measure_start` snapshots (`memory.stat`, `memory.events`, `cpu.stat`, `io.stat`, `memory.pressure`, `/sys/kernel/debug/lru_gen_full`, and optional `pid_diag_stats` / `refault_dist_stats`).
+    2. Coordinator immediately takes cgroup `measure_start` snapshots (`memory.stat`, `memory.events`, `cpu.stat`, `io.stat`, `memory.pressure`, `/sys/kernel/debug/lru_gen_full`, and optional `pid_diag_stats`, `anon_guard_stats`, `bip_stats`, plus `/sys/kernel/debug/lru_gen_refault_dist` with fallback to legacy sysfs `refault_dist_stats`).
   - Both workers continue running for `measure_s` seconds (`[t_mark, t_stop]`), after which coordinator takes `measure_end` snapshots and cleanly stops both workers.
   - **Strict Requirement**: Every delta column in `runs.csv` (`file_mib_s`, `file_passes`, `measured_cg_read_bytes`, `anon_accesses_s`, `anon_total_accesses`, `workingset_*`, `pswpin`, `pswpout`, `pgscan`, `pgsteal`, `psi_*`, `sys_us`, `user_us`, `aging_steps_node0`) MUST reflect **strictly `[measure_start, measure_end]`**, uncontaminated by the prewarm window.
   - Verify `abs((measure_start_ts - prewarm_done_ts)) <= 0.100s` (or record exact `mark_skew_ms` in `timeseries.csv` / `meta.json`).
@@ -45,8 +45,9 @@ run_id,kernel_label,kernel_release,kernel_sha256,swappiness,observer,prewarm_s,m
 ### Experiment 2 (`results/exp2_pid_diag/<batch>/runs.csv`)
 All Experiment 1 columns PLUS:
 ```text
-recheck_shadow,pid_ignore_file_type_ctrl,type_pick_anon,type_pick_file,scan_actual_anon,scan_actual_file,fallback_anon_to_file,fallback_file_to_anon,anon_min_gens_skip,file_min_gens_skip,aging_runs,isolated_anon_pages,isolated_file_pages,r_file_pid,r_anon_pid
+recheck_shadow,pid_ignore_file_type_ctrl,pid_ignore_anon_type_ctrl,type_pick_anon,type_pick_file,scan_actual_anon,scan_actual_file,fallback_anon_to_file,fallback_file_to_anon,anon_min_gens_skip,file_min_gens_skip,aging_runs,isolated_anon_pages,isolated_file_pages,r_file_pid,r_anon_pid,isolated_anon_pages_from_fallback_file_to_anon,r_file_pid_cmp,pid_samples,pid_short_circuit_picks,pgscan_kswapd
 ```
+- The historical KVM `stage2` CSV predates the `pid_ignore_anon_type_ctrl` column. Preserve its header when reading that batch.
 - `r_file_pid` and `r_anon_pid`: effective refault-to-total ratios seen by `get_type_to_scan()` (accumulated numerator/denominator or snapshot ratio).
 
 ### Experiment 3 (`results/exp3_oracle/<batch>/runs.csv`)
@@ -78,3 +79,12 @@ Metrics:
 ### Experiment 3 Gate (Capacity Cliff & Oracle Headroom)
 - If under `oracle_64m` (`memory.min=64M`) `file_mib_s` increases > 10% (or `cg_read_bytes_per_pass` drops substantially) as file allocation grows within reclaimable headroom → reject zero-marginal-benefit cliff premise.
 - If `default`/`0006` or `split_0006` already achieves ≥ 90% of `oracle_64m` on both anon and file → no complex Pillar 3 estimator needed.
+
+## 6. Later Experiment Runners and Schemas
+
+- Exp 4 Stage 3 adds `bip_split` and `anon_guard` to the common microbenchmark columns plus the Exp 3 extra columns. The [Stage 3 runner](../exp4_pillar3/bench_p3.py), [adversarial regressions](../exp4_pillar3/regress_cases.py) and [LRU-friendly cases](../exp4_pillar3/lru_friendly_cases.py) define their respective headers.
+- Converged RD v1.1 verification spans both frozen `6.17-rd-v1.1` (`kvm_nonvidia_*`: 359 runs across Exp 4 Stage 3, LRU-friendly, Regress, Exp 5 llama.cpp, Exp 6 Redis; summary in [kvm_nonvidia_summary.txt](../results/kvm_nonvidia_summary.txt)) and the clean 4-patch refactor `6.17-rd-v1.1-clean` ([patches/0001..0004](../patches/README.md), `kvm_rd_v1.1_clean_*`: 67 runs; verification summary in [kvm_rd_v1.1_clean_verify.txt](../results/kvm_rd_v1.1_clean_verify.txt)).
+- Exp 5 uses the [llama.cpp KVM runner](../exp5_llamacpp/run_llama_vm.sh) and its [benchmark schema](../exp5_llamacpp/bench_llama.py). The guest has 10 GiB of RAM and defaults to 16 vCPU.
+- Exp 6 uses the [Redis KVM runner](../exp6_ycsb_redis/run_redis_vm.sh) with 8 GiB of RAM and 8 vCPU by default. The [Exp 6 benchmark schema](../exp6_ycsb_redis/bench_ycsb_redis.py) also covers the bare-metal LevelDB workloads.
+- The [bare-metal runner](../exp5_llamacpp/run_baremetal.sh) defines the `exp1to5`, `mixed_clean`, `ycsb_redis`, `rd_full`, `rd_v2_full` and `rd_compare` profiles (with `exp5-ssh-lockout.service` optionally isolating active experimental phases strictly at the OpenSSH layer). Batch CSVs carry the kernel label, release, SHA-256 and experiment settings. Use [KERNELS.md](KERNELS.md) to distinguish builds sharing a label or release.
+- [Exp 7](../exp7_moe_access/README.md) records phase, address, access-sample, routing and memory-residency data. Its host collectors use workload-specific tables and denominators.

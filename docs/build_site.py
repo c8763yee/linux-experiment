@@ -23,35 +23,42 @@ PAGES = [
         "id": "outline",
         "label": "論文大綱",
         "badge": "最新架構",
-        "sub": "docs/THESIS_OUTLINE.md · 2026-12-09 完整故事線、Exp1–Exp6 實體機全套實證與核實版",
+        "sub": "docs/THESIS_OUTLINE.md · 2026-12-15 · Refault Distance 自適應插入（RD v1.1）與重構無退化驗證",
         "path": ROOT / "docs" / "THESIS_OUTLINE.md",
     },
     {
         "id": "proposal",
         "label": "論文企劃書",
         "badge": "研究企劃",
-        "sub": "docs/THESIS_PROPOSAL.md · Checkpoint 2 通用易讀版",
+        "sub": "docs/THESIS_PROPOSAL.md · 三支柱 RD v1.1 收斂架構與實驗里程碑",
         "path": ROOT / "docs" / "THESIS_PROPOSAL.md",
+    },
+    {
+        "id": "related_work",
+        "label": "相關研究",
+        "badge": "文獻比較",
+        "sub": "docs/RELATED_WORK.md · 正式論文 Related Work 與上游 MGLRU-FG / MGLRU-FGRD 對照",
+        "path": ROOT / "docs" / "RELATED_WORK.md",
     },
     {
         "id": "charts",
         "label": "效能圖表",
         "badge": "實證圖表",
-        "sub": "由 results/**/runs.csv 自動繪製 · Exp 1–Exp 6 實體機完整效能比較圖表（可下載 SVG）",
+        "sub": "由 results/**/runs.csv 自動繪製 · Exp 1–6 的實機比較與 Exp 4 KVM 版本演進（可下載 SVG）",
         "path": None,
     },
     {
         "id": "architecture",
         "label": "系統架構設計",
         "badge": "系統架構",
-        "sub": "docs/ARCHITECTURE.md · 通用控制流程與三階段實驗架構",
+        "sub": "docs/ARCHITECTURE.md · RD v1.1 四補丁控制架構與 Exp 1–7 實驗驗證",
         "path": ROOT / "docs" / "ARCHITECTURE.md",
     },
     {
         "id": "design0008",
-        "label": "支柱三設計",
-        "badge": "核心設計",
-        "sub": "docs/DESIGN_0008.md · 控制層匿名保護與放置層老化解鎖之演進與併發不變數",
+        "label": "核心機制設計",
+        "badge": "RD v1.1 設計",
+        "sub": "docs/DESIGN_0008.md · 36-bit RD Token、from_head 夾緊、onset_seq 與 anon_guard 併發規格",
         "path": ROOT / "docs" / "DESIGN_0008.md",
     },
     {
@@ -100,7 +107,7 @@ PAGES = [
         "id": "checkpoint7",
         "label": "Checkpoint 7 實證",
         "badge": "N3 併發驗證",
-        "sub": "analysis/CHECKPOINT7_N3_LOCKDEP_RT.md · KVM lockdep ＋ PREEMPT_RT 24 筆零警告驗證",
+        "sub": "analysis/CHECKPOINT7_N3_LOCKDEP_RT.md · KVM lockdep ＋ PREEMPT_RT 驗證（凍結版 24 筆 ＋ RD v1.1 32 筆，零警告）",
         "path": ROOT / "analysis" / "CHECKPOINT7_N3_LOCKDEP_RT.md",
     },
 ]
@@ -217,7 +224,7 @@ def render_charts_gallery(page: dict, charts: list[dict]) -> dict:
     cards_html = "\n".join(render_chart_card(c) for c in charts)
     body_html = (
         f'<h1>Exp 1–Exp 6 實證效能比較圖表總覽</h1>\n'
-        f'<p>以下 {len(charts)} 張向量圖表皆由本機 <code>results/**/runs.csv</code> 直接彙整中位數與完整 <code>min–max</code> 範圍自動繪製，支援淺色／深色主題切換與單獨下載 SVG。</p>\n'
+        f'<p>以下 {len(charts)} 張向量圖表由本機 <code>results/**/runs.csv</code> 彙整，包含實體機比較與 Exp 4 的 KVM 版本演進，支援淺色／深色主題切換與單獨下載 SVG。</p>\n'
         f'<p>判讀方向：所有吞吐量、推論速率（<code>tok/s</code>、<code>ops/s</code>、<code>M/s</code>）、<code>% of Oracle</code>、相對基準變化（<code>%</code>）與熱工作集常駐量皆為 <strong>↑ higher is better（越高越好）</strong>；主要缺頁（<code>maj</code>）、換入次數（<code>pswpin</code>）、延遲（<code>p99</code>）與磁碟／交換讀取量則為 <strong>↓ lower is better（越低越好）</strong>。</p>\n'
         f'<div class="charts-grid">\n{cards_html}\n</div>'
     )
@@ -710,7 +717,7 @@ def build_html(pages_data: list[dict], active_page: dict) -> str:
         <div class="meta-line">
           <span>專案：<code>dynamic-reclaim</code></span>
           <span>·</span>
-          <span>2026-12-06（各分頁獨立 HTML 版）</span>
+          <span>2026-12-12（各分頁獨立 HTML 版）</span>
         </div>
       </div>
       <div class="controls" aria-label="閱讀設定">
