@@ -11,3 +11,10 @@ tools/zipf_anon_steady
 tools/zipf_file_steady
 tools/loopread_steady
 .tmp/
+results/**/raw/
+docs/thesis/**/*.aux
+docs/thesis/**/*.blg
+docs/thesis/**/*.lof
+docs/thesis/**/*.lot
+docs/thesis/**/*.out
+docs/thesis/**/*.toc
