@@ -1,0 +1,455 @@
+mm: mglru: add PID type-controller diagnostics (v2)
+
+Diagnostic patch for Experiment 2 (not for upstream). On top of 0001..0006,
+add five files to /sys/kernel/mm/lru_gen/:
+
+recheck_shadow (rw, default 1): 0 skips the 0006 excess-triggered
+mem_cgroup_flush_stats() recheck in count_shadow_nodes(), i.e. the base
+behaviour; 1 keeps 0006.
+
+pid_ignore_file_type_ctrl (rw, default 0): 1 zeroes the file pv.refaulted
+only for the anon-vs-file comparison in get_type_to_scan(). Tier
+selection, WORKINGSET_REFAULT_FILE and folio refs/workingset are untouched.
+A zero pv.refaulted takes the pv->refaulted < MIN_LRU_BATCH
+short-circuit of positive_ctrl_err(), so get_type_to_scan() then always
+picks file (for 1 < swappiness < 200) and every anon page is isolated
+through the file-to-anon fallback.
+
+pid_ignore_anon_type_ctrl (rw, default 0): the anon mirror; 1 zeroes the
+anon sp.refaulted only for the same comparison, after
+pid_ignore_file_type_ctrl. Unless the compared pv.refaulted is below
+MIN_LRU_BATCH, positive_ctrl_err() then picks file only when
+pv.refaulted * (sp.total + MIN_LRU_BATCH) * sp.gain <= pv.total * pv.gain.
+
+pid_diag_enabled (rw, default 0): 1 records the events below. While 0,
+each hook is a static branch that is never taken, so the hot paths pay
+nothing and no event reaches the counters or bpftrace.
+
+pid_diag_stats (ro): global sums of per-CPU counters, "name value" per
+line; they are never reset, so take deltas of two reads:
+- type_pick_{anon,file}: get_type_to_scan() result, per isolate_folios()
+- scan_actual_{anon,file}: type for which isolate_folios() returned > 0
+  (it may have isolated 0 pages when the batch ran out)
+- fallback_{anon_to_file,file_to_anon}: first pick scanned 0, so the
+  other type was tried
+- {anon,file}_min_gens_skip: scan_folios() returned 0 at MIN_NR_GENS
+- aging_runs: try_to_inc_max_seq() succeeded
+- isolated_{anon,file}_pages: pages isolated by scan_folios()
+- isolated_anon_pages_from_fallback_file_to_anon: of those, after a
+  file-to-anon fallback
+- pid_samples: get_type_to_scan() comparisons (only for swappiness in
+  (MIN_SWAPPINESS + 1, MAX_SWAPPINESS))
+- pid_{anon,file}_{refaulted,total}_sum: sums of the compared ctrl_pos
+  values; file and anon refaulted before pid_ignore_{file,anon}_type_ctrl
+- pid_file_refaulted_cmp_sum: file refaulted actually compared
+- pid_short_circuit_picks: comparisons whose compared file refaulted is
+  < MIN_LRU_BATCH, i.e. file picked without a ratio test
+
+r_file = pid_file_refaulted_sum / pid_file_total_sum, and likewise r_anon,
+are call-weighted averages of what get_type_to_scan() saw. File is picked
+when r_file * swappiness <= r_anon * (200 - swappiness), up to the +1 and
++MIN_LRU_BATCH terms.
+
+Every counter goes through the global noinline __noclone
+lru_gen_pid_diag_event(lruvec, event, val) so bpftrace can attach to it;
+event ids are enum lru_gen_pid_diag in mm/vmscan.c. scan_folios() gains a
+fallback argument (single caller).
+
+Changes in v2:
+- pid_diag_stats is read-only; the racy reset on write is gone.
+- Gate every event on the lru_gen_pid_diag_key static key, toggled by
+  pid_diag_enabled under a mutex.
+- static_assert() the size of lru_gen_pid_diag_names[] and the
+  *_ANON + LRU_GEN_FILE == *_FILE layout of the per-type event pairs.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+---
+ mm/internal.h   |   3 +
+ mm/vmscan.c     | 255 ++++++++++++++++++++++++++++++++++++++++++++++++++++++--
+ mm/workingset.c |   6 +-
+ 3 files changed, 256 insertions(+), 8 deletions(-)
+
+diff --git a/mm/internal.h b/mm/internal.h
+index ee9de396f77d..bac3e7a3774e 100644
+--- a/mm/internal.h
++++ b/mm/internal.h
+@@ -1614,6 +1614,7 @@ static inline void shrinker_debugfs_remove(struct dentry *debugfs_entry,
+ /* Only track the nodes of mappings with shadow entries */
+ void workingset_update_node(struct xa_node *node);
+ extern struct list_lru shadow_nodes;
++extern bool workingset_recheck_shadow;
+ #define mapping_set_update(xas, mapping) do {			\
+ 	if (!dax_mapping(mapping) && !shmem_mapping(mapping)) {	\
+ 		xas_set_update(xas, workingset_update_node);	\
+@@ -1692,6 +1693,8 @@ DECLARE_STATIC_KEY_FALSE(lru_gen_bip_duel_key);
+ DECLARE_STATIC_KEY_FALSE(lru_gen_bip_pt_key);	/* bip_mode != off && bip_mmap == on */
+ extern bool lru_gen_bip_after_on;	/* effective: bip_mode != off && bip_where == after_read */
+ extern bool lru_gen_bip_fb_on;		/* effective: bip_mode != off && bip_fallback == on */
++/* PID diagnostics hook (bpftrace), event ids: enum lru_gen_pid_diag in mm/vmscan.c */
++void lru_gen_pid_diag_event(struct lruvec *lruvec, int event, unsigned long val);
+ 
+ /* Hash of a page cache folio. Only the mapping pointer value is used, never dereferenced. */
+ static inline unsigned long lru_gen_bip_mapping(struct folio *folio)
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+index b3539592d1df..fb30e378b770 100644
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -3289,6 +3289,93 @@ static bool positive_ctrl_err(struct ctrl_pos *sp, struct ctrl_pos *pv)
+ 	       (sp->refaulted + 1) * pv->total * pv->gain;
+ }
+ 
++/*
++ * Diagnostics of the anon/file type choice (lru_gen/pid_diag_stats). The *_ANON
++ * and *_FILE ids of a pair are indexed by LRU_GEN_ANON/LRU_GEN_FILE; the ids are
++ * the event argument of lru_gen_pid_diag_event().
++ */
++enum lru_gen_pid_diag {
++	PID_DIAG_PICK_ANON,		/* get_type_to_scan() result */
++	PID_DIAG_PICK_FILE,
++	PID_DIAG_SCAN_ANON,		/* isolate_folios() returned scanned > 0 */
++	PID_DIAG_SCAN_FILE,
++	PID_DIAG_FB_ANON_TO_FILE,	/* first pick scanned 0, tried the other type */
++	PID_DIAG_FB_FILE_TO_ANON,
++	PID_DIAG_ANON_MIN_GENS,		/* scan_folios() at MIN_NR_GENS */
++	PID_DIAG_FILE_MIN_GENS,
++	PID_DIAG_AGING,			/* try_to_inc_max_seq() succeeded */
++	PID_DIAG_ISO_ANON,		/* pages isolated by scan_folios() */
++	PID_DIAG_ISO_FILE,
++	PID_DIAG_ISO_ANON_FB,		/* of ISO_ANON, after FB_FILE_TO_ANON */
++	PID_DIAG_SAMPLES,		/* get_type_to_scan() comparisons */
++	PID_DIAG_ANON_REF,		/* sums of the compared ctrl_pos values */
++	PID_DIAG_ANON_TOTAL,
++	PID_DIAG_FILE_REF,		/* before pid_ignore_file_type_ctrl */
++	PID_DIAG_FILE_TOTAL,
++	PID_DIAG_FILE_REF_CMP,		/* after pid_ignore_file_type_ctrl */
++	PID_DIAG_SHORT_CIRCUIT,		/* compared file refaulted < MIN_LRU_BATCH */
++	PID_DIAG_NR
++};
++
++/* the *_FILE id of a pair is the *_ANON id + LRU_GEN_FILE */
++static_assert(LRU_GEN_ANON == 0 && LRU_GEN_FILE == 1);
++static_assert(PID_DIAG_PICK_FILE == PID_DIAG_PICK_ANON + LRU_GEN_FILE);
++static_assert(PID_DIAG_SCAN_FILE == PID_DIAG_SCAN_ANON + LRU_GEN_FILE);
++static_assert(PID_DIAG_FB_FILE_TO_ANON == PID_DIAG_FB_ANON_TO_FILE + LRU_GEN_FILE);
++static_assert(PID_DIAG_FILE_MIN_GENS == PID_DIAG_ANON_MIN_GENS + LRU_GEN_FILE);
++static_assert(PID_DIAG_ISO_FILE == PID_DIAG_ISO_ANON + LRU_GEN_FILE);
++
++static const char * const lru_gen_pid_diag_names[] = {
++	[PID_DIAG_PICK_ANON]		= "type_pick_anon",
++	[PID_DIAG_PICK_FILE]		= "type_pick_file",
++	[PID_DIAG_SCAN_ANON]		= "scan_actual_anon",
++	[PID_DIAG_SCAN_FILE]		= "scan_actual_file",
++	[PID_DIAG_FB_ANON_TO_FILE]	= "fallback_anon_to_file",
++	[PID_DIAG_FB_FILE_TO_ANON]	= "fallback_file_to_anon",
++	[PID_DIAG_ANON_MIN_GENS]	= "anon_min_gens_skip",
++	[PID_DIAG_FILE_MIN_GENS]	= "file_min_gens_skip",
++	[PID_DIAG_AGING]		= "aging_runs",
++	[PID_DIAG_ISO_ANON]		= "isolated_anon_pages",
++	[PID_DIAG_ISO_FILE]		= "isolated_file_pages",
++	[PID_DIAG_ISO_ANON_FB]		= "isolated_anon_pages_from_fallback_file_to_anon",
++	[PID_DIAG_SAMPLES]		= "pid_samples",
++	[PID_DIAG_ANON_REF]		= "pid_anon_refaulted_sum",
++	[PID_DIAG_ANON_TOTAL]		= "pid_anon_total_sum",
++	[PID_DIAG_FILE_REF]		= "pid_file_refaulted_sum",
++	[PID_DIAG_FILE_TOTAL]		= "pid_file_total_sum",
++	[PID_DIAG_FILE_REF_CMP]		= "pid_file_refaulted_cmp_sum",
++	[PID_DIAG_SHORT_CIRCUIT]	= "pid_short_circuit_picks",
++};
++static_assert(ARRAY_SIZE(lru_gen_pid_diag_names) == PID_DIAG_NR);
++
++struct lru_gen_pid_diag_stats {
++	unsigned long v[PID_DIAG_NR];
++};
++
++static DEFINE_PER_CPU(struct lru_gen_pid_diag_stats, lru_gen_pid_diag_stats);
++
++/* lru_gen/pid_ignore_file_type_ctrl: hide file refaults from get_type_to_scan() */
++static bool lru_gen_pid_ignore_file __read_mostly;
++
++/* lru_gen/pid_ignore_anon_type_ctrl: hide anon refaults from get_type_to_scan() */
++static bool lru_gen_pid_ignore_anon __read_mostly;
++
++/* lru_gen/pid_diag_enabled: no event is recorded or traced while off */
++static DEFINE_STATIC_KEY_FALSE(lru_gen_pid_diag_key);
++static DEFINE_MUTEX(lru_gen_pid_diag_mutex);
++
++/* not inlined or cloned so that bpftrace can attach to every event */
++noinline __noclone void lru_gen_pid_diag_event(struct lruvec *lruvec, int event, unsigned long val)
++{
++	this_cpu_add(lru_gen_pid_diag_stats.v[event], val);
++}
++
++static __always_inline void lru_gen_pid_diag(struct lruvec *lruvec, int event, unsigned long val)
++{
++	if (static_branch_unlikely(&lru_gen_pid_diag_key))
++		lru_gen_pid_diag_event(lruvec, event, val);
++}
++
+ /******************************************************************************
+  *                          the aging
+  ******************************************************************************/
+@@ -4095,8 +4182,10 @@ static bool try_to_inc_max_seq(struct lruvec *lruvec, unsigned long seq,
+ 
+ 	VM_WARN_ON_ONCE(seq > READ_ONCE(lrugen->max_seq));
+ 
+-	if (!mm_state)
+-		return inc_max_seq(lruvec, seq, swappiness);
++	if (!mm_state) {
++		success = inc_max_seq(lruvec, seq, swappiness);
++		goto out;
++	}
+ 
+ 	/* see the comment in iterate_mm_list() */
+ 	if (seq <= READ_ONCE(mm_state->seq))
+@@ -4134,6 +4223,9 @@ done:
+ 		success = inc_max_seq(lruvec, seq, swappiness);
+ 		WARN_ON_ONCE(!success);
+ 	}
++out:
++	if (success)
++		lru_gen_pid_diag(lruvec, PID_DIAG_AGING, 1);
+ 
+ 	return success;
+ }
+@@ -4605,7 +4697,7 @@ static bool isolate_folio(struct lruvec *lruvec, struct folio *folio, struct sca
+ 
+ static int scan_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
+ 		       struct scan_control *sc, int type, int tier,
+-		       struct list_head *list)
++		       bool fallback, struct list_head *list)
+ {
+ 	int i;
+ 	int gen;
+@@ -4620,8 +4712,10 @@ static int scan_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
+ 
+ 	VM_WARN_ON_ONCE(!list_empty(list));
+ 
+-	if (get_nr_gens(lruvec, type) == MIN_NR_GENS)
++	if (get_nr_gens(lruvec, type) == MIN_NR_GENS) {
++		lru_gen_pid_diag(lruvec, PID_DIAG_ANON_MIN_GENS + type, 1);
+ 		return 0;
++	}
+ 
+ 	gen = lru_gen_from_seq(lrugen->min_seq[type]);
+ 
+@@ -4679,6 +4773,9 @@ static int scan_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
+ 				type ? LRU_INACTIVE_FILE : LRU_INACTIVE_ANON);
+ 	if (type == LRU_GEN_FILE)
+ 		sc->nr.file_taken += isolated;
++	lru_gen_pid_diag(lruvec, PID_DIAG_ISO_ANON + type, isolated);
++	if (fallback && type == LRU_GEN_ANON)
++		lru_gen_pid_diag(lruvec, PID_DIAG_ISO_ANON_FB, isolated);
+ 	/*
+ 	 * There might not be eligible folios due to reclaim_idx. Check the
+ 	 * remaining to prevent livelock if it's not making progress.
+@@ -4722,6 +4819,21 @@ static int get_type_to_scan(struct lruvec *lruvec, int swappiness)
+ 	read_ctrl_pos(lruvec, LRU_GEN_ANON, MAX_NR_TIERS, swappiness, &sp);
+ 	read_ctrl_pos(lruvec, LRU_GEN_FILE, MAX_NR_TIERS, MAX_SWAPPINESS - swappiness, &pv);
+ 
++	lru_gen_pid_diag(lruvec, PID_DIAG_SAMPLES, 1);
++	lru_gen_pid_diag(lruvec, PID_DIAG_ANON_REF, sp.refaulted);
++	lru_gen_pid_diag(lruvec, PID_DIAG_ANON_TOTAL, sp.total);
++	lru_gen_pid_diag(lruvec, PID_DIAG_FILE_REF, pv.refaulted);
++	lru_gen_pid_diag(lruvec, PID_DIAG_FILE_TOTAL, pv.total);
++	/* affects only this anon/file choice, not tiers or refault accounting */
++	if (READ_ONCE(lru_gen_pid_ignore_file))
++		pv.refaulted = 0;
++	if (READ_ONCE(lru_gen_pid_ignore_anon))
++		sp.refaulted = 0;
++	lru_gen_pid_diag(lruvec, PID_DIAG_FILE_REF_CMP, pv.refaulted);
++	/* file is picked without comparing the ratios, see positive_ctrl_err() */
++	if (pv.refaulted < MIN_LRU_BATCH)
++		lru_gen_pid_diag(lruvec, PID_DIAG_SHORT_CIRCUIT, 1);
++
+ 	return positive_ctrl_err(&sp, &pv);
+ }
+ 
+@@ -4730,7 +4842,10 @@ static int isolate_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
+ 			  int *type_scanned, struct list_head *list)
+ {
+ 	int i;
+-	int type = get_type_to_scan(lruvec, swappiness);
++	int first = get_type_to_scan(lruvec, swappiness);
++	int type = first;
++
++	lru_gen_pid_diag(lruvec, PID_DIAG_PICK_ANON + first, 1);
+ 
+ 	for_each_evictable_type(i, swappiness) {
+ 		int scanned;
+@@ -4738,9 +4853,13 @@ static int isolate_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
+ 
+ 		*type_scanned = type;
+ 
+-		scanned = scan_folios(nr_to_scan, lruvec, sc, type, tier, list);
+-		if (scanned)
++		if (type != first)
++			lru_gen_pid_diag(lruvec, PID_DIAG_FB_ANON_TO_FILE + first, 1);
++		scanned = scan_folios(nr_to_scan, lruvec, sc, type, tier, type != first, list);
++		if (scanned) {
++			lru_gen_pid_diag(lruvec, PID_DIAG_SCAN_ANON + type, 1);
+ 			return scanned;
++		}
+ 
+ 		type = !type;
+ 	}
+@@ -6137,6 +6256,123 @@ static ssize_t refault_dist_stats_show(struct kobject *kobj,
+ static struct kobj_attribute lru_gen_refault_dist_stats_attr =
+ 	__ATTR_RO(refault_dist_stats);
+ 
++static ssize_t recheck_shadow_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%d\n", READ_ONCE(workingset_recheck_shadow));
++}
++
++static ssize_t recheck_shadow_store(struct kobject *kobj, struct kobj_attribute *attr,
++				    const char *buf, size_t len)
++{
++	bool on;
++
++	if (kstrtobool(buf, &on))
++		return -EINVAL;
++
++	WRITE_ONCE(workingset_recheck_shadow, on);
++
++	return len;
++}
++
++static struct kobj_attribute lru_gen_recheck_shadow_attr = __ATTR_RW(recheck_shadow);
++
++static ssize_t pid_ignore_file_type_ctrl_show(struct kobject *kobj,
++					      struct kobj_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%d\n", READ_ONCE(lru_gen_pid_ignore_file));
++}
++
++static ssize_t pid_ignore_file_type_ctrl_store(struct kobject *kobj,
++					       struct kobj_attribute *attr,
++					       const char *buf, size_t len)
++{
++	bool on;
++
++	if (kstrtobool(buf, &on))
++		return -EINVAL;
++
++	WRITE_ONCE(lru_gen_pid_ignore_file, on);
++
++	return len;
++}
++
++static struct kobj_attribute lru_gen_pid_ignore_file_type_ctrl_attr =
++	__ATTR_RW(pid_ignore_file_type_ctrl);
++
++static ssize_t pid_ignore_anon_type_ctrl_show(struct kobject *kobj,
++					      struct kobj_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%d\n", READ_ONCE(lru_gen_pid_ignore_anon));
++}
++
++static ssize_t pid_ignore_anon_type_ctrl_store(struct kobject *kobj,
++					       struct kobj_attribute *attr,
++					       const char *buf, size_t len)
++{
++	bool on;
++
++	if (kstrtobool(buf, &on))
++		return -EINVAL;
++
++	WRITE_ONCE(lru_gen_pid_ignore_anon, on);
++
++	return len;
++}
++
++static struct kobj_attribute lru_gen_pid_ignore_anon_type_ctrl_attr =
++	__ATTR_RW(pid_ignore_anon_type_ctrl);
++
++static ssize_t pid_diag_enabled_show(struct kobject *kobj, struct kobj_attribute *attr,
++				     char *buf)
++{
++	return sysfs_emit(buf, "%d\n", (int)static_branch_unlikely(&lru_gen_pid_diag_key));
++}
++
++static ssize_t pid_diag_enabled_store(struct kobject *kobj, struct kobj_attribute *attr,
++				      const char *buf, size_t len)
++{
++	bool on;
++
++	if (kstrtobool(buf, &on))
++		return -EINVAL;
++
++	mutex_lock(&lru_gen_pid_diag_mutex);
++	if (on)
++		static_branch_enable(&lru_gen_pid_diag_key);
++	else
++		static_branch_disable(&lru_gen_pid_diag_key);
++	mutex_unlock(&lru_gen_pid_diag_mutex);
++
++	return len;
++}
++
++static struct kobj_attribute lru_gen_pid_diag_enabled_attr = __ATTR_RW(pid_diag_enabled);
++
++/*
++ * Global sums of the per-CPU PID diagnostics, one "name value" line each.
++ * The counters are never reset; take deltas of two reads.
++ */
++static ssize_t pid_diag_stats_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
++{
++	int cpu, i;
++	ssize_t n = 0;
++	unsigned long sum[PID_DIAG_NR] = {};
++
++	for_each_possible_cpu(cpu) {
++		struct lru_gen_pid_diag_stats *st = per_cpu_ptr(&lru_gen_pid_diag_stats, cpu);
++
++		for (i = 0; i < PID_DIAG_NR; i++)
++			sum[i] += READ_ONCE(st->v[i]);
++	}
++
++	for (i = 0; i < PID_DIAG_NR; i++)
++		n += sysfs_emit_at(buf, n, "%s %lu\n", lru_gen_pid_diag_names[i], sum[i]);
++
++	return n;
++}
++
++static struct kobj_attribute lru_gen_pid_diag_stats_attr = __ATTR_RO(pid_diag_stats);
++
+ /******************************************************************************
+  *                          sysfs interface
+  ******************************************************************************/
+@@ -6220,6 +6456,11 @@ static struct attribute *lru_gen_attrs[] = {
+ 	&lru_gen_bip_eps_mmap_attr.attr,
+ 	&lru_gen_bip_stats_attr.attr,
+ 	&lru_gen_refault_dist_stats_attr.attr,
++	&lru_gen_recheck_shadow_attr.attr,
++	&lru_gen_pid_ignore_file_type_ctrl_attr.attr,
++	&lru_gen_pid_ignore_anon_type_ctrl_attr.attr,
++	&lru_gen_pid_diag_enabled_attr.attr,
++	&lru_gen_pid_diag_stats_attr.attr,
+ 	NULL
+ };
+ 
+diff --git a/mm/workingset.c b/mm/workingset.c
+index 25a82d9816fc..15eb71a7ece8 100644
+--- a/mm/workingset.c
++++ b/mm/workingset.c
+@@ -791,6 +791,9 @@ void workingset_update_node(struct xa_node *node)
+ 	}
+ }
+ 
++/* lru_gen/recheck_shadow: 0 skips the excess-triggered recheck below */
++bool workingset_recheck_shadow __read_mostly = true;
++
+ #ifdef CONFIG_MEMCG
+ static unsigned long shadow_lruvec_pages(struct lruvec *lruvec)
+ {
+@@ -850,7 +853,8 @@ static unsigned long count_shadow_nodes(struct shrinker *shrinker,
+ 		 * rstat flush. Recheck an apparent excess before discarding
+ 		 * refault history. The targeted flush itself is thresholded.
+ 		 */
+-		if (nodes > (pages >> (XA_CHUNK_SHIFT - 3))) {
++		if (READ_ONCE(workingset_recheck_shadow) &&
++		    nodes > (pages >> (XA_CHUNK_SHIFT - 3))) {
+ 			mem_cgroup_flush_stats(sc->memcg);
+ 			pages = shadow_lruvec_pages(lruvec);
+ 		}

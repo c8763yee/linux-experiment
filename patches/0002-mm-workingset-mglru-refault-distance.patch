@@ -1,0 +1,321 @@
+Subject: [PATCH 2/4] mm/workingset, mglru: per-lruvec eviction counter and debugfs refault distance
+
+Add a per-lruvec, per-type (anon/file) eviction page counter
+lrugen->nonresident_age[ANON_AND_FILE] to MGLRU, updated in
+mm/workingset.c (lru_gen_eviction()).
+
+Pack a bucketed per-lruvec eviction page counter into the low bits of the
+36-bit MGLRU shadow token:
+  [ min_seq (10 bits) | refs-1 (2 bits) | eviction (24 bits) ]
+preserving MGLRU's recent decision and tier/refs restoration.
+
+Expose the refault distance histogram via debugfs
+/sys/kernel/debug/lru_gen_refault_dist (under CONFIG_DEBUG_FS) instead of
+sysfs, keeping zero per-CPU memory overhead without CONFIG_DEBUG_FS.
+Record refault distance via a static helper without kprobe assembly
+parameter pinning.
+
+---
+
+diff --git a/include/linux/mmzone.h b/include/linux/mmzone.h
+index 0c5da9141983..6552cf0aea4a 100644
+--- a/include/linux/mmzone.h
++++ b/include/linux/mmzone.h
+@@ -492,6 +492,8 @@ struct lru_gen_folio {
+ 	/* can be modified without holding the LRU lock */
+ 	atomic_long_t evicted[NR_HIST_GENS][ANON_AND_FILE][MAX_NR_TIERS];
+ 	atomic_long_t refaulted[NR_HIST_GENS][ANON_AND_FILE][MAX_NR_TIERS];
++	/* per-type non-resident eviction age (pages), updated in workingset.c */
++	atomic_long_t nonresident_age[ANON_AND_FILE];
+ 	/* whether the multi-gen LRU is enabled */
+ 	bool enabled;
+ 	/* the memcg generation this lru_gen_folio belongs to */
+diff --git a/mm/internal.h b/mm/internal.h
+index 45b725c3dc03..9892ab35164b 100644
+--- a/mm/internal.h
++++ b/mm/internal.h
+@@ -1661,4 +1661,9 @@ static inline bool reclaim_pt_is_enabled(unsigned long start, unsigned long end,
+ void dup_mm_exe_file(struct mm_struct *mm, struct mm_struct *oldmm);
+ int dup_mmap(struct mm_struct *mm, struct mm_struct *oldmm);
+ 
++#if defined(CONFIG_LRU_GEN) && defined(CONFIG_DEBUG_FS)
++struct seq_file;
++int lru_gen_refault_dist_stats_show(struct seq_file *m);
++#endif
++
+ #endif	/* __MM_INTERNAL_H */
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+index 674999999cd0..50097ddcadd6 100644
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -5686,6 +5686,14 @@ static const struct file_operations lru_gen_ro_fops = {
+ 	.release = seq_release,
+ };
+ 
++#ifdef CONFIG_DEBUG_FS
++static int lru_gen_refault_dist_show(struct seq_file *m, void *v)
++{
++	return lru_gen_refault_dist_stats_show(m);
++}
++DEFINE_SHOW_ATTRIBUTE(lru_gen_refault_dist);
++#endif
++
+ /******************************************************************************
+  *                          initialization
+  ******************************************************************************/
+@@ -5711,6 +5719,8 @@ void lru_gen_init_lruvec(struct lruvec *lruvec)
+ 
+ 	lrugen->max_seq = MIN_NR_GENS + 1;
+ 	lrugen->enabled = lru_gen_enabled();
++	atomic_long_set(&lrugen->nonresident_age[LRU_GEN_ANON], 0);
++	atomic_long_set(&lrugen->nonresident_age[LRU_GEN_FILE], 0);
+ 
+ 	for (i = 0; i <= MIN_NR_GENS + 1; i++)
+ 		lrugen->timestamps[i] = jiffies;
+@@ -5776,6 +5786,10 @@ static int __init init_lru_gen(void)
+ 				    &lru_gen_rw_fops);
+ 	debugfs_create_file_aux_num("lru_gen_full", 0444, NULL, NULL, true,
+ 				    &lru_gen_ro_fops);
++#ifdef CONFIG_DEBUG_FS
++	debugfs_create_file("lru_gen_refault_dist", 0444, NULL, NULL,
++			    &lru_gen_refault_dist_fops);
++#endif
+ 
+ 	return 0;
+ };
+diff --git a/mm/workingset.c b/mm/workingset.c
+index 0d7241728fbc..b27bc9252a1f 100644
+--- a/mm/workingset.c
++++ b/mm/workingset.c
+@@ -16,6 +16,10 @@
+ #include <linux/dax.h>
+ #include <linux/fs.h>
+ #include <linux/mm.h>
++#ifdef CONFIG_DEBUG_FS
++#include <linux/seq_file.h>
++#include <linux/slab.h>
++#endif
+ #include "internal.h"
+ 
+ /*
+@@ -229,11 +233,134 @@ static void unpack_shadow(void *shadow, int *memcgidp, pg_data_t **pgdat,
+ 
+ #ifdef CONFIG_LRU_GEN
+ 
++/*
++ * MGLRU shadow token layout (width = BITS_PER_LONG - EVICTION_SHIFT;
++ * 36 bits on x86_64 with NODES_SHIFT=10, MEM_CGROUP_ID_SHIFT=16):
++ *   [ min_seq (LRU_GEN_SEQ_BITS) | refs-1 (LRU_REFS_WIDTH) | eviction (LRU_GEN_EVICTION_BITS) ]
++ *
++ * Preserves min_seq and refs so existing MGLRU recent/tier behaviour is
++ * unchanged while packing a bucketed per-lruvec eviction page counter in
++ * the low bits to observe refault distance.
++ */
++#define LRU_GEN_SEQ_BITS	(BITS_PER_LONG == 64 ? 10 : LRU_GEN_WIDTH)
++#define LRU_GEN_SEQ_MASK	((1UL << LRU_GEN_SEQ_BITS) - 1)
++#define LRU_GEN_EVICTION_BITS	(BITS_PER_LONG - EVICTION_SHIFT - \
++				 LRU_GEN_SEQ_BITS - LRU_REFS_WIDTH)
++#define LRU_GEN_EVICTION_MASK	((1UL << LRU_GEN_EVICTION_BITS) - 1)
++
++static unsigned int lru_gen_bucket_order __read_mostly;
++
++static unsigned long lru_gen_age_nonresident(struct lruvec *lruvec, int type,
++					     unsigned long nr_pages)
++{
++	atomic_long_t *age = &lruvec->lrugen.nonresident_age[type];
++
++	return atomic_long_fetch_add_relaxed(nr_pages, age);
++}
++
++#ifdef CONFIG_DEBUG_FS
++#define LRU_GEN_REFAULT_DIST_BUCKETS 32
++
++struct lru_gen_refault_dist_stats {
++	unsigned long pages[ANON_AND_FILE][LRU_GEN_REFAULT_DIST_BUCKETS];
++	unsigned long events[ANON_AND_FILE];
++	unsigned long recent_pages[ANON_AND_FILE];
++	unsigned long recent_events[ANON_AND_FILE];
++	unsigned long dist_sum[ANON_AND_FILE];
++};
++
++static DEFINE_PER_CPU(struct lru_gen_refault_dist_stats,
++		      lru_gen_refault_dist_stats);
++
++static void lru_gen_record_refault_dist(int type, unsigned long nr,
++					unsigned long distance, bool recent)
++{
++	unsigned int bucket = min_t(unsigned int, fls_long(distance),
++				    LRU_GEN_REFAULT_DIST_BUCKETS - 1);
++
++	this_cpu_add(lru_gen_refault_dist_stats.pages[type][bucket], nr);
++	this_cpu_inc(lru_gen_refault_dist_stats.events[type]);
++	this_cpu_add(lru_gen_refault_dist_stats.dist_sum[type], distance * nr);
++	if (recent) {
++		this_cpu_add(lru_gen_refault_dist_stats.recent_pages[type], nr);
++		this_cpu_inc(lru_gen_refault_dist_stats.recent_events[type]);
++	}
++}
++
++int lru_gen_refault_dist_stats_show(struct seq_file *m)
++{
++	int cpu, t, b;
++	struct lru_gen_refault_dist_stats *sum;
++	unsigned long total_pages[ANON_AND_FILE] = {};
++
++	sum = kzalloc(sizeof(*sum), GFP_KERNEL);
++	if (!sum)
++		return -ENOMEM;
++
++	for_each_possible_cpu(cpu) {
++		struct lru_gen_refault_dist_stats *st =
++			&per_cpu(lru_gen_refault_dist_stats, cpu);
++
++		for (t = 0; t < ANON_AND_FILE; t++) {
++			sum->events[t] += READ_ONCE(st->events[t]);
++			sum->recent_pages[t] += READ_ONCE(st->recent_pages[t]);
++			sum->recent_events[t] += READ_ONCE(st->recent_events[t]);
++			sum->dist_sum[t] += READ_ONCE(st->dist_sum[t]);
++			for (b = 0; b < LRU_GEN_REFAULT_DIST_BUCKETS; b++)
++				sum->pages[t][b] += READ_ONCE(st->pages[t][b]);
++		}
++	}
++
++	for (t = 0; t < ANON_AND_FILE; t++)
++		for (b = 0; b < LRU_GEN_REFAULT_DIST_BUCKETS; b++)
++			total_pages[t] += sum->pages[t][b];
++
++	seq_printf(m,
++		   "bucket_order %u\neviction_bits %u\nseq_bits %u\n"
++		   "file_total_pages %lu\nfile_total_events %lu\n"
++		   "file_recent_pages %lu\nfile_recent_events %lu\n"
++		   "file_dist_sum %lu\n"
++		   "anon_total_pages %lu\nanon_total_events %lu\n"
++		   "anon_recent_pages %lu\nanon_recent_events %lu\n"
++		   "anon_dist_sum %lu\n",
++		   lru_gen_bucket_order,
++		   (unsigned int)LRU_GEN_EVICTION_BITS,
++		   (unsigned int)LRU_GEN_SEQ_BITS,
++		   total_pages[LRU_GEN_FILE], sum->events[LRU_GEN_FILE],
++		   sum->recent_pages[LRU_GEN_FILE], sum->recent_events[LRU_GEN_FILE],
++		   sum->dist_sum[LRU_GEN_FILE],
++		   total_pages[LRU_GEN_ANON], sum->events[LRU_GEN_ANON],
++		   sum->recent_pages[LRU_GEN_ANON], sum->recent_events[LRU_GEN_ANON],
++		   sum->dist_sum[LRU_GEN_ANON]);
++
++	for (b = 0; b < LRU_GEN_REFAULT_DIST_BUCKETS; b++) {
++		unsigned long lo = b ? (1UL << (b - 1)) : 0;
++		unsigned long hi = b == 0 ? 0 :
++				   (b == LRU_GEN_REFAULT_DIST_BUCKETS - 1 ? 0 :
++				    (1UL << b) - 1);
++
++		seq_printf(m, "b%02d %lu %lu %lu %lu\n",
++			   b, lo, hi,
++			   sum->pages[LRU_GEN_FILE][b],
++			   sum->pages[LRU_GEN_ANON][b]);
++	}
++
++	kfree(sum);
++	return 0;
++}
++#else /* !CONFIG_DEBUG_FS */
++static inline void lru_gen_record_refault_dist(int type, unsigned long nr,
++					       unsigned long distance, bool recent)
++{
++}
++#endif /* CONFIG_DEBUG_FS */
++
+ static void *lru_gen_eviction(struct folio *folio)
+ {
+ 	int hist;
+ 	unsigned long token;
+ 	unsigned long min_seq;
++	unsigned long eviction;
+ 	struct lruvec *lruvec;
+ 	struct lru_gen_folio *lrugen;
+ 	int type = folio_is_file_lru(folio);
+@@ -244,12 +371,17 @@ static void *lru_gen_eviction(struct folio *folio)
+ 	struct mem_cgroup *memcg = folio_memcg(folio);
+ 	struct pglist_data *pgdat = folio_pgdat(folio);
+ 
+-	BUILD_BUG_ON(LRU_GEN_WIDTH + LRU_REFS_WIDTH > BITS_PER_LONG - EVICTION_SHIFT);
++	BUILD_BUG_ON(LRU_GEN_SEQ_BITS < LRU_GEN_WIDTH);
++	BUILD_BUG_ON(LRU_GEN_SEQ_BITS + LRU_REFS_WIDTH >= BITS_PER_LONG - EVICTION_SHIFT);
+ 
+ 	lruvec = mem_cgroup_lruvec(memcg, pgdat);
+ 	lrugen = &lruvec->lrugen;
+ 	min_seq = READ_ONCE(lrugen->min_seq[type]);
+-	token = (min_seq << LRU_REFS_WIDTH) | max(refs - 1, 0);
++	eviction = lru_gen_age_nonresident(lruvec, type, delta);
++	eviction = (eviction >> lru_gen_bucket_order) & LRU_GEN_EVICTION_MASK;
++
++	token = ((min_seq & LRU_GEN_SEQ_MASK) << LRU_REFS_WIDTH) | max(refs - 1, 0);
++	token = (token << LRU_GEN_EVICTION_BITS) | eviction;
+ 
+ 	hist = lru_hist_from_seq(min_seq);
+ 	atomic_long_add(delta, &lrugen->evicted[hist][type][tier]);
+@@ -265,7 +397,7 @@ static bool lru_gen_test_recent(void *shadow, struct lruvec **lruvec,
+ 				unsigned long *token, bool *workingset)
+ {
+ 	int memcg_id;
+-	unsigned long max_seq;
++	unsigned long max_seq, seq;
+ 	struct mem_cgroup *memcg;
+ 	struct pglist_data *pgdat;
+ 
+@@ -275,9 +407,9 @@ static bool lru_gen_test_recent(void *shadow, struct lruvec **lruvec,
+ 	*lruvec = mem_cgroup_lruvec(memcg, pgdat);
+ 
+ 	max_seq = READ_ONCE((*lruvec)->lrugen.max_seq);
+-	max_seq &= EVICTION_MASK >> LRU_REFS_WIDTH;
++	seq = (*token >> (LRU_GEN_EVICTION_BITS + LRU_REFS_WIDTH)) & LRU_GEN_SEQ_MASK;
+ 
+-	return abs_diff(max_seq, *token >> LRU_REFS_WIDTH) < MAX_NR_GENS;
++	return ((max_seq - seq) & LRU_GEN_SEQ_MASK) < MAX_NR_GENS;
+ }
+ 
+ static void lru_gen_refault(struct folio *folio, void *shadow)
+@@ -286,6 +418,7 @@ static void lru_gen_refault(struct folio *folio, void *shadow)
+ 	int hist, tier, refs;
+ 	bool workingset;
+ 	unsigned long token;
++	unsigned long refault, eviction, distance;
+ 	struct lruvec *lruvec;
+ 	struct lru_gen_folio *lrugen;
+ 	int type = folio_is_file_lru(folio);
+@@ -299,13 +432,20 @@ static void lru_gen_refault(struct folio *folio, void *shadow)
+ 
+ 	mod_lruvec_state(lruvec, WORKINGSET_REFAULT_BASE + type, delta);
+ 
++	lrugen = &lruvec->lrugen;
++
++	refault = (unsigned long)atomic_long_read(&lrugen->nonresident_age[type]) >>
++		  lru_gen_bucket_order;
++	eviction = token & LRU_GEN_EVICTION_MASK;
++	distance = ((refault - eviction) & LRU_GEN_EVICTION_MASK) <<
++		   lru_gen_bucket_order;
++	lru_gen_record_refault_dist(type, delta, distance, recent);
++
+ 	if (!recent)
+ 		goto unlock;
+ 
+-	lrugen = &lruvec->lrugen;
+-
+ 	hist = lru_hist_from_seq(READ_ONCE(lrugen->min_seq[type]));
+-	refs = (token & (BIT(LRU_REFS_WIDTH) - 1)) + 1;
++	refs = ((token >> LRU_GEN_EVICTION_BITS) & (BIT(LRU_REFS_WIDTH) - 1)) + 1;
+ 	tier = lru_tier_from_refs(refs, workingset);
+ 
+ 	atomic_long_add(delta, &lrugen->refaulted[hist][type][tier]);
+@@ -815,6 +955,12 @@ static int __init workingset_init(void)
+ 		bucket_order = max_order - timestamp_bits;
+ 	pr_info("workingset: timestamp_bits=%d max_order=%d bucket_order=%u\n",
+ 	       timestamp_bits, max_order, bucket_order);
++#ifdef CONFIG_LRU_GEN
++	if (max_order > LRU_GEN_EVICTION_BITS)
++		lru_gen_bucket_order = max_order - LRU_GEN_EVICTION_BITS;
++	pr_info("workingset: lru_gen_seq_bits=%d lru_gen_eviction_bits=%d lru_gen_bucket_order=%u\n",
++		LRU_GEN_SEQ_BITS, LRU_GEN_EVICTION_BITS, lru_gen_bucket_order);
++#endif
+ 
+ 	workingset_shadow_shrinker = shrinker_alloc(SHRINKER_NUMA_AWARE |
+ 						    SHRINKER_MEMCG_AWARE,

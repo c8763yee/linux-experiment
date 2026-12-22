@@ -1,0 +1,185 @@
+--- a/include/linux/mmzone.h	2026-12-09 19:06:41.461671913 +0800
++++ b/include/linux/mmzone.h	2026-12-13 20:16:30.542489737 +0800
+@@ -525,6 +525,7 @@
+ 	unsigned long bip_rd_probe_rem;
+ 	unsigned long bip_rd_probe_dist;
+ 	unsigned long bip_rd_probe_head_ref;
++	unsigned long bip_rd_onset_seq;		/* eviction onset: age fast while max_seq is below */
+ 	u32 bip_rd_thresh_ratio;		/* fixed-point [64, 1024] = thresh / C * 1024 */
+ 	u32 bip_rd_ceil_ratio;			/* fixed-point [64, 1024] = ceil / C * 1024 (1024 = unlocked) */
+ 	u8 bip_rd_probe_state;			/* 0=IDLE, 1=ADMITTING, 2=WAITING */
+--- a/mm/vmscan.c	2026-12-09 19:53:46.816712002 +0800
++++ b/mm/vmscan.c	2026-12-13 20:16:30.563489711 +0800
+@@ -4948,9 +4948,11 @@
+ {
+ 	struct lru_gen_folio *lrugen = &lruvec->lrugen;
+ 	unsigned long max_seq, min_file, evicted, size = 0;
++	bool onset;
+ 	int type;
+ 
+-	if (!static_branch_unlikely(&lru_gen_bip_pt_key) ||
++	if (!(static_branch_unlikely(&lru_gen_bip_pt_key) ||
++	      static_branch_unlikely(&lru_gen_bip_rd_key)) ||
+ 	    swappiness > MAX_SWAPPINESS ||
+ 	    !mem_cgroup_online(lruvec_memcg(lruvec)) ||
+ 	    (READ_ONCE(lru_gen_bip_fb_on) && READ_ONCE(lrugen->bip_lru)))
+@@ -4958,25 +4960,42 @@
+ 
+ 	max_seq = smp_load_acquire(&lrugen->max_seq);
+ 	min_file = READ_ONCE(lrugen->min_seq[LRU_GEN_FILE]);
+-	if (min_file + MIN_NR_GENS > max_seq)
++	onset = static_branch_unlikely(&lru_gen_bip_rd_key) &&
++		(long)(READ_ONCE(lrugen->bip_rd_onset_seq) - max_seq) > 0;
++
++	/*
++	 * Outside onset, keep the original bip_pt-only gate and generation
++	 * distance check (so bip_mode=rd with bip_mmap=off never runs 1s
++	 * forced aging, and onset cannot be stalled when min_file already
++	 * caught up while anon sits at max_seq - MIN_NR_GENS).
++	 */
++	if (!onset && (!static_branch_unlikely(&lru_gen_bip_pt_key) ||
++		       min_file + MIN_NR_GENS > max_seq))
+ 		return false;
+ 
+-	if (!time_after_eq(jiffies,
+-			   READ_ONCE(lrugen->timestamps[lru_gen_from_seq(max_seq)]) + HZ))
++	if (!onset && !time_after_eq(jiffies,
++			READ_ONCE(lrugen->timestamps[lru_gen_from_seq(max_seq)]) + HZ))
+ 		return false;
+ 
+ 	evicted = (unsigned long)atomic_long_read(&lrugen->nonresident_age[LRU_GEN_FILE]) -
+ 		  READ_ONCE(lrugen->bip_pt_age_evicted);
++	if ((long)evicted < 0)
++		return false;
+ 
+-	for_each_evictable_type(type, swappiness) {
+-		unsigned long seq = READ_ONCE(lrugen->min_seq[type]);
++	if (onset) {
++		if (evicted < (unsigned long)MIN_LRU_BATCH)
++			return false;
++	} else {
++		for_each_evictable_type(type, swappiness) {
++			unsigned long seq = READ_ONCE(lrugen->min_seq[type]);
+ 
+-		if (seq <= max_seq)
+-			size += lru_gen_sum_pages(lruvec, type, seq, max_seq);
+-	}
++			if (seq <= max_seq)
++				size += lru_gen_sum_pages(lruvec, type, seq, max_seq);
++		}
+ 
+-	if (evicted < max(size, (unsigned long)MIN_LRU_BATCH))
+-		return false;
++		if (evicted < max(size, (unsigned long)MIN_LRU_BATCH))
++			return false;
++	}
+ 
+ 	*max_seq_out = max_seq;
+ 	return true;
+@@ -6345,6 +6364,9 @@
+ 
+ 	w = clamp(c >> 4, 256UL, 16384UL);
+ 	if (lrugen->bip_rd_win_total >= w) {
++		bool onset = (long)(READ_ONCE(lrugen->bip_rd_onset_seq) -
++				    READ_ONCE(lrugen->max_seq)) > 0;
++
+ 		c = lru_gen_rd_total_file(lrugen);
+ 		lrugen->bip_rd_cached_c = c;
+ 		lrugen->bip_rd_win_jiffies = now;
+@@ -6372,7 +6394,7 @@
+ 			}
+ 		}
+ 
+-		if (lrugen->bip_rd_win_head >= max(w >> 4, 16UL) &&
++		if (!onset && lrugen->bip_rd_win_head >= max(w >> 4, 16UL) &&
+ 		    lrugen->bip_rd_win_head * 4 >= lrugen->bip_rd_win_tail) {
+ 			unsigned long d_win = div64_ul(lrugen->bip_rd_head_dist_sum,
+ 						       lrugen->bip_rd_win_head);
+@@ -7284,6 +7306,7 @@
+ 	lrugen->bip_rd_ceil_ratio = 1024;
+ 	lrugen->bip_rd_probe_state = BIP_RD_PROBE_IDLE;
+ 	lrugen->bip_rd_backoff_shift = 0;
++	lrugen->bip_rd_onset_seq = lrugen->max_seq;
+ 	atomic64_set(&lrugen->anon_refault_jiffies, (s64)(now - HZ));
+ 	atomic_long_set(&lrugen->anon_refault_pages, 0);
+ 	atomic_long_set(&lrugen->anon_refault_all_pages, 0);
+--- a/mm/workingset.c	2026-12-09 19:32:52.158966621 +0800
++++ b/mm/workingset.c	2026-12-13 20:16:38.744479716 +0800
+@@ -357,6 +357,34 @@
+ 	return n;
+ }
+ 
++static unsigned long lru_gen_total_type_pages(struct lru_gen_folio *lrugen, int type)
++{
++	int gen, zone;
++	unsigned long total = 0;
++
++	for (gen = 0; gen < MAX_NR_GENS; gen++)
++		for (zone = 0; zone < MAX_NR_ZONES; zone++)
++			total += max(READ_ONCE(lrugen->nr_pages[gen][type][zone]), 0L);
++
++	return total;
++}
++
++static unsigned long lru_gen_young_file_pages(struct lru_gen_folio *lrugen,
++					      unsigned long max_seq)
++{
++	int zone;
++	unsigned long total = 0;
++	int gen0 = lru_gen_from_seq(max_seq);
++	int gen1 = lru_gen_from_seq(max_seq - 1);
++
++	for (zone = 0; zone < MAX_NR_ZONES; zone++) {
++		total += max(READ_ONCE(lrugen->nr_pages[gen0][LRU_GEN_FILE][zone]), 0L);
++		total += max(READ_ONCE(lrugen->nr_pages[gen1][LRU_GEN_FILE][zone]), 0L);
++	}
++
++	return total;
++}
++
+ static void *lru_gen_eviction(struct folio *folio)
+ {
+ 	int hist;
+@@ -388,8 +416,24 @@
+ 		s64 now = (s64)get_jiffies_64();
+ 		s64 prev = atomic64_read(&lrugen->bip_rd_evict_jiffies);
+ 
+-		if (prev != now && time_before64((u64)prev, (u64)now))
+-			atomic64_try_cmpxchg(&lrugen->bip_rd_evict_jiffies, &prev, now);
++		/*
++		 * First file eviction after an idle second in a file-dominated
++		 * lruvec whose resident file pages are mostly young (e.g., mmap
++		 * phase shift, not read()/pread() cache or balanced anon+file):
++		 * fast-age the old young file pages out.
++		 */
++		if (prev != now && time_before64((u64)prev, (u64)now) &&
++		    atomic64_try_cmpxchg(&lrugen->bip_rd_evict_jiffies, &prev, now) &&
++		    time_after_eq64((u64)now, (u64)prev + HZ)) {
++			unsigned long max_seq = READ_ONCE(lrugen->max_seq);
++			unsigned long file_total = lru_gen_total_type_pages(lrugen, LRU_GEN_FILE);
++			unsigned long anon_total = lru_gen_total_type_pages(lrugen, LRU_GEN_ANON);
++			unsigned long young_file = lru_gen_young_file_pages(lrugen, max_seq);
++
++			if (young_file >= max(file_total / 2, (unsigned long)MIN_LRU_BATCH) &&
++			    file_total / 4 >= anon_total)
++				WRITE_ONCE(lrugen->bip_rd_onset_seq, max_seq + MIN_NR_GENS);
++		}
+ 	}
+ 
+ 	from_head = (type == LRU_GEN_FILE) &&
+@@ -432,14 +476,7 @@
+ 
+ static unsigned long lru_gen_total_file_pages(struct lru_gen_folio *lrugen)
+ {
+-	int gen, zone;
+-	unsigned long total = 0;
+-
+-	for (gen = 0; gen < MAX_NR_GENS; gen++)
+-		for (zone = 0; zone < MAX_NR_ZONES; zone++)
+-			total += max(READ_ONCE(lrugen->nr_pages[gen][LRU_GEN_FILE][zone]), 0L);
+-
+-	return total;
++	return lru_gen_total_type_pages(lrugen, LRU_GEN_FILE);
+ }
+ 
+ static void lru_gen_refault(struct folio *folio, void *shadow)

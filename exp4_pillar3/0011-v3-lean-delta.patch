@@ -1,0 +1,146 @@
+--- /var/tmp/mglru9-rd-v2-build/mm/vmscan.c	2026-12-10 11:33:49.885661688 +0800
++++ /var/tmp/mglru9-rd-v3-lean-build/mm/vmscan.c	2026-12-11 11:41:04.275124945 +0800
+@@ -6268,7 +6268,7 @@
+ 			    int delta, unsigned long distance, bool from_head)
+ {
+ 	struct lru_gen_folio *lrugen = &lruvec->lrugen;
+-	unsigned long thresh, c, ceil_p, w, now_evict, cap;
++	unsigned long thresh, c, ceil_p, w, cap;
+ 	u64 now;
+ 	bool admit, reset;
+ 
+@@ -6307,31 +6307,6 @@
+ 		     (unsigned long)MIN_LRU_BATCH);
+ 	admit = distance <= thresh;
+ 
+-	now_evict = (unsigned long)atomic_long_read(&lrugen->nonresident_age[LRU_GEN_FILE]);
+-
+-	if (!admit && lrugen->bip_rd_probe_state == BIP_RD_PROBE_ADMITTING &&
+-	    distance <= max(c, 1024UL)) {
+-		unsigned long take = min_t(unsigned long, lrugen->bip_rd_probe_rem,
+-					   (unsigned long)delta);
+-
+-		admit = true;
+-		lrugen->bip_rd_probe_rem -= take;
+-		if (distance > lrugen->bip_rd_probe_dist)
+-			lrugen->bip_rd_probe_dist = distance;
+-		if (!lrugen->bip_rd_probe_rem) {
+-			lrugen->bip_rd_probe_state = BIP_RD_PROBE_WAITING;
+-			lrugen->bip_rd_probe_evict_base = now_evict;
+-			lrugen->bip_rd_probe_head_ref = 0;
+-		}
+-	} else if (admit && lrugen->bip_rd_ceil_ratio < 1024U &&
+-		   lru_gen_bip_pt_fault(folio) && lru_gen_bip_pt_low(lruvec)) {
+-		admit = false;
+-	}
+-
+-	if (lrugen->bip_rd_probe_state == BIP_RD_PROBE_WAITING && from_head &&
+-	    distance <= max(c, lrugen->bip_rd_probe_dist + (c >> 4)))
+-		lrugen->bip_rd_probe_head_ref += delta;
+-
+ 	cap = max(c * 2, 1024UL);
+ 	if (from_head) {
+ 		lrugen->bip_rd_win_head += delta;
+@@ -6357,29 +6332,6 @@
+ 		lrugen->bip_rd_cached_c = c;
+ 		lrugen->bip_rd_win_jiffies = now;
+ 
+-		if (lrugen->bip_rd_probe_state == BIP_RD_PROBE_WAITING) {
+-			unsigned long wait_dist = max(lrugen->bip_rd_probe_dist + (c >> 4),
+-						      c >> 2);
+-
+-			if ((unsigned long)(now_evict - lrugen->bip_rd_probe_evict_base) >= wait_dist) {
+-				unsigned long probe_sz = clamp(c >> 5, 64UL, 4096UL);
+-
+-				if (lrugen->bip_rd_probe_head_ref >= max(probe_sz >> 3, 16UL)) {
+-					if (lrugen->bip_rd_backoff_shift < 3)
+-						lrugen->bip_rd_backoff_shift++;
+-					lrugen->bip_rd_probe_state = BIP_RD_PROBE_IDLE;
+-					lrugen->bip_rd_probe_evict_base = now_evict;
+-					this_cpu_inc(lru_gen_bip_stats.rd_probe_fail);
+-				} else {
+-					lrugen->bip_rd_ceil_ratio = 1024;
+-					lrugen->bip_rd_d_head_ewma = 0;
+-					lrugen->bip_rd_backoff_shift = 0;
+-					lrugen->bip_rd_probe_state = BIP_RD_PROBE_IDLE;
+-					this_cpu_inc(lru_gen_bip_stats.rd_probe_unlock);
+-				}
+-			}
+-		}
+-
+ 		if (!onset && lrugen->bip_rd_win_head >= max(w >> 4, 16UL) &&
+ 		    lrugen->bip_rd_win_head * 4 >= lrugen->bip_rd_win_tail) {
+ 			unsigned long d_win = div64_ul(lrugen->bip_rd_head_dist_sum,
+@@ -6389,33 +6341,30 @@
+ 				unsigned long ceil_pages;
+ 				u32 old_ceil = lrugen->bip_rd_ceil_ratio;
+ 				u32 old_thresh = lrugen->bip_rd_thresh_ratio;
++				u64 ratio64;
+ 				u32 ratio;
+-				bool was_waiting = lrugen->bip_rd_probe_state ==
+-						   BIP_RD_PROBE_WAITING;
+ 
+ 				lrugen->bip_rd_d_head_ewma = lrugen->bip_rd_d_head_ewma ?
+ 					((lrugen->bip_rd_d_head_ewma * 3 + d_win) >> 2) : d_win;
+ 				ceil_pages = (lrugen->bip_rd_d_head_ewma * 3) >> 2;
+-				ratio = c ? (u32)div64_ul((u64)ceil_pages << 10, c) : 64U;
+-				if (ratio >= 1024U)
+-					ratio = max(lrugen->bip_rd_thresh_ratio >> 1, 64U);
++				ratio64 = c ? div64_ul((u64)ceil_pages << 10, c) : 64ULL;
++				ratio = ratio64 >= 1024ULL ?
++					max(lrugen->bip_rd_thresh_ratio >> 1, 64U) : (u32)ratio64;
+ 				lrugen->bip_rd_ceil_ratio = clamp_t(u32, ratio, 64U, 1024U);
+ 				lrugen->bip_rd_thresh_ratio = clamp_t(u32,
+ 					min(lrugen->bip_rd_thresh_ratio >> 1,
+ 					    lrugen->bip_rd_ceil_ratio),
+ 					64U, 1024U);
+-				if (was_waiting) {
+-					if (lrugen->bip_rd_backoff_shift < 3)
+-						lrugen->bip_rd_backoff_shift++;
+-					this_cpu_inc(lru_gen_bip_stats.rd_probe_fail);
+-				}
+-				lrugen->bip_rd_probe_state = BIP_RD_PROBE_IDLE;
+-				lrugen->bip_rd_probe_evict_base = now_evict;
+ 				if (lrugen->bip_rd_ceil_ratio < old_ceil ||
+-				    lrugen->bip_rd_thresh_ratio < old_thresh || was_waiting)
++				    lrugen->bip_rd_thresh_ratio < old_thresh)
+ 					this_cpu_inc(lru_gen_bip_stats.rd_thrash_clamp);
+ 			}
+ 		} else {
++			if (onset && lrugen->bip_rd_win_tail > 0 &&
++			    lrugen->bip_rd_win_head * 4 < lrugen->bip_rd_win_tail) {
++				lrugen->bip_rd_ceil_ratio = 1024U;
++				lrugen->bip_rd_d_head_ewma = 0;
++			}
+ 			if (lrugen->bip_rd_ceil_ratio == 1024U) {
+ 				if (lrugen->bip_rd_win_tail > 0)
+ 					lrugen->bip_rd_thresh_ratio = min_t(u32, 1024U,
+@@ -6424,25 +6373,9 @@
+ 				if (lrugen->bip_rd_win_tail > 0)
+ 					lrugen->bip_rd_thresh_ratio = min(lrugen->bip_rd_ceil_ratio,
+ 						lrugen->bip_rd_thresh_ratio + 32U);
+-				if (lrugen->bip_rd_probe_state == BIP_RD_PROBE_IDLE) {
+-					if (lrugen->bip_rd_win_band < (w >> 4)) {
+-						lrugen->bip_rd_ceil_ratio = min_t(u32, 1024U,
+-							lrugen->bip_rd_ceil_ratio + 128U);
+-					} else {
+-						unsigned long gap = max(c, 1024UL) <<
+-							(1 + lrugen->bip_rd_backoff_shift);
+-
+-						if ((unsigned long)(now_evict -
+-						    lrugen->bip_rd_probe_evict_base) >= gap) {
+-							lrugen->bip_rd_probe_state =
+-								BIP_RD_PROBE_ADMITTING;
+-							lrugen->bip_rd_probe_rem =
+-								clamp(c >> 5, 64UL, 4096UL);
+-							lrugen->bip_rd_probe_dist = 0;
+-							this_cpu_inc(lru_gen_bip_stats.rd_probe_start);
+-						}
+-					}
+-				}
++				if (lrugen->bip_rd_win_band < (w >> 4))
++					lrugen->bip_rd_ceil_ratio = min_t(u32, 1024U,
++						lrugen->bip_rd_ceil_ratio + 128U);
+ 			}
+ 		}
+ 

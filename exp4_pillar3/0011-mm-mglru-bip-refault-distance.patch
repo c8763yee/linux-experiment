@@ -1,0 +1,672 @@
+--- a/include/linux/mmzone.h
++++ b/include/linux/mmzone.h
+@@ -508,6 +508,27 @@
+ 	atomic_long_t nonresident_age[ANON_AND_FILE];
+ 	/* nonresident_age[LRU_GEN_FILE] at the last inc_max_seq(), for bip_mmap aging */
+ 	unsigned long bip_pt_age_evicted;
++	/* per-lruvec refault-distance insertion controller (bip_mode=rd) */
++	spinlock_t bip_rd_lock;
++	atomic64_t bip_rd_evict_jiffies;
++	u64 bip_rd_win_jiffies;
++	u64 bip_rd_head_dist_sum;
++	unsigned long bip_rd_thresh;		/* cached absolute threshold (pages) for lockless hot path */
++	unsigned long bip_rd_cached_c;		/* last sampled resident file pages */
++	unsigned long bip_rd_d_head_ewma;	/* EWMA of HEAD-evicted refault distance (pages) */
++	unsigned long bip_rd_win_head;
++	unsigned long bip_rd_win_tail;
++	unsigned long bip_rd_win_band;
++	unsigned long bip_rd_win_admit;
++	unsigned long bip_rd_win_total;
++	unsigned long bip_rd_probe_evict_base;
++	unsigned long bip_rd_probe_rem;
++	unsigned long bip_rd_probe_dist;
++	unsigned long bip_rd_probe_head_ref;
++	u32 bip_rd_thresh_ratio;		/* fixed-point [64, 1024] = thresh / C * 1024 */
++	u32 bip_rd_ceil_ratio;			/* fixed-point [64, 1024] = ceil / C * 1024 (1024 = unlocked) */
++	u8 bip_rd_probe_state;			/* 0=IDLE, 1=ADMITTING, 2=WAITING */
++	u8 bip_rd_backoff_shift;		/* 0..3 -> 2C, 4C, 8C, 16C */
+ 	/* anon refault tracking (incl. bounded non-recent), updated in workingset.c */
+ 	atomic64_t anon_refault_jiffies;
+ 	atomic_long_t anon_refault_pages;
+--- a/mm/internal.h
++++ b/mm/internal.h
+@@ -1684,12 +1684,21 @@
+ 	unsigned long pt_evict_tail;	/* bip_mmap: reclaimed at the first reference */
+ 	unsigned long pt_evict_floor;	/* bip_mmap: of which "head" made "tail" by the floor */
+ 	unsigned long pt_unref_reclaim;	/* bip_mmap: file, reclaimed unreferenced */
++	unsigned long rd_head_admit;	/* bip_rd: file refaults promoted to HEAD */
++	unsigned long rd_tail_reject;	/* bip_rd: file refaults sent to TAIL */
++	unsigned long rd_wrap_skip;	/* bip_rd: stale shadow skipped by seq_age */
++	unsigned long rd_thrash_clamp;	/* bip_rd: HEAD thrashing clamp events */
++	unsigned long rd_probe_start;	/* bip_rd: bounded probes started */
++	unsigned long rd_probe_fail;	/* bip_rd: bounded probes confirmed scan */
++	unsigned long rd_probe_unlock;	/* bip_rd: bounded probes unlocked ceiling */
++	unsigned long rd_lock_drop;	/* bip_rd: spin_trylock misses */
+ };
+ DECLARE_PER_CPU(struct lru_gen_bip_stats, lru_gen_bip_stats);
+ DECLARE_STATIC_KEY_FALSE(lru_gen_bip_insert_key);
+ DECLARE_STATIC_KEY_FALSE(lru_gen_bip_after_key);
+ DECLARE_STATIC_KEY_FALSE(lru_gen_bip_duel_key);
+-DECLARE_STATIC_KEY_FALSE(lru_gen_bip_pt_key);	/* bip_mode != off && bip_mmap == on */
++DECLARE_STATIC_KEY_FALSE(lru_gen_bip_pt_key);	/* (bip_mode == force || rd) && bip_mmap == on */
++DECLARE_STATIC_KEY_FALSE(lru_gen_bip_rd_key);	/* bip_mode == rd */
+ extern bool lru_gen_bip_after_on;	/* effective: bip_mode != off && bip_where == after_read */
+ extern bool lru_gen_bip_fb_on;		/* effective: bip_mode != off && bip_fallback == on */
+ 
+@@ -1718,6 +1727,8 @@
+ 
+ bool lru_gen_bip_want_tail(struct lruvec *lruvec, struct folio *folio, bool after);
+ void lru_gen_bip_refault(struct lruvec *lruvec, struct folio *folio);
++bool lru_gen_bip_rd_refault(struct lruvec *lruvec, struct folio *folio,
++			    int delta, unsigned long distance, bool from_head);
+ void folio_add_lru_new(struct folio *folio);
+ void folio_bip_after_read(struct folio *folio);
+ bool lru_gen_bip_pt_inactive(struct folio *folio);
+--- a/mm/swap.c
++++ b/mm/swap.c
+@@ -554,6 +554,7 @@
+ 
+ 	/* as folio_add_lru(), unless the bip_mmap coin says otherwise */
+ 	if (lru_gen_enabled() && !folio_test_unevictable(folio) &&
++	    !folio_test_active(folio) &&
+ 	    lru_gen_in_fault() && !(current->flags & PF_MEMALLOC) &&
+ 	    !(lru_gen_bip_pt_fault(folio) && lru_gen_bip_pt_inactive(folio)))
+ 		folio_set_active(folio);
+@@ -617,7 +618,12 @@
+ 
+ 	rcu_read_lock();
+ 	lruvec = folio_lruvec(folio);
+-	move = lru_gen_bip_want_tail(lruvec, folio, true);
++	if (static_branch_unlikely(&lru_gen_bip_rd_key) &&
++	    folio_lru_gen(folio) !=
++	    lru_gen_from_seq(READ_ONCE(lruvec->lrugen.min_seq[LRU_GEN_FILE])))
++		move = false;
++	else
++		move = lru_gen_bip_want_tail(lruvec, folio, true);
+ 	rcu_read_unlock();
+ 
+ 	if (move) {
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -5620,7 +5620,7 @@
+  *                          bimodal insertion (BIP)
+  ******************************************************************************/
+ 
+-enum { BIP_OFF, BIP_FORCE, BIP_DUEL };
++enum { BIP_OFF, BIP_FORCE, BIP_DUEL, BIP_RD };
+ enum { BIP_INSERT, BIP_AFTER_READ };
+ 
+ #define BIP_NR_GROUPS_BITS	5	/* 32 groups of 512 pages, 0 = leader LRU, 1 = leader BIP */
+@@ -5631,6 +5631,7 @@
+ DEFINE_STATIC_KEY_FALSE(lru_gen_bip_after_key);
+ DEFINE_STATIC_KEY_FALSE(lru_gen_bip_duel_key);
+ DEFINE_STATIC_KEY_FALSE(lru_gen_bip_pt_key);
++DEFINE_STATIC_KEY_FALSE(lru_gen_bip_rd_key);
+ DEFINE_PER_CPU(struct lru_gen_bip_stats, lru_gen_bip_stats);
+ 
+ static int lru_gen_bip_mode = BIP_OFF;
+@@ -5817,9 +5818,9 @@
+  * v < 2^32 / @eps, so a region that is head for an @eps is head for every
+  * smaller @eps.
+  */
+-static bool lru_gen_bip_coin_tail(unsigned long mapping, pgoff_t index, u32 salt, unsigned int eps)
++static bool lru_gen_bip_coin_tail_shift(unsigned long mapping, pgoff_t index, u32 salt,
++					  unsigned int eps, unsigned int shift)
+ {
+-	unsigned int shift = READ_ONCE(lru_gen_bip_region_shift);
+ 	u32 v;
+ 
+ 	if (!shift)
+@@ -5830,6 +5831,12 @@
+ 	return ((u64)v * eps) >> 32;	/* head iff v < 2^32 / eps */
+ }
+ 
++static bool lru_gen_bip_coin_tail(unsigned long mapping, pgoff_t index, u32 salt, unsigned int eps)
++{
++	return lru_gen_bip_coin_tail_shift(mapping, index, salt, eps,
++					   READ_ONCE(lru_gen_bip_region_shift));
++}
++
+ /* counts eligible insertions and rotates the salt about every file_pages / 2 of them */
+ static void lru_gen_bip_tick(struct lruvec *lruvec, int nr)
+ {
+@@ -6038,6 +6045,21 @@
+ 	if (READ_ONCE(lru_gen_bip_fb_on) && READ_ONCE(lrugen->bip_lru))
+ 		return BIP_NA;
+ 
++	if (READ_ONCE(lru_gen_bip_mode) == BIP_RD) {
++		if (time_after_eq64(get_jiffies_64(),
++				    (u64)atomic64_read(&lrugen->bip_rd_evict_jiffies) + HZ))
++			return BIP_HEAD;
++		if (flags & BIP_PT) {
++			if ((flags & BIP_TICK) && !READ_ONCE(lru_gen_bip_region_shift))
++				lru_gen_bip_tick(lruvec, nr);
++			return lru_gen_bip_coin_tail_shift(lru_gen_bip_mapping(folio),
++							   folio->index,
++							   READ_ONCE(lrugen->bip_salt),
++							   8, 9) ? BIP_TAIL : BIP_HEAD;
++		}
++		return BIP_TAIL;
++	}
++
+ 	if (READ_ONCE(lru_gen_bip_mode) == BIP_DUEL) {
+ 		if (grp < 2 && (flags & BIP_TICK)) {
+ 			atomic_long_add(nr, &lrugen->bip_cnt[grp][0]);
+@@ -6203,15 +6225,250 @@
+ 	this_cpu_add(lru_gen_bip_stats.ld_ref[grp], nr);
+ }
+ 
+-static const char * const lru_gen_bip_modes[] = { "off", "force", "duel" };
++enum {
++	BIP_RD_PROBE_IDLE,
++	BIP_RD_PROBE_ADMITTING,
++	BIP_RD_PROBE_WAITING,
++};
++
++static unsigned long lru_gen_rd_total_file(struct lru_gen_folio *lrugen)
++{
++	int gen, zone;
++	unsigned long total = 0;
++
++	for (gen = 0; gen < MAX_NR_GENS; gen++)
++		for (zone = 0; zone < MAX_NR_ZONES; zone++)
++			total += max(READ_ONCE(lrugen->nr_pages[gen][LRU_GEN_FILE][zone]), 0L);
++
++	return total;
++}
++
++/* called from lru_gen_refault() under rcu_read_lock() when bip_mode == rd */
++bool lru_gen_bip_rd_refault(struct lruvec *lruvec, struct folio *folio,
++			    int delta, unsigned long distance, bool from_head)
++{
++	struct lru_gen_folio *lrugen = &lruvec->lrugen;
++	unsigned long thresh, c, ceil_p, w, now_evict, cap;
++	u64 now;
++	bool admit;
++
++	if (!READ_ONCE(lrugen->enabled))
++		return false;
++
++	if (!spin_trylock(&lrugen->bip_rd_lock)) {
++		this_cpu_add(lru_gen_bip_stats.rd_lock_drop, delta);
++		thresh = READ_ONCE(lrugen->bip_rd_thresh);
++		admit = distance <= (thresh ? thresh : (unsigned long)MIN_LRU_BATCH);
++		if (admit)
++			this_cpu_add(lru_gen_bip_stats.rd_head_admit, delta);
++		else
++			this_cpu_add(lru_gen_bip_stats.rd_tail_reject, delta);
++		return admit;
++	}
++
++	now = get_jiffies_64();
++	if (time_after_eq64(now, lrugen->bip_rd_win_jiffies + 4 * HZ)) {
++		lrugen->bip_rd_win_jiffies = now;
++		lrugen->bip_rd_head_dist_sum = 0;
++		lrugen->bip_rd_d_head_ewma = 0;
++		lrugen->bip_rd_win_head = 0;
++		lrugen->bip_rd_win_tail = 0;
++		lrugen->bip_rd_win_band = 0;
++		lrugen->bip_rd_win_admit = 0;
++		lrugen->bip_rd_win_total = 0;
++		lrugen->bip_rd_probe_rem = 0;
++		lrugen->bip_rd_probe_dist = 0;
++		lrugen->bip_rd_probe_head_ref = 0;
++		lrugen->bip_rd_probe_state = BIP_RD_PROBE_IDLE;
++		lrugen->bip_rd_backoff_shift = 0;
++		lrugen->bip_rd_ceil_ratio = 1024;
++		c = lru_gen_rd_total_file(lrugen);
++		lrugen->bip_rd_cached_c = c;
++		WRITE_ONCE(lrugen->bip_rd_thresh,
++			   max((c * (unsigned long)lrugen->bip_rd_thresh_ratio) >> 10,
++			       (unsigned long)MIN_LRU_BATCH));
++	}
++
++	if (!READ_ONCE(lrugen->bip_rd_thresh)) {
++		c = lru_gen_rd_total_file(lrugen);
++		lrugen->bip_rd_cached_c = c;
++		WRITE_ONCE(lrugen->bip_rd_thresh,
++			   max((c * (unsigned long)lrugen->bip_rd_thresh_ratio) >> 10,
++			       (unsigned long)MIN_LRU_BATCH));
++	}
++
++	c = lrugen->bip_rd_cached_c;
++	thresh = READ_ONCE(lrugen->bip_rd_thresh);
++	ceil_p = max((c * (unsigned long)lrugen->bip_rd_ceil_ratio) >> 10,
++		     (unsigned long)MIN_LRU_BATCH);
++	admit = distance <= thresh;
++
++	now_evict = (unsigned long)atomic_long_read(&lrugen->nonresident_age[LRU_GEN_FILE]);
++
++	if (!admit && lrugen->bip_rd_probe_state == BIP_RD_PROBE_ADMITTING &&
++	    distance <= max(c, 1024UL)) {
++		unsigned long take = min_t(unsigned long, lrugen->bip_rd_probe_rem,
++					   (unsigned long)delta);
++
++		admit = true;
++		lrugen->bip_rd_probe_rem -= take;
++		if (distance > lrugen->bip_rd_probe_dist)
++			lrugen->bip_rd_probe_dist = distance;
++		if (!lrugen->bip_rd_probe_rem) {
++			lrugen->bip_rd_probe_state = BIP_RD_PROBE_WAITING;
++			lrugen->bip_rd_probe_evict_base = now_evict;
++			lrugen->bip_rd_probe_head_ref = 0;
++		}
++	} else if (admit && lrugen->bip_rd_ceil_ratio < 1024U &&
++		   lru_gen_bip_pt_fault(folio) && lru_gen_bip_pt_low(lruvec)) {
++		admit = false;
++	}
++
++	if (lrugen->bip_rd_probe_state == BIP_RD_PROBE_WAITING && from_head &&
++	    distance <= max(c, lrugen->bip_rd_probe_dist + (c >> 4)))
++		lrugen->bip_rd_probe_head_ref += delta;
++
++	cap = max(c * 2, 1024UL);
++	if (from_head) {
++		lrugen->bip_rd_win_head += delta;
++		lrugen->bip_rd_head_dist_sum += (u64)min(distance, cap) * delta;
++	} else {
++		lrugen->bip_rd_win_tail += delta;
++	}
++
++	if (!admit && distance > ceil_p)
++		lrugen->bip_rd_win_band += delta;
++
++	if (admit)
++		lrugen->bip_rd_win_admit += delta;
++	lrugen->bip_rd_win_total += delta;
++
++	w = clamp(c >> 4, 256UL, 16384UL);
++	if (lrugen->bip_rd_win_total >= w) {
++		c = lru_gen_rd_total_file(lrugen);
++		lrugen->bip_rd_cached_c = c;
++		lrugen->bip_rd_win_jiffies = now;
++
++		if (lrugen->bip_rd_probe_state == BIP_RD_PROBE_WAITING) {
++			unsigned long wait_dist = max(lrugen->bip_rd_probe_dist + (c >> 4),
++						      c >> 2);
++
++			if ((unsigned long)(now_evict - lrugen->bip_rd_probe_evict_base) >= wait_dist) {
++				unsigned long probe_sz = clamp(c >> 5, 64UL, 4096UL);
++
++				if (lrugen->bip_rd_probe_head_ref >= max(probe_sz >> 3, 16UL)) {
++					if (lrugen->bip_rd_backoff_shift < 3)
++						lrugen->bip_rd_backoff_shift++;
++					lrugen->bip_rd_probe_state = BIP_RD_PROBE_IDLE;
++					lrugen->bip_rd_probe_evict_base = now_evict;
++					this_cpu_inc(lru_gen_bip_stats.rd_probe_fail);
++				} else {
++					lrugen->bip_rd_ceil_ratio = 1024;
++					lrugen->bip_rd_d_head_ewma = 0;
++					lrugen->bip_rd_backoff_shift = 0;
++					lrugen->bip_rd_probe_state = BIP_RD_PROBE_IDLE;
++					this_cpu_inc(lru_gen_bip_stats.rd_probe_unlock);
++				}
++			}
++		}
++
++		if (lrugen->bip_rd_win_head >= max(w >> 4, 16UL) &&
++		    lrugen->bip_rd_win_head * 4 >= lrugen->bip_rd_win_tail) {
++			unsigned long d_win = div64_ul(lrugen->bip_rd_head_dist_sum,
++						       lrugen->bip_rd_win_head);
++
++			if (d_win > 0) {
++				unsigned long ceil_pages;
++				u32 old_ceil = lrugen->bip_rd_ceil_ratio;
++				u32 old_thresh = lrugen->bip_rd_thresh_ratio;
++				u32 ratio;
++				bool was_waiting = lrugen->bip_rd_probe_state ==
++						   BIP_RD_PROBE_WAITING;
++
++				lrugen->bip_rd_d_head_ewma = lrugen->bip_rd_d_head_ewma ?
++					((lrugen->bip_rd_d_head_ewma * 3 + d_win) >> 2) : d_win;
++				ceil_pages = (lrugen->bip_rd_d_head_ewma * 3) >> 2;
++				ratio = c ? (u32)div64_ul((u64)ceil_pages << 10, c) : 64U;
++				if (ratio >= 1024U)
++					ratio = max(lrugen->bip_rd_thresh_ratio >> 1, 64U);
++				lrugen->bip_rd_ceil_ratio = clamp_t(u32, ratio, 64U, 1024U);
++				lrugen->bip_rd_thresh_ratio = clamp_t(u32,
++					min(lrugen->bip_rd_thresh_ratio >> 1,
++					    lrugen->bip_rd_ceil_ratio),
++					64U, 1024U);
++				if (was_waiting) {
++					if (lrugen->bip_rd_backoff_shift < 3)
++						lrugen->bip_rd_backoff_shift++;
++					this_cpu_inc(lru_gen_bip_stats.rd_probe_fail);
++				}
++				lrugen->bip_rd_probe_state = BIP_RD_PROBE_IDLE;
++				lrugen->bip_rd_probe_evict_base = now_evict;
++				if (lrugen->bip_rd_ceil_ratio < old_ceil ||
++				    lrugen->bip_rd_thresh_ratio < old_thresh || was_waiting)
++					this_cpu_inc(lru_gen_bip_stats.rd_thrash_clamp);
++			}
++		} else {
++			if (lrugen->bip_rd_ceil_ratio == 1024U) {
++				if (lrugen->bip_rd_win_tail > 0)
++					lrugen->bip_rd_thresh_ratio = min_t(u32, 1024U,
++						max_t(u32, lrugen->bip_rd_thresh_ratio * 2U, 128U));
++			} else {
++				if (lrugen->bip_rd_win_tail > 0)
++					lrugen->bip_rd_thresh_ratio = min(lrugen->bip_rd_ceil_ratio,
++						lrugen->bip_rd_thresh_ratio + 32U);
++				if (lrugen->bip_rd_probe_state == BIP_RD_PROBE_IDLE) {
++					if (lrugen->bip_rd_win_band < (w >> 4)) {
++						lrugen->bip_rd_ceil_ratio = min_t(u32, 1024U,
++							lrugen->bip_rd_ceil_ratio + 128U);
++					} else {
++						unsigned long gap = max(c, 1024UL) <<
++							(1 + lrugen->bip_rd_backoff_shift);
++
++						if ((unsigned long)(now_evict -
++						    lrugen->bip_rd_probe_evict_base) >= gap) {
++							lrugen->bip_rd_probe_state =
++								BIP_RD_PROBE_ADMITTING;
++							lrugen->bip_rd_probe_rem =
++								clamp(c >> 5, 64UL, 4096UL);
++							lrugen->bip_rd_probe_dist = 0;
++							this_cpu_inc(lru_gen_bip_stats.rd_probe_start);
++						}
++					}
++				}
++			}
++		}
++
++		WRITE_ONCE(lrugen->bip_rd_thresh,
++			   max((c * (unsigned long)lrugen->bip_rd_thresh_ratio) >> 10,
++			       (unsigned long)MIN_LRU_BATCH));
++		lrugen->bip_rd_head_dist_sum = 0;
++		lrugen->bip_rd_win_head = 0;
++		lrugen->bip_rd_win_tail = 0;
++		lrugen->bip_rd_win_band = 0;
++		lrugen->bip_rd_win_admit = 0;
++		lrugen->bip_rd_win_total = 0;
++	}
++
++	spin_unlock(&lrugen->bip_rd_lock);
++
++	if (admit)
++		this_cpu_add(lru_gen_bip_stats.rd_head_admit, delta);
++	else
++		this_cpu_add(lru_gen_bip_stats.rd_tail_reject, delta);
++
++	return admit;
++}
++
++static const char * const lru_gen_bip_modes[] = { "off", "force", "duel", "rd" };
+ static const char * const lru_gen_bip_wheres[] = { "insert", "after_read" };
+ 
+ static void lru_gen_bip_apply(void)
+ {
+ 	bool on = lru_gen_bip_mode != BIP_OFF;
++	bool is_rd = lru_gen_bip_mode == BIP_RD;
+ 
+ 	WRITE_ONCE(lru_gen_bip_after_on, on && lru_gen_bip_where == BIP_AFTER_READ);
+-	WRITE_ONCE(lru_gen_bip_fb_on, on && lru_gen_bip_fallback);
++	WRITE_ONCE(lru_gen_bip_fb_on, on && !is_rd && lru_gen_bip_fallback);
+ 
+ 	if (on && lru_gen_bip_where == BIP_INSERT)
+ 		static_branch_enable(&lru_gen_bip_insert_key);
+@@ -6230,15 +6487,20 @@
+ 		static_branch_disable(&lru_gen_bip_duel_key);
+ 
+ 	/*
+-	 * bip_mmap only with force + after_read: insert would put tail folios at
++	 * bip_mmap only with force/rd + after_read: insert would put tail folios at
+ 	 * the list tail and toss twice, duel's LRU groups are not handled by the
+ 	 * refault path (DESIGN-NOTE-mmap.md, second review).
+ 	 */
+-	if (lru_gen_bip_mode == BIP_FORCE && lru_gen_bip_where == BIP_AFTER_READ &&
+-	    lru_gen_bip_mmap)
++	if ((lru_gen_bip_mode == BIP_FORCE || is_rd) &&
++	    lru_gen_bip_where == BIP_AFTER_READ && lru_gen_bip_mmap)
+ 		static_branch_enable(&lru_gen_bip_pt_key);
+ 	else
+ 		static_branch_disable(&lru_gen_bip_pt_key);
++
++	if (is_rd)
++		static_branch_enable(&lru_gen_bip_rd_key);
++	else
++		static_branch_disable(&lru_gen_bip_rd_key);
+ }
+ 
+ static ssize_t bip_mode_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
+@@ -6434,6 +6696,14 @@
+ 		sum.pt_evict_tail += READ_ONCE(st->pt_evict_tail);
+ 		sum.pt_evict_floor += READ_ONCE(st->pt_evict_floor);
+ 		sum.pt_unref_reclaim += READ_ONCE(st->pt_unref_reclaim);
++		sum.rd_head_admit += READ_ONCE(st->rd_head_admit);
++		sum.rd_tail_reject += READ_ONCE(st->rd_tail_reject);
++		sum.rd_wrap_skip += READ_ONCE(st->rd_wrap_skip);
++		sum.rd_thrash_clamp += READ_ONCE(st->rd_thrash_clamp);
++		sum.rd_probe_start += READ_ONCE(st->rd_probe_start);
++		sum.rd_probe_fail += READ_ONCE(st->rd_probe_fail);
++		sum.rd_probe_unlock += READ_ONCE(st->rd_probe_unlock);
++		sum.rd_lock_drop += READ_ONCE(st->rd_lock_drop);
+ 	}
+ 
+ 	if (sum.ld_ins[0] && sum.ld_ins[1])
+@@ -6455,9 +6725,15 @@
+ 	n += sysfs_emit_at(buf, n,
+ 			   "pt_head_pages %lu\npt_tail_pages %lu\npt_floor_pages %lu\n"
+ 			   "pt_evict_tail_pages %lu\npt_evict_floor_pages %lu\n"
+-			   "pt_unref_reclaim_pages %lu\n",
++			   "pt_unref_reclaim_pages %lu\n"
++			   "rd_head_admit %lu\nrd_tail_reject %lu\nrd_wrap_skip %lu\n"
++			   "rd_thrash_clamp %lu\nrd_probe_start %lu\nrd_probe_fail %lu\n"
++			   "rd_probe_unlock %lu\nrd_lock_drop %lu\n",
+ 			   sum.pt_head, sum.pt_tail, sum.pt_floor, sum.pt_evict_tail,
+-			   sum.pt_evict_floor, sum.pt_unref_reclaim);
++			   sum.pt_evict_floor, sum.pt_unref_reclaim,
++			   sum.rd_head_admit, sum.rd_tail_reject, sum.rd_wrap_skip,
++			   sum.rd_thrash_clamp, sum.rd_probe_start, sum.rd_probe_fail,
++			   sum.rd_probe_unlock, sum.rd_lock_drop);
+ 
+ 	return n;
+ }
+@@ -6988,6 +7264,26 @@
+ 	atomic_long_set(&lrugen->nonresident_age[LRU_GEN_ANON], 0);
+ 	atomic_long_set(&lrugen->nonresident_age[LRU_GEN_FILE], 0);
+ 	lrugen->bip_pt_age_evicted = 0;
++	spin_lock_init(&lrugen->bip_rd_lock);
++	atomic64_set(&lrugen->bip_rd_evict_jiffies, (s64)(now - 2 * HZ));
++	lrugen->bip_rd_win_jiffies = now;
++	lrugen->bip_rd_head_dist_sum = 0;
++	lrugen->bip_rd_thresh = 0;
++	lrugen->bip_rd_cached_c = 0;
++	lrugen->bip_rd_d_head_ewma = 0;
++	lrugen->bip_rd_win_head = 0;
++	lrugen->bip_rd_win_tail = 0;
++	lrugen->bip_rd_win_band = 0;
++	lrugen->bip_rd_win_admit = 0;
++	lrugen->bip_rd_win_total = 0;
++	lrugen->bip_rd_probe_evict_base = 0;
++	lrugen->bip_rd_probe_rem = 0;
++	lrugen->bip_rd_probe_dist = 0;
++	lrugen->bip_rd_probe_head_ref = 0;
++	lrugen->bip_rd_thresh_ratio = 64;
++	lrugen->bip_rd_ceil_ratio = 1024;
++	lrugen->bip_rd_probe_state = BIP_RD_PROBE_IDLE;
++	lrugen->bip_rd_backoff_shift = 0;
+ 	atomic64_set(&lrugen->anon_refault_jiffies, (s64)(now - HZ));
+ 	atomic_long_set(&lrugen->anon_refault_pages, 0);
+ 	atomic_long_set(&lrugen->anon_refault_all_pages, 0);
+--- a/mm/workingset.c
++++ b/mm/workingset.c
+@@ -233,17 +233,21 @@
+ /*
+  * MGLRU shadow token layout (width = BITS_PER_LONG - EVICTION_SHIFT;
+  * 36 bits on x86_64 with NODES_SHIFT=10, MEM_CGROUP_ID_SHIFT=16):
+- *   [ min_seq (LRU_GEN_SEQ_BITS) | refs-1 (LRU_REFS_WIDTH) | eviction (LRU_GEN_EVICTION_BITS) ]
++ *   [ min_seq (LRU_GEN_SEQ_BITS) | refs-1 (LRU_REFS_WIDTH) |
++ *     from_head (LRU_GEN_HEAD_BITS) | eviction (LRU_GEN_EVICTION_BITS) ]
+  *
+  * Preserves min_seq and refs so existing MGLRU recent/tier behaviour is
+- * unchanged while packing a bucketed per-lruvec eviction page counter in
+- * the low bits to observe refault distance.
++ * unchanged while packing a 1-bit HEAD/TAIL eviction provenance flag and a
++ * bucketed per-lruvec eviction page counter in the low bits.
+  */
+ #define LRU_GEN_SEQ_BITS	(BITS_PER_LONG == 64 ? 10 : LRU_GEN_WIDTH)
+ #define LRU_GEN_SEQ_MASK	((1UL << LRU_GEN_SEQ_BITS) - 1)
++#define LRU_GEN_HEAD_BITS	1
+ #define LRU_GEN_EVICTION_BITS	(BITS_PER_LONG - EVICTION_SHIFT - \
+-				 LRU_GEN_SEQ_BITS - LRU_REFS_WIDTH)
++				 LRU_GEN_SEQ_BITS - LRU_REFS_WIDTH - \
++				 LRU_GEN_HEAD_BITS)
+ #define LRU_GEN_EVICTION_MASK	((1UL << LRU_GEN_EVICTION_BITS) - 1)
++#define LRU_GEN_RD_MAX_SEQ_AGE	32UL
+ 
+ static unsigned int lru_gen_bucket_order __read_mostly;
+ 
+@@ -263,13 +267,8 @@
+ static unsigned long lru_gen_age_nonresident(struct lruvec *lruvec, int type,
+ 					     unsigned long nr_pages)
+ {
+-	unsigned long age = atomic_long_fetch_add_relaxed(nr_pages,
++	return (unsigned long)atomic_long_fetch_add_relaxed(nr_pages,
+ 				&lruvec->lrugen.nonresident_age[type]);
+-
+-	while ((lruvec = parent_lruvec(lruvec)))
+-		atomic_long_add(nr_pages, &lruvec->lrugen.nonresident_age[type]);
+-
+-	return age;
+ }
+ 
+ noinline void lru_gen_record_refault_dist(struct lruvec *lruvec,
+@@ -370,12 +369,14 @@
+ 	int delta = folio_nr_pages(folio);
+ 	int refs = folio_lru_refs(folio);
+ 	bool workingset = folio_test_workingset(folio);
++	bool from_head;
+ 	int tier = lru_tier_from_refs(refs, workingset);
+ 	struct mem_cgroup *memcg = folio_memcg(folio);
+ 	struct pglist_data *pgdat = folio_pgdat(folio);
+ 
+ 	BUILD_BUG_ON(LRU_GEN_SEQ_BITS < LRU_GEN_WIDTH);
+-	BUILD_BUG_ON(LRU_GEN_SEQ_BITS + LRU_REFS_WIDTH >= BITS_PER_LONG - EVICTION_SHIFT);
++	BUILD_BUG_ON(LRU_GEN_SEQ_BITS + LRU_REFS_WIDTH + LRU_GEN_HEAD_BITS >=
++		     BITS_PER_LONG - EVICTION_SHIFT);
+ 
+ 	lruvec = mem_cgroup_lruvec(memcg, pgdat);
+ 	lrugen = &lruvec->lrugen;
+@@ -383,7 +384,20 @@
+ 	eviction = lru_gen_age_nonresident(lruvec, type, delta);
+ 	eviction = (eviction >> lru_gen_bucket_order) & LRU_GEN_EVICTION_MASK;
+ 
++	if (type == LRU_GEN_FILE && static_branch_unlikely(&lru_gen_bip_rd_key)) {
++		s64 now = (s64)get_jiffies_64();
++		s64 prev = atomic64_read(&lrugen->bip_rd_evict_jiffies);
++
++		if (prev != now && time_before64((u64)prev, (u64)now))
++			atomic64_try_cmpxchg(&lrugen->bip_rd_evict_jiffies, &prev, now);
++	}
++
++	from_head = (type == LRU_GEN_FILE) &&
++		    (workingset || refs >= 2 ||
++		     (folio->mapping && mapping_mapped(folio->mapping) && refs >= 1));
++
+ 	token = ((min_seq & LRU_GEN_SEQ_MASK) << LRU_REFS_WIDTH) | max(refs - 1, 0);
++	token = (token << LRU_GEN_HEAD_BITS) | (unsigned long)from_head;
+ 	token = (token << LRU_GEN_EVICTION_BITS) | eviction;
+ 
+ 	hist = lru_hist_from_seq(min_seq);
+@@ -410,7 +424,8 @@
+ 	*lruvec = mem_cgroup_lruvec(memcg, pgdat);
+ 
+ 	max_seq = READ_ONCE((*lruvec)->lrugen.max_seq);
+-	seq = (*token >> (LRU_GEN_EVICTION_BITS + LRU_REFS_WIDTH)) & LRU_GEN_SEQ_MASK;
++	seq = (*token >> (LRU_GEN_EVICTION_BITS + LRU_GEN_HEAD_BITS + LRU_REFS_WIDTH)) &
++	      LRU_GEN_SEQ_MASK;
+ 
+ 	return ((max_seq - seq) & LRU_GEN_SEQ_MASK) < MAX_NR_GENS;
+ }
+@@ -429,10 +444,10 @@
+ 
+ static void lru_gen_refault(struct folio *folio, void *shadow)
+ {
+-	bool recent, bip_pt;
++	bool recent, bip_pt, from_head;
+ 	int hist, tier, refs;
+ 	bool workingset;
+-	unsigned long token;
++	unsigned long token, seq;
+ 	unsigned long refault, eviction, distance;
+ 	struct lruvec *lruvec;
+ 	struct lru_gen_folio *lrugen;
+@@ -475,13 +490,28 @@
+ 			if (prev != now && time_before64((u64)prev, (u64)now))
+ 				atomic64_try_cmpxchg(&lrugen->anon_refault_jiffies, &prev, now);
+ 		}
++	} else if (static_branch_unlikely(&lru_gen_bip_rd_key)) {
++		unsigned long seq_age;
++
++		seq = (token >> (LRU_GEN_EVICTION_BITS + LRU_GEN_HEAD_BITS + LRU_REFS_WIDTH)) &
++		      LRU_GEN_SEQ_MASK;
++		seq_age = (READ_ONCE(lrugen->max_seq) - seq) & LRU_GEN_SEQ_MASK;
++		from_head = (token >> LRU_GEN_EVICTION_BITS) & 1UL;
++
++		if (seq_age < LRU_GEN_RD_MAX_SEQ_AGE) {
++			if (lru_gen_bip_rd_refault(lruvec, folio, delta, distance, from_head))
++				folio_set_active(folio);
++		} else {
++			this_cpu_add(lru_gen_bip_stats.rd_wrap_skip, delta);
++		}
+ 	}
+ 
+ 	if (!recent)
+ 		goto unlock;
+ 
+ 	hist = lru_hist_from_seq(READ_ONCE(lrugen->min_seq[type]));
+-	refs = ((token >> LRU_GEN_EVICTION_BITS) & (BIT(LRU_REFS_WIDTH) - 1)) + 1;
++	refs = ((token >> (LRU_GEN_EVICTION_BITS + LRU_GEN_HEAD_BITS)) &
++		(BIT(LRU_REFS_WIDTH) - 1)) + 1;
+ 	tier = lru_tier_from_refs(refs, workingset);
+ 
+ 	atomic_long_add(delta, &lrugen->refaulted[hist][type][tier]);
+@@ -495,14 +525,21 @@
+ 	 * folio_add_lru_new(); PG_workingset earned while resident is kept, the
+ 	 * one carried by the shadow is not restored.
+ 	 */
+-	bip_pt = lru_gen_bip_pt_fault(folio) &&
+-		 !(READ_ONCE(lru_gen_bip_fb_on) && READ_ONCE(lrugen->bip_lru));
++	if (type == LRU_GEN_FILE && static_branch_unlikely(&lru_gen_bip_rd_key)) {
++		if (workingset && folio_test_active(folio) && !lru_gen_bip_pt_fault(folio)) {
++			folio_set_workingset(folio);
++			mod_lruvec_state(lruvec, WORKINGSET_RESTORE_BASE + type, delta);
++		}
++	} else {
++		bip_pt = lru_gen_bip_pt_fault(folio) &&
++			 !(READ_ONCE(lru_gen_bip_fb_on) && READ_ONCE(lrugen->bip_lru));
+ 
+-	if (workingset && !bip_pt) {
+-		folio_set_workingset(folio);
+-		mod_lruvec_state(lruvec, WORKINGSET_RESTORE_BASE + type, delta);
+-	} else
+-		set_mask_bits(&folio->flags, LRU_REFS_MASK, (refs - 1UL) << LRU_REFS_PGOFF);
++		if (workingset && !bip_pt) {
++			folio_set_workingset(folio);
++			mod_lruvec_state(lruvec, WORKINGSET_RESTORE_BASE + type, delta);
++		} else
++			set_mask_bits(&folio->flags, LRU_REFS_MASK, (refs - 1UL) << LRU_REFS_PGOFF);
++	}
+ unlock:
+ 	rcu_read_unlock();
+ }
+@@ -1000,10 +1037,14 @@
+ 	pr_info("workingset: timestamp_bits=%d max_order=%d bucket_order=%u\n",
+ 	       timestamp_bits, max_order, bucket_order);
+ #ifdef CONFIG_LRU_GEN
+-	if (max_order > LRU_GEN_EVICTION_BITS)
+-		lru_gen_bucket_order = max_order - LRU_GEN_EVICTION_BITS;
+-	pr_info("workingset: lru_gen_seq_bits=%d lru_gen_eviction_bits=%d lru_gen_bucket_order=%u\n",
+-		LRU_GEN_SEQ_BITS, LRU_GEN_EVICTION_BITS, lru_gen_bucket_order);
++	{
++		unsigned int rd_max_order = max_order + 1;
++
++		if (rd_max_order > LRU_GEN_EVICTION_BITS)
++			lru_gen_bucket_order = rd_max_order - LRU_GEN_EVICTION_BITS;
++		pr_info("workingset: lru_gen_seq_bits=%d lru_gen_eviction_bits=%d lru_gen_bucket_order=%u\n",
++			LRU_GEN_SEQ_BITS, LRU_GEN_EVICTION_BITS, lru_gen_bucket_order);
++	}
+ #endif
+ 
+ 	workingset_shadow_shrinker = shrinker_alloc(SHRINKER_NUMA_AWARE |

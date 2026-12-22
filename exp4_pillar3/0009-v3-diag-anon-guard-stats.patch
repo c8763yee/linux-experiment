@@ -1,0 +1,529 @@
+mm: mglru: add read-only anon_guard diagnostic counters (v3)
+
+Add /sys/kernel/mm/lru_gen/anon_guard_stats on top of 0008-v6 + 0010-v5
++ 0011-v2: global sums of per-CPU counters, one "name value" line each.
+Diagnostic only; reclaim decisions are unchanged.
+
+The guard_*, age_* and refault_anon_* counters sit on paths that only
+run while lru_gen_anon_guard_key is enabled, so they cost nothing with
+anon_guard off. The type_pick_*, fallback_*, scanned_anon_* and
+isolated_anon_* counters are not gated, so that anon_guard on and off
+can be compared; they are __this_cpu ops under lru_lock.
+
+Notes on reading the counters:
+- age_check_calls == sum of age_bail_* + sum of age_fire_*. age_fire_*
+  count a true predicate, not a successful try_to_inc_max_seq().
+- Each isolate_folios() call ends in exactly one of: a hit with the
+  first or the fallback type (fallback hits count in fallback_*, anon
+  hits in scanned_anon_*), file_retry_hit, file_age_wait, or
+  fallback_both_empty (neither type isolated anything).
+- fallback_file_sorted_zero means "the first file scan isolated nothing
+  with more than MIN_NR_GENS file generations", whatever the reason.
+- guard_bail_* report the first failing check in the order no anon,
+  empty oldest file generation, file floor, dirty + writeback.
+
+Changes in v3:
+- Ported onto 0008-v6: the outcome of lru_gen_apply_anon_guard() is an
+  enum lru_gen_ago (AGO_*), and every isolate_folios() exit is counted,
+  including the min_seq retry (file_retry_hit) and the return that lets
+  file age first (file_age_wait).
+- scan_folios() reports the pages it isolated, which replaces the walk
+  of the isolated list.
+- Add age_bail_seq, age_bail_ineligible, age_bail_no_refault and
+  age_bail_win, so that every return of
+  lru_gen_anon_guard_should_age_file() is counted.
+- Prefix the counter ids with LRU_GEN_AG_ in mm/internal.h, and use
+  __this_cpu ops under lru_lock.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+---
+ mm/internal.h   |  43 +++++++++++
+ mm/vmscan.c     | 220 ++++++++++++++++++++++++++++++++++++++++++++++++++------
+ mm/workingset.c |   5 ++
+ 3 files changed, 247 insertions(+), 21 deletions(-)
+
+diff --git a/mm/internal.h b/mm/internal.h
+index 37ff5ddcf56e..096970d88f2d 100644
+--- a/mm/internal.h
++++ b/mm/internal.h
+@@ -1700,6 +1700,49 @@ DECLARE_STATIC_KEY_FALSE(lru_gen_bip_duel_key);
+ DECLARE_STATIC_KEY_FALSE(lru_gen_bip_pt_key);	/* (bip_mode == force || rd) && bip_mmap == on */
+ DECLARE_STATIC_KEY_FALSE(lru_gen_bip_rd_key);	/* bip_mode == rd */
+ DECLARE_STATIC_KEY_FALSE(lru_gen_anon_guard_key);	/* lru_gen/anon_guard */
++/* read-only anon_guard diagnostics, see anon_guard_stats in mm/vmscan.c */
++enum {
++	LRU_GEN_AG_TYPE_PICK_FILE,
++	LRU_GEN_AG_TYPE_PICK_ANON,
++	LRU_GEN_AG_FALLBACK_FILE_TO_ANON,
++	LRU_GEN_AG_FALLBACK_ANON_TO_FILE,
++	LRU_GEN_AG_FALLBACK_BOTH_EMPTY,
++	LRU_GEN_AG_SCANNED_ANON_DIRECT,
++	LRU_GEN_AG_SCANNED_ANON_FALLBACK,
++	LRU_GEN_AG_ISOLATED_ANON_DIRECT_PAGES,
++	LRU_GEN_AG_ISOLATED_ANON_FALLBACK_PAGES,
++	LRU_GEN_AG_GUARD_CALLS,
++	LRU_GEN_AG_GUARD_BAIL_NO_ANON,
++	LRU_GEN_AG_GUARD_BAIL_OLDEST_FILE,
++	LRU_GEN_AG_GUARD_BAIL_FILE_FLOOR,
++	LRU_GEN_AG_GUARD_BAIL_DIRTY_WB,
++	LRU_GEN_AG_GUARD_FACTOR_A_ONLY,
++	LRU_GEN_AG_GUARD_FACTOR_B_HIT,
++	LRU_GEN_AG_GUARD_PICK_ANON_AFTER_BAIL_OLDEST_FILE,
++	LRU_GEN_AG_GUARD_PICK_ANON_AFTER_BAIL_OTHER,
++	LRU_GEN_AG_GUARD_PICK_ANON_AFTER_FACTOR_A,
++	LRU_GEN_AG_GUARD_PICK_ANON_AFTER_FACTOR_B,
++	LRU_GEN_AG_REFAULT_ANON_RECENT,
++	LRU_GEN_AG_REFAULT_ANON_DIST_OK,
++	LRU_GEN_AG_REFAULT_ANON_DIST_DROP,
++	LRU_GEN_AG_FALLBACK_FILE_MIN_GENS,
++	LRU_GEN_AG_FALLBACK_FILE_SORTED_ZERO,
++	LRU_GEN_AG_AGE_CHECK_CALLS,
++	LRU_GEN_AG_AGE_BAIL_EVICTABLE_FILE,
++	LRU_GEN_AG_AGE_BAIL_TS_CD,
++	LRU_GEN_AG_AGE_BAIL_AGE_CD_T1,
++	LRU_GEN_AG_AGE_BAIL_AGE_CD_T2,
++	LRU_GEN_AG_AGE_FIRE_T1,
++	LRU_GEN_AG_AGE_FIRE_T2,
++	LRU_GEN_AG_AGE_BAIL_SEQ,
++	LRU_GEN_AG_AGE_BAIL_INELIGIBLE,
++	LRU_GEN_AG_AGE_BAIL_NO_REFAULT,
++	LRU_GEN_AG_AGE_BAIL_WIN,
++	LRU_GEN_AG_FILE_RETRY_HIT,
++	LRU_GEN_AG_FILE_AGE_WAIT,
++	LRU_GEN_AG_NR
++};
++DECLARE_PER_CPU(unsigned long [LRU_GEN_AG_NR], lru_gen_anon_guard_stats);
+ extern bool lru_gen_bip_after_on;	/* effective: bip_mode != off && bip_where == after_read */
+ extern bool lru_gen_bip_fb_on;		/* effective: bip_mode != off && bip_fallback == on */
+ 
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+index cd792c8fe1b4..3a64c2fc805e 100644
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -4617,7 +4617,7 @@ static bool isolate_folio(struct lruvec *lruvec, struct folio *folio, struct sca
+ 
+ static int scan_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
+ 		       struct scan_control *sc, int type, int tier,
+-		       struct list_head *list)
++		       struct list_head *list, int *nr_isolated)
+ {
+ 	int i;
+ 	int gen;
+@@ -4632,6 +4632,7 @@ static int scan_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
+ 
+ 	VM_WARN_ON_ONCE(!list_empty(list));
+ 
++	*nr_isolated = 0;
+ 	if (get_nr_gens(lruvec, type) == MIN_NR_GENS)
+ 		return 0;
+ 
+@@ -4691,6 +4692,7 @@ static int scan_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
+ 				type ? LRU_INACTIVE_FILE : LRU_INACTIVE_ANON);
+ 	if (type == LRU_GEN_FILE)
+ 		sc->nr.file_taken += isolated;
++	*nr_isolated = isolated;
+ 	/*
+ 	 * There might not be eligible folios due to reclaim_idx. Check the
+ 	 * remaining to prevent livelock if it's not making progress.
+@@ -4720,6 +4722,91 @@ static int get_tier_idx(struct lruvec *lruvec, int type)
+ 
+ DEFINE_STATIC_KEY_FALSE(lru_gen_anon_guard_key);
+ static DEFINE_MUTEX(lru_gen_anon_guard_mutex);
++DEFINE_PER_CPU(unsigned long [LRU_GEN_AG_NR], lru_gen_anon_guard_stats);
++
++/* lru_gen_apply_anon_guard() outcome, for anon_guard_stats */
++enum lru_gen_ago {
++	AGO_OFF,
++	AGO_BAIL_NO_ANON,
++	AGO_BAIL_OLDEST_FILE,
++	AGO_BAIL_FILE_FLOOR,
++	AGO_BAIL_DIRTY_WB,
++	AGO_FACTOR_A,
++	AGO_FACTOR_B,
++};
++static_assert(LRU_GEN_AG_GUARD_BAIL_DIRTY_WB - LRU_GEN_AG_GUARD_BAIL_NO_ANON ==
++	      AGO_BAIL_DIRTY_WB - AGO_BAIL_NO_ANON);
++
++/* why lru_gen_apply_anon_guard() bailed, in the order of its checks before v6 */
++static enum lru_gen_ago lru_gen_ago_bail(unsigned long total_anon, unsigned long oldest_file,
++					 unsigned long total_file)
++{
++	enum lru_gen_ago ago;
++
++	if (!total_anon)
++		ago = AGO_BAIL_NO_ANON;
++	else if (!oldest_file)
++		ago = AGO_BAIL_OLDEST_FILE;
++	else if (total_file < (total_anon + total_file) / 8)
++		ago = AGO_BAIL_FILE_FLOOR;
++	else
++		ago = AGO_BAIL_DIRTY_WB;
++
++	__this_cpu_inc(lru_gen_anon_guard_stats[LRU_GEN_AG_GUARD_BAIL_NO_ANON +
++						 ago - AGO_BAIL_NO_ANON]);
++	return ago;
++}
++
++/* under lru_lock: count the type get_type_to_scan() picked, and why anon */
++static int lru_gen_ago_count_pick(int type, enum lru_gen_ago ago)
++{
++	int item;
++
++	__this_cpu_inc(lru_gen_anon_guard_stats[type == LRU_GEN_ANON ? LRU_GEN_AG_TYPE_PICK_ANON :
++						 LRU_GEN_AG_TYPE_PICK_FILE]);
++	if (type != LRU_GEN_ANON || ago == AGO_OFF)
++		return type;
++
++	switch (ago) {
++	case AGO_BAIL_OLDEST_FILE:
++		item = LRU_GEN_AG_GUARD_PICK_ANON_AFTER_BAIL_OLDEST_FILE;
++		break;
++	case AGO_FACTOR_A:
++		item = LRU_GEN_AG_GUARD_PICK_ANON_AFTER_FACTOR_A;
++		break;
++	case AGO_FACTOR_B:
++		item = LRU_GEN_AG_GUARD_PICK_ANON_AFTER_FACTOR_B;
++		break;
++	default:
++		item = LRU_GEN_AG_GUARD_PICK_ANON_AFTER_BAIL_OTHER;
++		break;
++	}
++	__this_cpu_inc(lru_gen_anon_guard_stats[item]);
++	return type;
++}
++
++/* under lru_lock: isolate_folios() returns after @type isolated @isolated pages */
++static void lru_gen_ag_count_isolation(bool fallback, int type, int scanned, int isolated)
++{
++	if (fallback)
++		__this_cpu_inc(lru_gen_anon_guard_stats[type == LRU_GEN_ANON ?
++							 LRU_GEN_AG_FALLBACK_FILE_TO_ANON :
++							 LRU_GEN_AG_FALLBACK_ANON_TO_FILE]);
++	if (type != LRU_GEN_ANON)
++		return;
++
++	__this_cpu_add(lru_gen_anon_guard_stats[fallback ? LRU_GEN_AG_SCANNED_ANON_FALLBACK :
++						 LRU_GEN_AG_SCANNED_ANON_DIRECT], scanned);
++	__this_cpu_add(lru_gen_anon_guard_stats[fallback ? LRU_GEN_AG_ISOLATED_ANON_FALLBACK_PAGES :
++						 LRU_GEN_AG_ISOLATED_ANON_DIRECT_PAGES], isolated);
++}
++
++/* lockless: lru_gen_anon_guard_should_age_file() returns false at @item */
++static bool lru_gen_ag_age_bail(int item)
++{
++	this_cpu_inc(lru_gen_anon_guard_stats[item]);
++	return false;
++}
+ 
+ /* anon_guard: file has enough clean pages to give back for anon */
+ static bool lru_gen_anon_guard_eligible(struct lruvec *lruvec, unsigned long total_anon,
+@@ -4748,8 +4835,8 @@ static bool lru_gen_anon_guard_eligible(struct lruvec *lruvec, unsigned long tot
+  * advanced here under lru_lock; anon_guard_seq lets lockless readers see them
+  * consistently. Sets *active once the preconditions pass.
+  */
+-static void lru_gen_apply_anon_guard(struct lruvec *lruvec, struct ctrl_pos *sp,
+-				     bool *active)
++static enum lru_gen_ago lru_gen_apply_anon_guard(struct lruvec *lruvec, struct ctrl_pos *sp,
++						 bool *active)
+ {
+ 	struct lru_gen_folio *lrugen = &lruvec->lrugen;
+ 	unsigned long max_seq = READ_ONCE(lrugen->max_seq);
+@@ -4757,6 +4844,7 @@ static void lru_gen_apply_anon_guard(struct lruvec *lruvec, struct ctrl_pos *sp,
+ 	unsigned long min_file = READ_ONCE(lrugen->min_seq[LRU_GEN_FILE]);
+ 	unsigned long total_anon, inactive_anon = 0, total_file, oldest_file = 0;
+ 	unsigned long eff_gain;
++	enum lru_gen_ago ago = AGO_FACTOR_A;
+ 	u64 now = get_jiffies_64();
+ 	unsigned long cur = (unsigned long)atomic_long_read(&lrugen->anon_refault_pages);
+ 	unsigned long cur_all, delta, all_delta;
+@@ -4764,6 +4852,7 @@ static void lru_gen_apply_anon_guard(struct lruvec *lruvec, struct ctrl_pos *sp,
+ 	u64 win_jiffies;
+ 
+ 	lockdep_assert_held(&lruvec->lru_lock);
++	__this_cpu_inc(lru_gen_anon_guard_stats[LRU_GEN_AG_GUARD_CALLS]);
+ 
+ 	/* pairs with smp_wmb() in lru_gen_refault() */
+ 	smp_rmb();
+@@ -4808,7 +4897,7 @@ static void lru_gen_apply_anon_guard(struct lruvec *lruvec, struct ctrl_pos *sp,
+ 
+ 	if (!oldest_file ||
+ 	    !lru_gen_anon_guard_eligible(lruvec, total_anon, total_file, NULL))
+-		return;
++		return lru_gen_ago_bail(total_anon, oldest_file, total_file);
+ 
+ 	*active = true;
+ 	eff_gain = clamp_t(unsigned long,
+@@ -4823,9 +4912,13 @@ static void lru_gen_apply_anon_guard(struct lruvec *lruvec, struct ctrl_pos *sp,
+ 		eff_gain = 1UL;
+ 		sp->refaulted = max(sp->refaulted,
+ 				    min(win, sp->total + MIN_LRU_BATCH - 1));
++		ago = AGO_FACTOR_B;
+ 	}
+ 
+ 	sp->gain = eff_gain;
++	__this_cpu_inc(lru_gen_anon_guard_stats[ago == AGO_FACTOR_B ? LRU_GEN_AG_GUARD_FACTOR_B_HIT :
++						 LRU_GEN_AG_GUARD_FACTOR_A_ONLY]);
++	return ago;
+ }
+ 
+ /*
+@@ -4849,31 +4942,36 @@ static bool lru_gen_anon_guard_should_age_file(struct lruvec *lruvec, int swappi
+ 	unsigned long age_cd, ts_cd;
+ 	unsigned int seq;
+ 	u64 now, win_jiffies, last_age;
++	bool tier1;
+ 
+ 	if (!static_branch_unlikely(&lru_gen_anon_guard_key) ||
+ 	    swappiness <= MIN_SWAPPINESS + 1 || swappiness >= MAX_SWAPPINESS ||
+ 	    !mem_cgroup_online(lruvec_memcg(lruvec)))
+ 		return false;
+ 
++	/* every later return counts one age_bail_* or age_fire_* */
++	this_cpu_inc(lru_gen_anon_guard_stats[LRU_GEN_AG_AGE_CHECK_CALLS]);
++
+ 	/* max_seq first: min_seq can only move forward afterwards */
+ 	max_seq = smp_load_acquire(&lrugen->max_seq);
+ 	min_file = READ_ONCE(lrugen->min_seq[LRU_GEN_FILE]);
+ 	min_anon = READ_ONCE(lrugen->min_seq[LRU_GEN_ANON]);
+ 	if (min_file > max_seq || min_anon > max_seq)
+-		return false;
++		return lru_gen_ag_age_bail(LRU_GEN_AG_AGE_BAIL_SEQ);
+ 
+ 	if (min_file + MIN_NR_GENS <= max_seq &&
+ 	    lru_gen_sum_pages(lruvec, LRU_GEN_FILE, min_file, max_seq - MIN_NR_GENS))
+-		return false;
++		return lru_gen_ag_age_bail(LRU_GEN_AG_AGE_BAIL_EVICTABLE_FILE);
+ 
+ 	total_anon = lru_gen_sum_pages(lruvec, LRU_GEN_ANON, min_anon, max_seq);
+ 	total_file = lru_gen_sum_pages(lruvec, LRU_GEN_FILE, min_file, max_seq);
+ 	if (!lru_gen_anon_guard_eligible(lruvec, total_anon, total_file, &dirty_wb))
+-		return false;
++		return lru_gen_ag_age_bail(LRU_GEN_AG_AGE_BAIL_INELIGIBLE);
+ 
+ 	next_file = min_file < max_seq ?
+ 		    lru_gen_sum_pages(lruvec, LRU_GEN_FILE, max_seq - 1, max_seq - 1) : 0;
+-	if (next_file >= dirty_wb + max_t(unsigned long, 4 * MIN_LRU_BATCH, dirty_wb / 4)) {
++	tier1 = next_file >= dirty_wb + max_t(unsigned long, 4 * MIN_LRU_BATCH, dirty_wb / 4);
++	if (tier1) {
+ 		age_cd = max_t(unsigned long, msecs_to_jiffies(8), 1);
+ 		ts_cd = 1;
+ 	} else {
+@@ -4883,15 +4981,16 @@ static bool lru_gen_anon_guard_should_age_file(struct lruvec *lruvec, int swappi
+ 
+ 	if (time_before(jiffies,
+ 			READ_ONCE(lrugen->timestamps[lru_gen_from_seq(max_seq)]) + ts_cd))
+-		return false;
++		return lru_gen_ag_age_bail(LRU_GEN_AG_AGE_BAIL_TS_CD);
+ 
+ 	now = get_jiffies_64();
+ 	last_age = (u64)atomic64_read(&lrugen->anon_guard_age_jiffies);
+ 	if (time_before64(now, last_age + age_cd))
+-		return false;
++		return lru_gen_ag_age_bail(tier1 ? LRU_GEN_AG_AGE_BAIL_AGE_CD_T1 :
++					   LRU_GEN_AG_AGE_BAIL_AGE_CD_T2);
+ 
+ 	if (!time_before64(now, (u64)atomic64_read(&lrugen->anon_refault_jiffies) + HZ))
+-		return false;
++		return lru_gen_ag_age_bail(LRU_GEN_AG_AGE_BAIL_NO_REFAULT);
+ 
+ 	do {
+ 		seq = read_seqcount_begin(&lrugen->anon_guard_seq);
+@@ -4931,8 +5030,10 @@ static bool lru_gen_anon_guard_should_age_file(struct lruvec *lruvec, int swappi
+ 			all_win += (unsigned long)pending_all;
+ 	}
+ 	if (win < 4 * MIN_LRU_BATCH || win < all_win / 2)
+-		return false;
++		return lru_gen_ag_age_bail(LRU_GEN_AG_AGE_BAIL_WIN);
+ 
++	this_cpu_inc(lru_gen_anon_guard_stats[tier1 ? LRU_GEN_AG_AGE_FIRE_T1 :
++					      LRU_GEN_AG_AGE_FIRE_T2]);
+ 	*max_seq_out = max_seq;
+ 	return true;
+ }
+@@ -4990,12 +5091,13 @@ static bool lru_gen_bip_pt_should_age(struct lruvec *lruvec, int swappiness,
+ static int get_type_to_scan(struct lruvec *lruvec, int swappiness, bool *guard_active)
+ {
+ 	struct ctrl_pos sp, pv;
++	enum lru_gen_ago ago = AGO_OFF;
+ 
+ 	if (swappiness <= MIN_SWAPPINESS + 1)
+-		return LRU_GEN_FILE;
++		return lru_gen_ago_count_pick(LRU_GEN_FILE, AGO_OFF);
+ 
+ 	if (swappiness >= MAX_SWAPPINESS)
+-		return LRU_GEN_ANON;
++		return lru_gen_ago_count_pick(LRU_GEN_ANON, AGO_OFF);
+ 	/*
+ 	 * Compare the sum of all tiers of anon with that of file to determine
+ 	 * which type to scan.
+@@ -5004,9 +5106,9 @@ static int get_type_to_scan(struct lruvec *lruvec, int swappiness, bool *guard_a
+ 	read_ctrl_pos(lruvec, LRU_GEN_FILE, MAX_NR_TIERS, MAX_SWAPPINESS - swappiness, &pv);
+ 
+ 	if (static_branch_unlikely(&lru_gen_anon_guard_key))
+-		lru_gen_apply_anon_guard(lruvec, &sp, guard_active);
++		ago = lru_gen_apply_anon_guard(lruvec, &sp, guard_active);
+ 
+-	return positive_ctrl_err(&sp, &pv);
++	return lru_gen_ago_count_pick(positive_ctrl_err(&sp, &pv), ago);
+ }
+ 
+ static bool lru_gen_seq_empty(struct lruvec *lruvec, int type, unsigned long seq)
+@@ -5032,7 +5134,7 @@ static int isolate_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
+ 	int type = get_type_to_scan(lruvec, swappiness, &guard_active);
+ 
+ 	for_each_evictable_type(i, swappiness) {
+-		int scanned;
++		int scanned, isolated;
+ 		int tier = get_tier_idx(lruvec, type);
+ 		unsigned long min_file = 0;
+ 		bool had_file = false;
+@@ -5044,17 +5146,28 @@ static int isolate_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
+ 
+ 		*type_scanned = type;
+ 
+-		scanned = scan_folios(nr_to_scan, lruvec, sc, type, tier, list);
+-		if (scanned)
++		scanned = scan_folios(nr_to_scan, lruvec, sc, type, tier, list, &isolated);
++		if (scanned) {
++			lru_gen_ag_count_isolation(!first, type, scanned, isolated);
+ 			return scanned;
++		}
++
++		if (first && type == LRU_GEN_FILE)
++			__this_cpu_inc(lru_gen_anon_guard_stats[
++				get_nr_gens(lruvec, LRU_GEN_FILE) == MIN_NR_GENS ?
++				LRU_GEN_AG_FALLBACK_FILE_MIN_GENS :
++				LRU_GEN_AG_FALLBACK_FILE_SORTED_ZERO]);
+ 
+ 		if (had_file && lru_gen_seq_empty(lruvec, LRU_GEN_FILE, min_file)) {
+ 			if (try_to_inc_min_seq(lruvec, swappiness)) {
+ 				tier = get_tier_idx(lruvec, LRU_GEN_FILE);
+ 				scanned = scan_folios(nr_to_scan, lruvec, sc,
+-						      LRU_GEN_FILE, tier, list);
+-				if (scanned)
++						      LRU_GEN_FILE, tier, list, &isolated);
++				if (scanned) {
++					__this_cpu_inc(lru_gen_anon_guard_stats[
++						LRU_GEN_AG_FILE_RETRY_HIT]);
+ 					return scanned;
++				}
+ 			}
+ 			/*
+ 			 * Sorting alone emptied min_seq[FILE] (try_to_inc_min_seq()
+@@ -5062,6 +5175,7 @@ static int isolate_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
+ 			 * an empty list so that try_to_shrink_lruvec() can age file
+ 			 * before falling back to anon.
+ 			 */
++			__this_cpu_inc(lru_gen_anon_guard_stats[LRU_GEN_AG_FILE_AGE_WAIT]);
+ 			return 1;
+ 		}
+ 
+@@ -5069,6 +5183,7 @@ static int isolate_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
+ 		type = !type;
+ 	}
+ 
++	__this_cpu_inc(lru_gen_anon_guard_stats[LRU_GEN_AG_FALLBACK_BOTH_EMPTY]);
+ 	return 0;
+ }
+ 
+@@ -6807,6 +6922,68 @@ static ssize_t anon_guard_store(struct kobject *kobj, struct kobj_attribute *att
+ 
+ static struct kobj_attribute lru_gen_anon_guard_attr = __ATTR_RW(anon_guard);
+ 
++static const char * const lru_gen_anon_guard_stat_names[] = {
++	[LRU_GEN_AG_TYPE_PICK_FILE] = "type_pick_file",
++	[LRU_GEN_AG_TYPE_PICK_ANON] = "type_pick_anon",
++	[LRU_GEN_AG_FALLBACK_FILE_TO_ANON] = "fallback_file_to_anon",
++	[LRU_GEN_AG_FALLBACK_ANON_TO_FILE] = "fallback_anon_to_file",
++	[LRU_GEN_AG_FALLBACK_BOTH_EMPTY] = "fallback_both_empty",
++	[LRU_GEN_AG_SCANNED_ANON_DIRECT] = "scanned_anon_direct",
++	[LRU_GEN_AG_SCANNED_ANON_FALLBACK] = "scanned_anon_fallback",
++	[LRU_GEN_AG_ISOLATED_ANON_DIRECT_PAGES] = "isolated_anon_direct_pages",
++	[LRU_GEN_AG_ISOLATED_ANON_FALLBACK_PAGES] = "isolated_anon_fallback_pages",
++	[LRU_GEN_AG_GUARD_CALLS] = "guard_calls",
++	[LRU_GEN_AG_GUARD_BAIL_NO_ANON] = "guard_bail_no_anon",
++	[LRU_GEN_AG_GUARD_BAIL_OLDEST_FILE] = "guard_bail_oldest_file",
++	[LRU_GEN_AG_GUARD_BAIL_FILE_FLOOR] = "guard_bail_file_floor",
++	[LRU_GEN_AG_GUARD_BAIL_DIRTY_WB] = "guard_bail_dirty_wb",
++	[LRU_GEN_AG_GUARD_FACTOR_A_ONLY] = "guard_factor_a_only",
++	[LRU_GEN_AG_GUARD_FACTOR_B_HIT] = "guard_factor_b_hit",
++	[LRU_GEN_AG_GUARD_PICK_ANON_AFTER_BAIL_OLDEST_FILE] = "guard_pick_anon_after_bail_oldest_file",
++	[LRU_GEN_AG_GUARD_PICK_ANON_AFTER_BAIL_OTHER] = "guard_pick_anon_after_bail_other",
++	[LRU_GEN_AG_GUARD_PICK_ANON_AFTER_FACTOR_A] = "guard_pick_anon_after_factor_a",
++	[LRU_GEN_AG_GUARD_PICK_ANON_AFTER_FACTOR_B] = "guard_pick_anon_after_factor_b",
++	[LRU_GEN_AG_REFAULT_ANON_RECENT] = "refault_anon_recent",
++	[LRU_GEN_AG_REFAULT_ANON_DIST_OK] = "refault_anon_dist_ok",
++	[LRU_GEN_AG_REFAULT_ANON_DIST_DROP] = "refault_anon_dist_drop",
++	[LRU_GEN_AG_FALLBACK_FILE_MIN_GENS] = "fallback_file_min_gens",
++	[LRU_GEN_AG_FALLBACK_FILE_SORTED_ZERO] = "fallback_file_sorted_zero",
++	[LRU_GEN_AG_AGE_CHECK_CALLS] = "age_check_calls",
++	[LRU_GEN_AG_AGE_BAIL_EVICTABLE_FILE] = "age_bail_evictable_file",
++	[LRU_GEN_AG_AGE_BAIL_TS_CD] = "age_bail_ts_cd",
++	[LRU_GEN_AG_AGE_BAIL_AGE_CD_T1] = "age_bail_age_cd_t1",
++	[LRU_GEN_AG_AGE_BAIL_AGE_CD_T2] = "age_bail_age_cd_t2",
++	[LRU_GEN_AG_AGE_FIRE_T1] = "age_fire_t1",
++	[LRU_GEN_AG_AGE_FIRE_T2] = "age_fire_t2",
++	[LRU_GEN_AG_AGE_BAIL_SEQ] = "age_bail_seq",
++	[LRU_GEN_AG_AGE_BAIL_INELIGIBLE] = "age_bail_ineligible",
++	[LRU_GEN_AG_AGE_BAIL_NO_REFAULT] = "age_bail_no_refault",
++	[LRU_GEN_AG_AGE_BAIL_WIN] = "age_bail_win",
++	[LRU_GEN_AG_FILE_RETRY_HIT] = "file_retry_hit",
++	[LRU_GEN_AG_FILE_AGE_WAIT] = "file_age_wait",
++};
++static_assert(ARRAY_SIZE(lru_gen_anon_guard_stat_names) == LRU_GEN_AG_NR);
++
++static ssize_t anon_guard_stats_show(struct kobject *kobj,
++				     struct kobj_attribute *attr, char *buf)
++{
++	int cpu, i;
++	ssize_t n = 0;
++
++	for (i = 0; i < LRU_GEN_AG_NR; i++) {
++		unsigned long sum = 0;
++
++		for_each_possible_cpu(cpu)
++			sum += data_race(per_cpu(lru_gen_anon_guard_stats, cpu)[i]);
++		n += sysfs_emit_at(buf, n, "%s %lu\n",
++				   lru_gen_anon_guard_stat_names[i], sum);
++	}
++
++	return n;
++}
++
++static struct kobj_attribute lru_gen_anon_guard_stats_attr = __ATTR_RO(anon_guard_stats);
++
+ static ssize_t enabled_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
+ {
+ 	unsigned int caps = 0;
+@@ -6866,6 +7043,7 @@ static struct attribute *lru_gen_attrs[] = {
+ 	&lru_gen_bip_stats_attr.attr,
+ 	&lru_gen_refault_dist_stats_attr.attr,
+ 	&lru_gen_anon_guard_attr.attr,
++	&lru_gen_anon_guard_stats_attr.attr,
+ 	NULL
+ };
+ 
+diff --git a/mm/workingset.c b/mm/workingset.c
+index c961b04fa7c4..22c87ffde2de 100644
+--- a/mm/workingset.c
++++ b/mm/workingset.c
+@@ -476,6 +476,8 @@ static void lru_gen_refault(struct folio *folio, void *shadow)
+ 			s64 now = (s64)get_jiffies_64();
+ 			s64 prev = atomic64_read(&lrugen->anon_refault_jiffies);
+ 
++			this_cpu_add(lru_gen_anon_guard_stats[recent ? LRU_GEN_AG_REFAULT_ANON_RECENT :
++						LRU_GEN_AG_REFAULT_ANON_DIST_OK], delta);
+ 			/*
+ 			 * all before filtered; pairs with smp_rmb() in anon_guard,
+ 			 * which reads them in the reverse order
+@@ -485,6 +487,9 @@ static void lru_gen_refault(struct folio *folio, void *shadow)
+ 			/* write only on change to keep the cache line shared */
+ 			if (prev != now && time_before64((u64)prev, (u64)now))
+ 				atomic64_try_cmpxchg(&lrugen->anon_refault_jiffies, &prev, now);
++		} else {
++			this_cpu_add(lru_gen_anon_guard_stats[LRU_GEN_AG_REFAULT_ANON_DIST_DROP],
++				     delta);
+ 		}
+ 	}
+ 

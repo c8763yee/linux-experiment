@@ -1,0 +1,68 @@
+Subject: [PATCH 1/4] mm: workingset: recheck memcg shadow budget before shrinking
+
+A newly charged lruvec may have a large resident set while its local
+rstat counters still reflect a nearly empty cgroup. If shadow nodes
+exceed the resulting budget, request a thresholded memcg subtree flush
+and recompute the same budget before reporting reclaimable nodes.
+
+Preserve the periodic/rate-limited path and the LRU plus slab page
+budget. The second lookup is confined to a memcg with an apparent
+excess. It has the same calling context as the existing ratelimited
+flush. The refresh can contend on the memory controller's rstat lock
+under sustained shadow pressure. This is an experimental v6.17 patch.
+
+---
+
+diff --git a/mm/workingset.c b/mm/workingset.c
+index 6e7f4cb1b9a7..0d7241728fbc 100644
+--- a/mm/workingset.c
++++ b/mm/workingset.c
+@@ -637,6 +637,20 @@ void workingset_update_node(struct xa_node *node)
+ 	}
+ }
+ 
++#ifdef CONFIG_MEMCG
++static unsigned long shadow_lruvec_pages(struct lruvec *lruvec)
++{
++	unsigned long pages = 0;
++	int i;
++
++	for (i = 0; i < NR_LRU_LISTS; i++)
++		pages += lruvec_page_state_local(lruvec, NR_LRU_BASE + i);
++	pages += lruvec_page_state_local(lruvec, NR_SLAB_RECLAIMABLE_B) >> PAGE_SHIFT;
++	pages += lruvec_page_state_local(lruvec, NR_SLAB_UNRECLAIMABLE_B) >> PAGE_SHIFT;
++	return pages;
++}
++#endif
++
+ static unsigned long count_shadow_nodes(struct shrinker *shrinker,
+ 					struct shrink_control *sc)
+ {
+@@ -673,17 +687,19 @@ static unsigned long count_shadow_nodes(struct shrinker *shrinker,
+ #ifdef CONFIG_MEMCG
+ 	if (sc->memcg) {
+ 		struct lruvec *lruvec;
+-		int i;
+ 
+ 		mem_cgroup_flush_stats_ratelimited(sc->memcg);
+ 		lruvec = mem_cgroup_lruvec(sc->memcg, NODE_DATA(sc->nid));
+-		for (pages = 0, i = 0; i < NR_LRU_LISTS; i++)
+-			pages += lruvec_page_state_local(lruvec,
+-							 NR_LRU_BASE + i);
+-		pages += lruvec_page_state_local(
+-			lruvec, NR_SLAB_RECLAIMABLE_B) >> PAGE_SHIFT;
+-		pages += lruvec_page_state_local(
+-			lruvec, NR_SLAB_UNRECLAIMABLE_B) >> PAGE_SHIFT;
++		pages = shadow_lruvec_pages(lruvec);
++		/*
++		 * A new lruvec may have filled its LRU before the periodic
++		 * rstat flush. Recheck an apparent excess before discarding
++		 * refault history. The targeted flush itself is thresholded.
++		 */
++		if (nodes > (pages >> (XA_CHUNK_SHIFT - 3))) {
++			mem_cgroup_flush_stats(sc->memcg);
++			pages = shadow_lruvec_pages(lruvec);
++		}
+ 	} else
+ #endif
+ 		pages = node_present_pages(sc->nid);
